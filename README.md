@@ -1,12 +1,12 @@
 # Homework Environment
 
-This repository contains the environment that should be used for developing your homework solutions and where all tests on your solutions will be run.  It contains files for creating and setting up a docker container where your code and the tests can run.  You will have two types of programming assignments during the semester.  The first type are standard C programming assignment that utilize a linux environment with the C standard library and POSIX.  The second type are programming assignments working on the Unix-like teaching operating system, Xv6.  The Xv6 OS runs inside the qemu virtualizer which runs inside the docker container.
+This repository contains the environment that should be used for developing your homework solutions and where all tests on your solutions will be run.  It contains files for creating and setting up a docker container where your code and the tests can run.  You will have two types of programming assignments during the semester.  The first type are standard C programming assignment that utilize a linux environment with the C standard library and POSIX.  The second type are programming assignments working on the Unix-like teaching operating system, Xv6.  The Xv6 OS runs inside the qemu machine emulator which runs inside the docker container.
 
-Follow the instructions below to install docker and setup the container.  After the container is running, you will have a directory, `cs537`, where you can clone the assignment starting repositories.  You can use your host machine to work on your solution code, and then compile and run your code from inside the docker container.  The `cs537` directory will be accessible from your host machine and from within the docker container.
+Follow the instructions below to install docker and setup the container.  After the container is running, you will have a directory, `cs537`, where you can clone the assignment starting repositories.  You can use your host machine to work on your solution code, and then compile and run your code and the provided tests from inside the docker container.  The `cs537` directory will be accessible from your host machine and from within the docker container.
 
 ## Install docker
 
-Follow the instructions on Docker's official website to [install Docker](https://docs.docker.com/engine/install/) on your machine. Make sure you install Docker Compose as well.
+Follow the instructions on Docker's official website to [install Docker](https://docs.docker.com/engine/install/)(or Docker Desktop) on your machine. Make sure you install Docker Compose as well.
 
 To verify if Docker is installed correctly, run:
 ```bash
@@ -34,11 +34,9 @@ NOTE: Docker is already installed on CSL machines. To start the service on CSL m
 For an introduction to Docker, you can look at this [lecture on Wed, Sep 13](https://tyler.caraza-harter.com/cs544/f23/schedule.html) 
 
 
-
 ## Setup a Container for assignments
 
 Clone this repository and navigate to the directory where the `docker-compose.yml` and `Dockerfile` are located.
-
 
 ### Build the Docker Image locally
 
@@ -64,8 +62,7 @@ This will start a container named `cs537`. You can verify it by running:
 docker ps -a
 ```
 
-You should also see a new directory `cs537` in the current folder. This directory is mounted to `/cs537` inside the container, meaning any changes you make in `./cs537` on your host machine will be reflected in the container's `/cs537` directory.  This folder is where you should do all of your assignments for the course.  Individual assignments should be cloned into this directory.
-
+You should also see a new directory `cs537` in the current folder. This directory is mounted to `/cs537` inside the container, meaning any changes you make in `./cs537` on your host machine will be reflected in the container's `/cs537` directory.  This folder is where you should do all of your assignments for the course.  Individual assignment repositories should be cloned into this directory.
 
 ### Access the container
 
