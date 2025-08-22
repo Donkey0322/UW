@@ -57,18 +57,18 @@ Start the container with Docker Compose by running:
 docker compose up -d
 ```
 
-This will start a container named `cs537`. You can verify it by running: 
+This will start a container named `cs537-projects`. You can verify it by running: 
 ```bash
 docker ps -a
 ```
 
-You should also see a new directory `cs537` in the current folder. This directory is mounted to `/cs537` inside the container, meaning any changes you make in `./cs537` on your host machine will be reflected in the container's `/cs537` directory.  This folder is where you should do all of your assignments for the course.  Individual assignment repositories should be cloned into this directory.
+You should also see a new directory `cs537-projects` in the current folder. This directory is mounted to `/cs537-projects` inside the container, meaning any changes you make in `./cs537-projects` on your host machine will be reflected in the container's `/cs537-projects` directory.  This folder is where you should do all of your assignments for the course.  Individual assignment repositories should be cloned into this directory.
 
 ### Access the container
 
 To access the container, run:
 ```bash
-docker exec -it cs537 bash
+docker exec -it cs537-projects bash
 ```
 
 It opens a bash session inside the container. You can run this command multiple times to open multiple bash sessions in the same container.  When you are finished with your bash session inside the container, simply `exit`.
