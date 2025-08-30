@@ -2,7 +2,7 @@
 
 This repository contains the environment that should be used for developing your homework solutions and where all tests on your solutions will be run.  It contains files for creating and setting up a docker container where your code and the tests can run.  You will have two types of programming assignments during the semester.  The first type are standard C programming assignment that utilize a linux environment with the C standard library and POSIX.  The second type are programming assignments working on the Unix-like teaching operating system, Xv6.  The Xv6 OS runs inside the qemu machine emulator which runs inside the docker container.
 
-Follow the instructions below to install docker and setup the container.  After the container is running, you will have a directory, `cs537`, where you can clone the assignment starting repositories.  You can use your host machine to work on your solution code, and then compile and run your code and the provided tests from inside the docker container.  The `cs537` directory will be accessible from your host machine and from within the docker container.
+Follow the instructions below to install docker and setup the container.  After the container is running, you will have a directory, `cs537-projects/`, where you can clone the assignment starting repositories.  You can use your host machine to work on your solution code, and then compile and run your code and the provided tests from inside the docker container.  The `cs537-projects` directory will be accessible from your host machine and from within the docker container.
 
 ## Install docker
 
@@ -40,7 +40,7 @@ Clone this repository and navigate to the directory where the `docker-compose.ym
 
 ### Build the Docker Image locally
 
-Run the following command to build the Docker image: 
+Run the following command to build the Docker image (don't forget the trailing dot): 
 ```bash
 docker build -t cs537-v1 --platform=linux/amd64 .
 ```
@@ -57,12 +57,12 @@ Start the container with Docker Compose by running:
 docker compose up -d
 ```
 
-This will start a container named `cs537-projects`. You can verify it by running: 
+This will start a container named `cs537-projects`. You can verify it is running with the command: 
 ```bash
 docker ps -a
 ```
 
-You should also see a new directory `cs537-projects` in the current folder. This directory is mounted to `/cs537-projects` inside the container, meaning any changes you make in `./cs537-projects` on your host machine will be reflected in the container's `/cs537-projects` directory.  This folder is where you should do all of your assignments for the course.  Individual assignment repositories should be cloned into this directory.
+You should also see a new directory `cs537-projects/` in the current folder. This directory is mounted to `/cs537-projects` inside the container, meaning any changes you make in `./cs537-projects` on your host machine will be reflected in the container's `/cs537-projects` directory.  This folder is where you should do all of your assignments for the course.  Individual assignment repositories should be cloned into this directory.
 
 ### Access the container
 
@@ -77,7 +77,7 @@ It opens a bash session inside the container. You can run this command multiple 
 
 Once you're done using the container, you can stop it with:
 ```bash
-docker stop cs537
+docker stop cs537-projects
 ```
 
 Stopping the container does not delete it or the work inside.
@@ -89,15 +89,15 @@ Once the docker image and the container are created, it will remain saved on you
 
 1. **Start the container**
     ```bash 
-    docker start cs537
+    docker start cs537-projects
     ```
 
 2. **Access the container with bash**
     ```bash
-    docker exec -it cs537 bash
+    docker exec -it cs537-projects bash
     ```
 
 3.  **Stop the container** (after exiting the bash session)
     ```bash
-    docker stop cs537
+    docker stop cs537-projects
     ```
