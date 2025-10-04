@@ -49,33 +49,40 @@ def lookup_by_zip(zipcode):
         "error": None
     }
 
-    # Iterate through servers with fallback
-    for _ in range(len(GRPC_SERVER_ADDRESSES)):
+    MAX_ATTEMPTS = 5
+    # Iterate through servers with fallback and retry logic
+    for attempt in range(1, MAX_ATTEMPTS + 1):
         server_idx, channel = next(server_cycler)
         server_name, tag = GRPC_SERVER_ADDRESSES[server_idx]
         stub = grpc_stubs[server_idx]
 
-        print(f"Looking up zipcode {z} with limit {limit} on server {server_name}")
+        print(f"Attempt {attempt}/{MAX_ATTEMPTS}: Looking up zipcode {z} with limit {limit} on server {server_name}")
         try:
             grpc_request = property_lookup_pb2.ZipRequest(zip=z, limit=limit)
-            grpc_response = stub.LookupByZip(grpc_request, timeout=5) # Add a timeout for gRPC calls
+            # Add a timeout for gRPC calls
+            grpc_response = stub.LookupByZip(grpc_request, timeout=5) 
             response_data["addrs"] = list(grpc_response.addresses) # Convert repeated field to list
             response_data["source"] = tag
             return jsonify(response_data), 200
         except grpc.RpcError as e:
-            error_message = f"gRPC Error from {server_name}: {e.details}"
+            error_message = f"gRPC Error from {server_name} on attempt {attempt}: {e.details}"
             app.logger.warning(error_message)
-            response_data["error"] = error_message
-            # Try the next server in the cycle
+            response_data["error"] = error_message # Keep track of the last error
+            
+            if attempt < MAX_ATTEMPTS:
+                time.sleep(0.1) # Wait 100ms before retrying
+            # The server_cycler will naturally move to the next server on the next iteration
         except Exception as e:
-            error_message = f"Unexpected error from {server_name}: {str(e)}"
+            error_message = f"Unexpected error from {server_name} on attempt {attempt}: {str(e)}"
             app.logger.error(error_message)
-            response_data["error"] = error_message
-            # Try the next server in the cycle
+            response_data["error"] = error_message # Keep track of the last error
 
-    # If all servers failed
+            if attempt < MAX_ATTEMPTS:
+                time.sleep(0.1) # Wait 100ms before retrying
+
+    # If all attempts failed, return the last encountered error
     if response_data["error"] is None:
-        response_data["error"] = "No gRPC servers available or responded."
+        response_data["error"] = "No gRPC servers available or responded after multiple attempts."
     return jsonify(response_data), 500
 
 if __name__ == '__main__':
