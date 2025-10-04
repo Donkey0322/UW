@@ -2,6 +2,8 @@ import os
 import grpc
 from flask import Flask, request, jsonify
 from itertools import cycle
+from typing import List
+import time
 
 import property_lookup_pb2
 import property_lookup_pb2_grpc
@@ -9,20 +11,22 @@ import property_lookup_pb2_grpc
 app = Flask(__name__)
 
 # Read PROJECT from environment variable
-PROJECT = os.environ.get("PROJECT")
+PROJECT = os.environ.get("PROJECT", "p2")
 if not PROJECT:
     raise ValueError("PROJECT environment variable is not set.")
 
 # gRPC server addresses
 GRPC_SERVER_ADDRESSES = [
-    f"{PROJECT}-dataset-1:5000",
-    f"{PROJECT}-dataset-2:5000",
+    (f"{PROJECT}-dataset-1:5000", 1),
+    (f"{PROJECT}-dataset-2:5000", 2),
 ]
 
 # Initialize gRPC channels
-grpc_channels = []
-for addr in GRPC_SERVER_ADDRESSES:
-    channel = grpc.insecure_channel(addr)
+grpc_channels: List[grpc.Channel] = []
+grpc_stubs: List[property_lookup_pb2_grpc.PropertyLookupStub] = []
+for host, tag in GRPC_SERVER_ADDRESSES:
+    channel = grpc.insecure_channel(host)
+    grpc_stubs.append(property_lookup_pb2_grpc.PropertyLookupStub(channel))
     grpc_channels.append(channel)
 
 # Create a cycler for round-robin server selection
@@ -30,28 +34,33 @@ server_cycler = cycle(enumerate(grpc_channels))
 
 @app.route('/lookup/<int:zipcode>', methods=['GET'])
 def lookup_by_zip(zipcode):
+    try:
+        z = int(zipcode)
+    except ValueError:
+        return jsonify({"addrs": [], "source": None, "error": "invalid zipcode"}), 400
+    
     limit = request.args.get('limit', type=int, default=10)
-
     if limit <= 0:
-        return jsonify({"addrs": [], "source": "none", "error": "Limit must be a positive integer"}), 400
+        return jsonify({"addrs": [], "source": None, "error": "Limit must be a positive integer"}), 400
 
     response_data = {
         "addrs": [],
-        "source": "none",
+        "source": None,
         "error": None
     }
 
     # Iterate through servers with fallback
     for _ in range(len(GRPC_SERVER_ADDRESSES)):
         server_idx, channel = next(server_cycler)
-        server_name = GRPC_SERVER_ADDRESSES[server_idx]
-        stub = property_lookup_pb2_grpc.PropertyLookupStub(channel)
+        server_name, tag = GRPC_SERVER_ADDRESSES[server_idx]
+        stub = grpc_stubs[server_idx]
 
+        print(f"Looking up zipcode {z} with limit {limit} on server {server_name}")
         try:
-            grpc_request = property_lookup_pb2.ZipRequest(zip=zipcode, limit=limit)
+            grpc_request = property_lookup_pb2.ZipRequest(zip=z, limit=limit)
             grpc_response = stub.LookupByZip(grpc_request, timeout=5) # Add a timeout for gRPC calls
             response_data["addrs"] = list(grpc_response.addresses) # Convert repeated field to list
-            response_data["source"] = server_name
+            response_data["source"] = tag
             return jsonify(response_data), 200
         except grpc.RpcError as e:
             error_message = f"gRPC Error from {server_name}: {e.details}"
@@ -71,4 +80,4 @@ def lookup_by_zip(zipcode):
 
 if __name__ == '__main__':
     # Flask development server runs on 0.0.0.0:8080
-    app.run(host='0.0.0.0', port=8080, debug=False)
+    app.run(host='0.0.0.0', port=8080, debug=False, threaded=False)

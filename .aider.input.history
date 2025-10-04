@@ -79,3 +79,32 @@
 
 # 2025-10-04 15:42:37.085340
 +No
+
+# 2025-10-04 17:30:04.375860
++/code
++Create cache.py: a Flask HTTP server on 0.0.0.0:8080 with GET /lookup/<zipcode>?limit=... It must read PROJECT from env, talk to gRPC dataset servers at "<PROJECT>-dataset-1:5000" and "<PROJECT>-dataset-2:5000", alternate requests between them starting with server 1, fallback to the other on RpcError, return JSON {addrs, source, error}. Use property_lookup_pb2 and property_lookup_pb2_grpc.
+
+# 2025-10-04 17:30:17.396246
++Y
+
+# 2025-10-04 17:30:44.749220
++/run pip install Flask
+
+# 2025-10-04 17:30:44.749265
++/run pip install Flask
+
+# 2025-10-04 17:31:00.027540
++Yes
+
+# 2025-10-04 17:31:04.617135
++N
+
+# 2025-10-04 17:46:33.647984
++/code
++Create Dockerfile.cache that installs Flask and grpcio, copies cache.py and the generated pb2 files, exposes 8080, and runs cache.py.
+
+# 2025-10-04 17:46:39.960172
++Y
+
+# 2025-10-04 17:46:46.096870
++N
