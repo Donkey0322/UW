@@ -1,0 +1,21 @@
+# Use an official Python runtime as a parent image
+FROM python:3.12-slim-bookworm
+
+# Set the working directory in the container
+WORKDIR /app
+
+# Install Python packages
+RUN pip install --no-cache-dir Flask grpcio
+
+# Copy application files and generated gRPC stubs
+COPY cache.py .
+COPY property_lookup_pb2.py .
+COPY property_lookup_pb2_grpc.py .
+
+# Expose the port that the Flask server will listen on
+EXPOSE 8080
+
+# Run the Flask server
+# The PROJECT environment variable needs to be set when running the container,
+# e.g., docker run -e PROJECT=myproject -p 8080:8080 cache-server
+CMD ["python", "cache.py"]
