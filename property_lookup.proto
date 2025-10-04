@@ -1,0 +1,14 @@
+syntax = "proto3";
+
+service PropertyLookup {
+  rpc LookupByZip(ZipRequest) returns (AddressResponse);
+}
+
+message ZipRequest {
+  int32 zip = 1;
+  int32 limit = 2;
+}
+
+message AddressResponse {
+  repeated string addresses = 1;
+}
