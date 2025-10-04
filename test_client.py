@@ -15,7 +15,7 @@ def run():
         print(f"Attempting to lookup zip code: {sample_zip} with limit: {sample_limit}")
         try:
             response = stub.LookupByZip(property_lookup_pb2.ZipRequest(zip=sample_zip, limit=sample_limit))
-            
+            print(response.addresses)
             if response.addresses:
                 print(f"Addresses found for zip code {sample_zip}:")
                 for address in response.addresses:

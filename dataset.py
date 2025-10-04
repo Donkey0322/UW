@@ -21,24 +21,37 @@ class PropertyLookupServicer(property_lookup_pb2_grpc.PropertyLookupServicer):
             df = pd.read_csv(file_path, compression="gzip")
 
             # Validate expected columns are present
-            expected_columns = ['street', 'city', 'state', 'zip_code']
-            if not all(col in df.columns for col in expected_columns):
-                raise ValueError(f"CSV file must contain columns: {expected_columns}")
+            required = ["ZipCode", "Address"]
+            missing = [c for c in required if c not in df.columns]
+            if missing:
+                raise ValueError(f"Missing columns: {missing}. Found columns: {list(df.columns)}")
 
-            for _, row in df.iterrows():
-                # Concatenate address parts into a single string as required by AddressResponse
-                address_string = (
-                    f"{str(row['street'])}, "
-                    f"{str(row['city'])}, "
-                    f"{str(row['state'])} "
-                    f"{str(row['zip_code'])}"
-                )
-                self.zip_to_addresses[str(row['zip_code'])].append(address_string)
+            df = df[required].copy(deep=False)
+            if isinstance(df, pd.DataFrame):
+                df = df.copy(deep=False)
+            else:
+                raise ValueError(f"Expected DataFrame, got {type(df)}")
+            
+            df = df.dropna()
+            df["ZipCode"] = pd.to_numeric(df["ZipCode"], errors="coerce")
+            df["ZipCode"] = df["ZipCode"].dropna().astype(int)
+            df["Address"] = df["Address"].astype(str).str.strip()
+            df = df[df["Address"] != ""]
+            
+            if isinstance(df, pd.DataFrame):
+                df = df.copy(deep=False)
+            else:
+                raise ValueError(f"Expected DataFrame, got {type(df)}")
+            
+            df = df.sort_values(["ZipCode", "Address"], kind="mergesort")
+            
+            self.zip_to_addresses.clear()
+            
+            for z, sub in df.groupby("ZipCode", sort=True):
+                self.zip_to_addresses[int(z)] = sub["Address"].tolist() # pyright: ignore[reportArgumentType]
 
-            # Sort the addresses (which are now strings) for each zip code alphanumerically
-            for zip_code in self.zip_to_addresses:
-                self.zip_to_addresses[zip_code].sort()
-            print("Data preprocessed successfully.")
+            total = sum(len(v) for v in self.zip_to_addresses.values())
+            print(f"Data preprocessed successfully. {total} addresses across {len(self.zip_to_addresses)} zip codes.")
         except FileNotFoundError:
             print(f"Error: {file_path} not found. Please ensure it's in the correct directory.")
             # Handle server shutdown or provide dummy data
@@ -47,11 +60,11 @@ class PropertyLookupServicer(property_lookup_pb2_grpc.PropertyLookupServicer):
             # Handle error appropriately
 
     def LookupByZip(self, request, context):
-        zip_code = str(request.zip) # Ensure zip_code is a string for dictionary lookup
+        zip_code = int(request.zip) # Ensure zip_code is a string for dictionary lookup
         limit = request.limit
 
         addresses_for_zip = self.zip_to_addresses.get(zip_code, [])
-        
+        print(addresses_for_zip)
         # Return only the first 'limit' addresses
         result_addresses = addresses_for_zip[:limit]
 
