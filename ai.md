@@ -18,3 +18,4 @@ The test program connects to my gRPC server on localhost:5000 and calls the Look
 Agreeing doesn't mean you actually have to do them for this project (you just think they would be good ideas if this were a real project).
 
 #### A:
+Aider suggested simplifying the LRU cache by replacing the dict + list structure with collections.OrderedDict. It automatically keeps track of order and has methods like `move_to_end()` and `popitem(last=False)` for marking recent items and removing the oldest ones. I kept my current small-scale "dict + list" version since the cache size is only 3, but OrderedDict approach would be cleaner and more scalable for larger caches.

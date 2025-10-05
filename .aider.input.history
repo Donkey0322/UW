@@ -112,3 +112,16 @@
 # 2025-10-04 18:02:56.816664
 +/code
 +Update cache.py so that when a gRPC call fails with RpcError, it sleeps 100ms and tries the other dataset server. Keep alternating between the two servers, up to 5 total attempts. If all fail, return a JSON with an informative error message in the "error" field. Maybe use time.sleep(0.1) for the delay and keep logging warnings for each failed attempt.
+
+# 2025-10-04 22:28:30.117162
++/code
++In cache.py, implement a size-3 LRU cache keyed by zipcode, where each entry stores exactly 8 addresses.
++Behavior:
++- If limit < 8 and the zipcode is cached, return a slice from cache with source="cache".
++- If limit < 8 and not cached, still request 8 from the dataset server to populate cache, then return a slice.
++- If limit > 8, fetch from the dataset server but also cache the first 8 addresses if not already cached.
++- If all dataset servers fail, serve from cache if present (source="cache"); otherwise return 503.
++Use a dict plus a list to track usage order (LRU) and integrate with the existing retry/alternate logic.
+
+# 2025-10-04 23:05:42.944986
++/ask Any quick ideas to make cache.py faster/simpler?

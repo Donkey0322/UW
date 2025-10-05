@@ -119,7 +119,6 @@ def lookup_by_zip(zipcode):
         except grpc.RpcError as e:
             error_message = f"gRPC Error from {server_name} on attempt {attempt}: {e.details}"
             app.logger.warning(error_message)
-            response_data["error"] = error_message # Keep track of the last error
             
             if attempt < MAX_ATTEMPTS:
                 time.sleep(0.1) # Wait 100ms before retrying
@@ -139,6 +138,7 @@ def lookup_by_zip(zipcode):
         lru_order.append(z)
         response_data["addrs"] = lru_cache[z][:limit]
         response_data["source"] = "cache"
+        response_data["error"] = "dataset unavailable; served from cache"
         app.logger.warning(f"All dataset servers failed, falling back to cache for zipcode {z}.")
         return jsonify(response_data), 200
     else:
