@@ -17,8 +17,8 @@ if not PROJECT:
 
 # gRPC server addresses
 GRPC_SERVER_ADDRESSES = [
-    (f"{PROJECT}-dataset-1:5000", 1),
-    (f"{PROJECT}-dataset-2:5000", 2),
+    (f"{PROJECT}-dataset-1:5000", "1"),
+    (f"{PROJECT}-dataset-2:5000", "2"),
 ]
 
 # Initialize gRPC channels
@@ -50,9 +50,9 @@ def lookup_by_zip(zipcode):
     }
 
     MAX_ATTEMPTS = 5
-    # Iterate through servers with fallback and retry logic
+    start_idx, _ = next(server_cycler)
     for attempt in range(1, MAX_ATTEMPTS + 1):
-        server_idx, channel = next(server_cycler)
+        server_idx = (start_idx + attempt - 1) % len(GRPC_SERVER_ADDRESSES)
         server_name, tag = GRPC_SERVER_ADDRESSES[server_idx]
         stub = grpc_stubs[server_idx]
 
