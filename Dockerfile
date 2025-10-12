@@ -1,45 +1,34 @@
 FROM ubuntu:24.04
 
-# Set environment variables
-ENV DEBIAN_FRONTEND=noninteractive
+ENV DEBIAN_FRONTEND=noninteractive \
+    PIP_DISABLE_PIP_VERSION_CHECK=1 \
+    PIP_NO_CACHE_DIR=1
 
-# Install basic build tools and libraries
 RUN apt-get update && \
     apt-get install -y --no-install-recommends \
-    curl \
-    wget \
-    build-essential \
-    libffi-dev \
-    software-properties-common \
-    git && \
+      curl wget ca-certificates \
+      build-essential libffi-dev \
+      software-properties-common git && \
     rm -rf /var/lib/apt/lists/*
 
-# Add deadsnakes PPA and install Python 3.13 versions
-# The request explicitly includes:
-# RUN add-apt-repository -y ppa:deadsnakes/ppa && apt-get update && apt-get install -y --no-install-recommends python3.13 python3.13-dev python3.13-nogil && rm -rf /var/lib/apt/lists/*
 RUN add-apt-repository -y ppa:deadsnakes/ppa && \
     apt-get update && \
     apt-get install -y --no-install-recommends \
-    python3.13 \
-    python3.13-dev \
-    python3.13-nogil && \
+      python3.13 python3.13-dev python3.13-nogil && \
     rm -rf /var/lib/apt/lists/*
 
-# Install pip for python3.13
-RUN python3.13 -m ensurepip
+RUN curl -fsSL https://bootstrap.pypa.io/get-pip.py -o /tmp/get-pip.py && \
+    python3.13 /tmp/get-pip.py && \
+    python3.13-nogil /tmp/get-pip.py && \
+    rm -f /tmp/get-pip.py
 
-# Set up working directory
 WORKDIR /app
 
-# Copy the application code
-COPY app/ ./app
+COPY app/ .
 
-# Copy the requirements file to install Python dependencies
-COPY requirements-dev.txt .
+RUN if [ -f /app/requirements.txt ]; then \
+      python3.13 -m pip install -r /app/requirements.txt && \
+      python3.13-nogil -m pip install -r /app/requirements.txt ; \
+    fi
 
-# Install Python packages using pip for python3.13
-# This will also install autobadger, which requires git, already installed above.
-RUN python3.13 -m pip install --no-cache-dir -r requirements-dev.txt
-
-# Create directories for inputs and outputs to ensure they exist for volume mounting
 RUN mkdir -p /inputs /outputs
