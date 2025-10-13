@@ -17,8 +17,8 @@ NUM_FILES = 256
 WORDS_PER_FILE = 1_000_000
 VOCAB_SIZE = 1_000
 VOCABULARY = [f"word{i}" for i in range(VOCAB_SIZE)]
-THREAD_COUNTS = [1, 2, 4, 8, 16, 32, 64] # Example thread counts
-FINAL_PROGRAM = "app/final.py"
+THREAD_COUNTS = [1, 2, 4, 8, 16] # Example thread counts
+FINAL_PROGRAM = "final.py"
 PYTHON_GIL_EXEC = "python3.13"
 PYTHON_NOGIL_EXEC = "python3.13-nogil" # Assumes this interpreter is available
 
