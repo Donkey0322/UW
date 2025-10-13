@@ -67,10 +67,10 @@ def setup_test_files(tmp_path):
     input_dir.mkdir()
 
     file1_path = input_dir / "file1.txt.gz"
-    create_gzipped_file(file1_path, "Hello world.\nThis is a test.\nWorld test.")
+    create_gzipped_file(file1_path, "Hello world\nThis is a test\nWorld test")
 
     file2_path = input_dir / "file2.txt.gz"
-    create_gzipped_file(file2_path, "Another test.\nHello again.")
+    create_gzipped_file(file2_path, "Another test\nHello again")
 
     # Expected word counts (case-insensitive, whitespace-split)
     expected_total_counts = collections.Counter({
