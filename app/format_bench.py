@@ -11,6 +11,7 @@ import time
 
 import pandas as pd
 import matplotlib.pyplot as plt
+import numpy as np
 
 try:
     import pyarrow as pa
@@ -26,7 +27,7 @@ NUM_FILES = 256
 WORDS_PER_FILE = 1_000_000
 VOCAB_SIZE = 1_000
 VOCABULARY = [f"word{i}" for i in range(VOCAB_SIZE)]
-FINAL_PROGRAM_PATH = "app/final.py" # Path to the final.py script
+FINAL_PROGRAM_PATH = "final.py" # Path to the final.py script
 PYTHON_EXEC = "python3.13" # The Python interpreter to use for running final.py
 DEFAULT_THREADS_FOR_FINAL = 8 # Number of threads to use when generating output files with final.py
 
@@ -69,14 +70,16 @@ def run_final(input_dir: pathlib.Path, output_file: pathlib.Path, num_threads: i
         sys.exit(1)
     print(f"  Finished generating {output_file.name}.")
 
-def read_and_sum_parquet(filepath: pathlib.Path) -> float:
-    """Reads the 'count' column from a Parquet file and sums it."""
-    start_time = time.perf_counter()
-    table = pq.read_table(filepath, columns=["count"])
-    total_sum = table.column("count").to_numpy().sum()
-    end_time = time.perf_counter()
-    print(f"  Read Parquet: {end_time - start_time:.4f} seconds (sum: {total_sum})")
-    return end_time - start_time
+def read_and_sum_parquet_pa(filepath: pathlib.Path) -> float:
+    """ParquetFile + column pruning + combine_chunks + NumPy sum."""
+    pf = pq.ParquetFile(str(filepath), memory_map=True)
+    t0 = time.perf_counter()
+    tbl = pf.read(columns=["count"])
+    arr = tbl.column(0).combine_chunks().to_numpy(zero_copy_only=False)
+    total = np.sum(arr)
+    dt = time.perf_counter() - t0
+    print(f"  Read Parquet (pyarrow): {dt:.4f} seconds (sum: {total})")
+    return dt
 
 def read_and_sum_arrow(filepath: pathlib.Path) -> float:
     """Reads the 'count' column from an Arrow file using memory mapping and sums it."""
@@ -129,7 +132,7 @@ def main():
         },
         "parquet": {
             "extension": ".parquet",
-            "reader": read_and_sum_parquet,
+            "reader": read_and_sum_parquet_pa,
             "filepath": output_root_dir / "word_counts.parquet"
         },
         "arrow": {

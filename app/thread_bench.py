@@ -128,7 +128,7 @@ def main():
     plt.grid(True, which="both", ls="--")
     plt.legend()
     
-    svg_path = output_root_dir / "thread.svg"
+    svg_path = output_root_dir / "threads.svg"
     plt.savefig(svg_path)
     print(f"Performance plot saved to {svg_path}")
 

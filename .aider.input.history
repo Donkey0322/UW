@@ -96,3 +96,23 @@
 
 # 2025-10-12 23:47:01.050882
 +N
+
+# 2025-10-13 01:38:54.903724
++/code Create a new file app/format_bench.py that benchmarks the read performance of the three supported output formats (CSV, Parquet, Arrow). The script should:
++1. Generate 256 .txt.gz files using a 1,000-word random vocabulary, each containing 1 million words.
++2. Run final.py three times on the same input directory to produce outputs in .csv, .parquet, and .arrow.
++3. Measure the time to read and sum the count column for each format:
++  • Parquet: use selective column reading (columns=["count"]).
++  • Arrow: use memory mapping (pa.memory_map).
++  • CSV: use pyarrow.csv to read the whole file, then sum the count column.
++4. Save results in /outputs/formats.csv with columns format, read_seconds.
++5. Generate /outputs/formats.svg, a bar chart comparing the three formats’ read times.
+
+# 2025-10-13 01:39:46.035161
++y
+
+# 2025-10-13 01:39:56.781101
++n
+
+# 2025-10-13 10:42:28.723470
++/quit
