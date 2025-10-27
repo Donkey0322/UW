@@ -49,3 +49,15 @@
 
 # 2025-10-27 16:03:43.476704
 +/ask Why might a file's size appear different when stored in HDFS compared to the local file system? Explain in terms of HDFS block size, replication, and compression.
+
+# 2025-10-27 18:02:42.929058
++/add server.py
+
+# 2025-10-27 18:03:09.956446
++/code I need to implement the BlockLocations gRPC call in server.py.
++
++The goal is that given a file path (for example "/hdma-wi-2021.parquet"), return a Python dictionary showing how many blocks of that file are stored on each DataNode. The key should be the DataNode ID (container ID), and the value should be the number of blocks on that node.
++
++Use the WebHDFS REST API (port 9870) with the GETFILEBLOCKLOCATIONS operation to get block information. Please use the requests library (requests.get) instead of curl. Then, parse the JSON response to count how many blocks each DataNode holds, and return that dictionary as BlockLocationsResp in gRPC.
++
++Add this method to the LenderServicer class in server.py, and handle errors gracefully if the file does not exist or if the API call fails.

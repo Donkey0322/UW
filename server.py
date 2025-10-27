@@ -82,7 +82,9 @@ class LenderServicer(lender_pb2_grpc.LenderServicer):
             print(f"Temporary Parquet file created: {temp_file_path}", flush=True)
 
             # 5. Upload to HDFS using PyArrow HadoopFileSystem
-            fs = HadoopFileSystem(host=HDFS_NAMENODE_HOST, port=HDFS_NAMENODE_PORT)
+            fs = HadoopFileSystem(host=HDFS_NAMENODE_HOST, port=HDFS_NAMENODE_PORT, replication=2, extra_conf={
+                "dfs.blocksize": str(HDFS_BLOCK_SIZE_MB * 1024 * 1024)
+            })
             with open(temp_file_path, "rb") as local_file:
                 with fs.open_output_stream(
                     HDFS_PARQUET_PATH,
@@ -108,59 +110,42 @@ class LenderServicer(lender_pb2_grpc.LenderServicer):
             return lender_pb2.StatusString(status=f"Unexpected error: {e}")
 
     def BlockLocations(self, request, context):
-        file_path = request.file_path
+        file_path = request.path
         webhdfs_url = (
             f"http://{HDFS_WEB_HOST}:{HDFS_WEB_PORT}/webhdfs/v1"
-            f"{file_path}?op=GETFILEBLOCKLOCATIONS"
+            f"{file_path}?op=GETFILEBLOCKLOCATIONS&offset=0&length=9223372036854775807"
         )
         block_counts = {}
 
         try:
             print(f"Requesting block locations for {file_path} from WebHDFS...", flush=True)
             response = requests.get(webhdfs_url)
-            response.raise_for_status() # Raise an exception for HTTP errors (4xx or 5xx)
-
+            response.raise_for_status()
             data = response.json()
-            file_status = data.get("FileStatus")
 
-            if not file_status:
-                print(f"Error: 'FileStatus' not found in WebHDFS response for {file_path}", flush=True)
-                return lender_pb2.BlockLocationsResp(
-                    error_message=f"Error: 'FileStatus' not found for {file_path}"
-                )
-
-            block_locations = file_status.get("BlockLocations")
-
+            block_locations = (data.get("BlockLocations") or {}).get("BlockLocation", [])
             if not block_locations:
-                print(f"Error: No block locations found for {file_path}", flush=True)
+                print(f"No BlockLocation found for {file_path}", flush=True)
                 return lender_pb2.BlockLocationsResp(
-                    error_message=f"Error: No block locations found for {file_path}"
+                    block_entries={}, error=f"No BlockLocation found for {file_path}"
                 )
 
             for block in block_locations:
-                for datanode_info in block.get("locations", []):
-                    datanode_id = datanode_info.get("datanodeUuid")
-                    if datanode_id:
-                        block_counts[datanode_id] = block_counts.get(datanode_id, 0) + 1
-            
+                for datanode_id in block.get("hosts", []):
+                    block_counts[datanode_id] = block_counts.get(datanode_id, 0) + 1
+
             print(f"Block counts for {file_path}: {block_counts}", flush=True)
-            return lender_pb2.BlockLocationsResp(block_counts=block_counts)
+            return lender_pb2.BlockLocationsResp(block_entries=block_counts, error="")
 
         except requests.exceptions.RequestException as e:
             print(f"WebHDFS API request failed: {e}", flush=True)
-            return lender_pb2.BlockLocationsResp(
-                error_message=f"WebHDFS API request failed: {e}"
-            )
-        except ValueError as e: # For JSON decoding errors
+            return lender_pb2.BlockLocationsResp(block_entries={}, error=f"WebHDFS API request failed: {e}")
+        except ValueError as e:
             print(f"Failed to parse WebHDFS JSON response: {e}", flush=True)
-            return lender_pb2.BlockLocationsResp(
-                error_message=f"Failed to parse WebHDFS JSON response: {e}"
-            )
+            return lender_pb2.BlockLocationsResp(block_entries={}, error=f"Invalid JSON: {e}")
         except Exception as e:
             print(f"Unexpected error in BlockLocations: {e}", flush=True)
-            return lender_pb2.BlockLocationsResp(
-                error_message=f"Unexpected error in BlockLocations: {e}"
-            )
+            return lender_pb2.BlockLocationsResp(block_entries={}, error=f"Unexpected: {e}")
 
 def serve():
     server = grpc.server(concurrent.futures.ThreadPoolExecutor(max_workers=10))
