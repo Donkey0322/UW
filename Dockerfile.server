@@ -1,0 +1,23 @@
+FROM p4-hdfs
+
+# Install Python 3 and pip
+RUN apt-get update && \
+    apt-get install -y python3 python3-pip && \
+    rm -rf /var/lib/apt/lists/*
+
+# Install Python dependencies
+COPY requirements-server.txt .
+RUN pip3 install -r requirements-server.txt
+
+# Generate gRPC stubs
+COPY lender.proto .
+RUN python3 -m grpc_tools.protoc -I. --python_out=. --grpc_python_out=. lender.proto
+
+# Copy the server application
+COPY server.py .
+
+# Expose the gRPC port
+EXPOSE 50051
+
+# Start the gRPC server
+CMD ["python3", "server.py"]
