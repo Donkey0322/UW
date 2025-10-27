@@ -1,23 +1,45 @@
+# Base image: Hadoop env from p4-hdfs
 FROM p4-hdfs
 
-# Install Python 3 and pip
+# Python venv and Java
 RUN apt-get update && \
-    apt-get install -y python3 python3-pip && \
+    apt-get install -y python3 python3-venv python3-pip openjdk-11-jre-headless curl && \
     rm -rf /var/lib/apt/lists/*
 
-# Install Python dependencies
+# Create and activate virtualenv
+RUN python3 -m venv /opt/venv
+ENV VIRTUAL_ENV=/opt/venv
+ENV PATH="/opt/venv/bin:${PATH}"
+
+# Hadoop and Java paths
+# p4-hdfs shows HADOOP_HOME is /hadoop-3.3.6 and libhdfs.so is under /hadoop-3.3.6/lib/native
+ENV JAVA_HOME=/usr/lib/jvm/java-11-openjdk-amd64
+ENV HADOOP_HOME=/hadoop-3.3.6
+ENV HADOOP_CONF_DIR=$HADOOP_HOME/etc/hadoop
+ENV PATH=$PATH:$HADOOP_HOME/bin
+
+# Make sure PyArrow can find libhdfs and JVM
+ENV ARROW_LIBHDFS_DIR=$HADOOP_HOME/lib/native
+ENV LD_LIBRARY_PATH=$JAVA_HOME/lib/server:$HADOOP_HOME/lib/native:${LD_LIBRARY_PATH}
+ENV CLASSPATH=$HADOOP_CONF_DIR:$HADOOP_HOME/share/hadoop/common/*:$HADOOP_HOME/share/hadoop/common/lib/*:$HADOOP_HOME/share/hadoop/hdfs/*:$HADOOP_HOME/share/hadoop/hdfs/lib/*
+
+# Unbuffered python for real time logs
+ENV PYTHONUNBUFFERED=1
+
+# Install Python deps inside venv
 COPY requirements-server.txt .
-RUN pip3 install -r requirements-server.txt
+RUN pip install --upgrade pip && \
+    pip install -r requirements-server.txt
 
-# Generate gRPC stubs
+# Build gRPC stubs
 COPY lender.proto .
-RUN python3 -m grpc_tools.protoc -I. --python_out=. --grpc_python_out=. lender.proto
+RUN python -m grpc_tools.protoc -I. --python_out=. --grpc_python_out=. lender.proto
 
-# Copy the server application
+# Copy server
 COPY server.py .
 
-# Expose the gRPC port
-EXPOSE 50051
+# Expose gRPC port
+EXPOSE 5000
 
-# Start the gRPC server
-CMD ["python3", "server.py"]
+# Start server
+CMD ["python", "server.py"]
