@@ -8,6 +8,7 @@ from pyarrow.fs import HadoopFileSystem
 import os
 import tempfile
 import time
+import requests
 
 # Generated gRPC files
 import lender_pb2
@@ -20,6 +21,8 @@ MYSQL_USER = "root"
 MYSQL_PASSWORD = "abc"
 HDFS_NAMENODE_HOST = "boss"
 HDFS_NAMENODE_PORT = 9000  # Use the RPC port, not WebHDFS
+HDFS_WEB_HOST = "boss"
+HDFS_WEB_PORT = 9870 # WebHDFS default port
 HDFS_PARQUET_PATH = "/hdma-wi-2021.parquet"
 GRPC_SERVER_PORT = "5000"
 HDFS_REPLICATION = 2
@@ -103,6 +106,61 @@ class LenderServicer(lender_pb2_grpc.LenderServicer):
         except Exception as e:
             print(f"Unexpected error: {e}", flush=True)
             return lender_pb2.StatusString(status=f"Unexpected error: {e}")
+
+    def BlockLocations(self, request, context):
+        file_path = request.file_path
+        webhdfs_url = (
+            f"http://{HDFS_WEB_HOST}:{HDFS_WEB_PORT}/webhdfs/v1"
+            f"{file_path}?op=GETFILEBLOCKLOCATIONS"
+        )
+        block_counts = {}
+
+        try:
+            print(f"Requesting block locations for {file_path} from WebHDFS...", flush=True)
+            response = requests.get(webhdfs_url)
+            response.raise_for_status() # Raise an exception for HTTP errors (4xx or 5xx)
+
+            data = response.json()
+            file_status = data.get("FileStatus")
+
+            if not file_status:
+                print(f"Error: 'FileStatus' not found in WebHDFS response for {file_path}", flush=True)
+                return lender_pb2.BlockLocationsResp(
+                    error_message=f"Error: 'FileStatus' not found for {file_path}"
+                )
+
+            block_locations = file_status.get("BlockLocations")
+
+            if not block_locations:
+                print(f"Error: No block locations found for {file_path}", flush=True)
+                return lender_pb2.BlockLocationsResp(
+                    error_message=f"Error: No block locations found for {file_path}"
+                )
+
+            for block in block_locations:
+                for datanode_info in block.get("locations", []):
+                    datanode_id = datanode_info.get("datanodeUuid")
+                    if datanode_id:
+                        block_counts[datanode_id] = block_counts.get(datanode_id, 0) + 1
+            
+            print(f"Block counts for {file_path}: {block_counts}", flush=True)
+            return lender_pb2.BlockLocationsResp(block_counts=block_counts)
+
+        except requests.exceptions.RequestException as e:
+            print(f"WebHDFS API request failed: {e}", flush=True)
+            return lender_pb2.BlockLocationsResp(
+                error_message=f"WebHDFS API request failed: {e}"
+            )
+        except ValueError as e: # For JSON decoding errors
+            print(f"Failed to parse WebHDFS JSON response: {e}", flush=True)
+            return lender_pb2.BlockLocationsResp(
+                error_message=f"Failed to parse WebHDFS JSON response: {e}"
+            )
+        except Exception as e:
+            print(f"Unexpected error in BlockLocations: {e}", flush=True)
+            return lender_pb2.BlockLocationsResp(
+                error_message=f"Unexpected error in BlockLocations: {e}"
+            )
 
 def serve():
     server = grpc.server(concurrent.futures.ThreadPoolExecutor(max_workers=10))
