@@ -61,3 +61,34 @@
 +Use the WebHDFS REST API (port 9870) with the GETFILEBLOCKLOCATIONS operation to get block information. Please use the requests library (requests.get) instead of curl. Then, parse the JSON response to count how many blocks each DataNode holds, and return that dictionary as BlockLocationsResp in gRPC.
 +
 +Add this method to the LenderServicer class in server.py, and handle errors gracefully if the file does not exist or if the API call fails.
+
+# 2025-10-27 18:58:58.332039
++/add len
+
+# 2025-10-27 18:59:03.536571
++no
+
+# 2025-10-27 18:59:08.382524
++/add lender.proto
+
+# 2025-10-27 18:59:21.354267
++/code I need to implement the CalcAvgLoan gRPC call in server.py.
++
++Here’s what it should do:
++
++1. Read the big Parquet file /hdma-wi-2021.parquet from HDFS using PyArrow.
++2. Filter rows where county_code equals the input value (use a filters list like [("county_code", "=", value)]).
++3. Compute the average loan_amount (integer, round down if needed).
++4. As an optimization, write the filtered data to HDFS under partitions/<county_code>.parquet.
++   - The partition file should have replication=1 and block_size=1MB.
++   - If that file already exists, reuse it instead of filtering again.
++5. Return CalcAvgLoanResp with:
++   - avg_loan = the computed integer average
++   - source = "create" (if newly created) or "reuse" (if existing)
++   - error = "" or the error message if something fails
++
++Make sure to:
++- Use pyarrow.fs.HadoopFileSystem for all HDFS access.
++- Handle FileNotFoundError to detect if the county-specific file exists.
++- Use try/except to catch and print errors.
++- Keep consistent coding style with the existing DbToHdfs and BlockLocations functions.

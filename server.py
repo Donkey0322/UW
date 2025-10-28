@@ -86,9 +86,14 @@ class LenderServicer(lender_pb2_grpc.LenderServicer):
             print(f"Temporary Parquet file created: {temp_file_path}", flush=True)
 
             # 5. Upload to HDFS using PyArrow HadoopFileSystem
-            fs = HadoopFileSystem(host=HDFS_NAMENODE_HOST, port=HDFS_NAMENODE_PORT, replication=2, extra_conf={
-                "dfs.blocksize": str(HDFS_BLOCK_SIZE_MB * 1024 * 1024)
-            })
+            fs = HadoopFileSystem(
+                host=HDFS_NAMENODE_HOST,
+                port=HDFS_NAMENODE_PORT,
+                replication=HDFS_REPLICATION,
+                extra_conf={
+                    "dfs.blocksize": str(HDFS_BLOCK_SIZE_MB * 1024 * 1024)
+                }
+            )  
             with open(temp_file_path, "rb") as local_file:
                 with fs.open_output_stream(
                     HDFS_PARQUET_PATH,
@@ -154,54 +159,50 @@ class LenderServicer(lender_pb2_grpc.LenderServicer):
     def CalcAvgLoan(self, request, context):
         county_code = request.county_code
         partition_file_path = f"{HDFS_PARTITIONS_PATH_PREFIX}/{county_code}.parquet"
-        avg_loan = 0
-        source = ""
-        error_message = ""
 
         try:
-            # Initialize HDFS filesystem for general operations (read main file, check existence)
-            fs_default = HadoopFileSystem(host=HDFS_NAMENODE_HOST, port=HDFS_NAMENODE_PORT)
+            fs_default = HadoopFileSystem(
+                host=HDFS_NAMENODE_HOST,
+                port=HDFS_NAMENODE_PORT
+            )
 
-            # Check if the partitioned file exists
-            if fs_default.exists(partition_file_path):
-                print(f"Reusing existing partitioned file for county_code {county_code}: {partition_file_path}", flush=True)
+            try:
                 table = pq.read_table(partition_file_path, filesystem=fs_default)
+                print(f"[CalcAvgLoan] Reuse partition file: {partition_file_path}", flush=True)
                 source = "reuse"
-            else:
-                print(f"Creating new partitioned file for county_code: {county_code}", flush=True)
-                # Read from the main Parquet file with filters
-                filters = [("county_code", "=", county_code)]
+            except FileNotFoundError:
+                print(f"[CalcAvgLoan] Create partition for county {county_code}", flush=True)
+
+                filters = [("county_code", "=", int(county_code))]
                 table = pq.read_table(HDFS_PARQUET_PATH, filesystem=fs_default, filters=filters)
 
                 if table.num_rows == 0:
-                    print(f"No data found for county_code {county_code}", flush=True)
-                    return lender_pb2.CalcAvgLoanResp(
-                        avg_loan=0,
-                        source="create",
-                        error=f"No data found for county_code {county_code}"
-                    )
+                    msg = f"No data found for county_code {county_code}"
+                    print(f"[CalcAvgLoan] {msg}", flush=True)
+                    return lender_pb2.CalcAvgLoanResp(avg_loan=0, source="create", error=msg)
 
-                # Use a specific filesystem for writing with custom replication/block size
                 fs_partition_write = HadoopFileSystem(
                     host=HDFS_NAMENODE_HOST,
                     port=HDFS_NAMENODE_PORT,
-                    replication=PARTITION_HDFS_REPLICATION,
-                    extra_conf={"dfs.blocksize": str(PARTITION_HDFS_BLOCK_SIZE_MB * 1024 * 1024)}
+                    replication=PARTITION_HDFS_REPLICATION,                 # 1x
+                    default_block_size=PARTITION_HDFS_BLOCK_SIZE_MB * 1024 * 1024   # 1MB
                 )
+
+                fs_partition_write.create_dir(HDFS_PARTITIONS_PATH_PREFIX, recursive=True)
+
                 pq.write_table(
                     table,
                     partition_file_path,
                     filesystem=fs_partition_write,
                     compression="snappy"
                 )
-                print(f"Partitioned file created: {partition_file_path}", flush=True)
+                print(f"[CalcAvgLoan] Partition created: {partition_file_path}", flush=True)
                 source = "create"
-            
-            # Compute average loan_amount
+
             if table.num_rows > 0:
                 avg_loan = int(table["loan_amount"].to_pandas().mean())
             else:
-                avg_loan = 0 # No loans, average is 0
+                avg_loan = 0
 
             return lender_pb2.CalcAvgLoanResp(
                 avg_loan=avg_loan,
@@ -210,13 +211,15 @@ class LenderServicer(lender_pb2_grpc.LenderServicer):
             )
 
         except FileNotFoundError:
-            error_message = f"File not found in HDFS for path: {HDFS_PARQUET_PATH} or {partition_file_path}"
-            print(error_message, flush=True)
-            return lender_pb2.CalcAvgLoanResp(avg_loan=0, source="error", error=error_message)
+            msg = f"File not found in HDFS for path: {HDFS_PARQUET_PATH} or {partition_file_path}"
+            print(f"[CalcAvgLoan] {msg}", flush=True)
+            return lender_pb2.CalcAvgLoanResp(avg_loan=0, source="error", error=msg)
         except Exception as e:
-            error_message = f"Error processing CalcAvgLoan for county {county_code}: {e}"
-            print(error_message, flush=True)
-            return lender_pb2.CalcAvgLoanResp(avg_loan=0, source="error", error=error_message)
+            import traceback
+            tb = traceback.format_exc()
+            msg = f"Error processing CalcAvgLoan for county {county_code}: {e}"
+            print(f"[CalcAvgLoan] {msg}\n{tb}", flush=True)
+            return lender_pb2.CalcAvgLoanResp(avg_loan=0, source="error", error=msg)
 
 def serve():
     server = grpc.server(concurrent.futures.ThreadPoolExecutor(max_workers=10))
