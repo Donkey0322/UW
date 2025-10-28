@@ -10,25 +10,21 @@ COUNTY_CODES = [55001, 55003, 55027, 55059, 55133]
 HDFS_PARTITIONS_PATH = "/partitions"
 NN_CONTAINER_NAME = "p4-nn-1"
 SERVER_CONTAINER_NAME = "p4-server-1"
-CLIENT_SCRIPT_PATH = "/usr/src/app/client.py" # Path to client.py inside the p4-server-1 container
+CLIENT_SCRIPT_PATH = "client.py"  # path inside p4-server-1
 
-OUTPUT_CSV_FILE = "performance_results.csv"
 OUTPUT_IMG_DIR = "outputs"
+OUTPUT_CSV_FILE = os.path.join(OUTPUT_IMG_DIR, "performance_results.csv")
 OUTPUT_IMG_FILE = os.path.join(OUTPUT_IMG_DIR, "performance_analysis.png")
 
 # --- Helper Function ---
 def run_docker_command(command_parts):
-    """
-    Executes a Docker command and handles errors.
-    Returns stdout on success, raises an exception on failure.
-    """
     print(f"Executing: {' '.join(command_parts)}", flush=True)
     try:
         result = subprocess.run(
             command_parts,
             capture_output=True,
             text=True,
-            check=True  # Will raise CalledProcessError for non-zero exit codes
+            check=True
         )
         if result.stderr:
             print(f"STDERR from command: {result.stderr}", flush=True)
@@ -39,7 +35,7 @@ def run_docker_command(command_parts):
         print(f"STDERR: {e.stderr}", flush=True)
         raise
     except FileNotFoundError:
-        print(f"Error: Docker command not found. Is Docker installed and in your PATH?", flush=True)
+        print("Error: Docker command not found. Is Docker installed and in your PATH?", flush=True)
         raise
     except Exception as e:
         print(f"An unexpected error occurred: {e}", flush=True)
@@ -50,61 +46,63 @@ def main():
     create_times = []
     reuse_times = []
 
-    # 1. Remove the /partitions directory in HDFS to ensure a fair test
+    # Ensure outputs dir exists early
+    os.makedirs(OUTPUT_IMG_DIR, exist_ok=True)
+
+    # 1. Clean partitions to ensure fair test
     print(f"--- Cleaning HDFS partitions directory: {HDFS_PARTITIONS_PATH} ---", flush=True)
     rm_command = ["docker", "exec", NN_CONTAINER_NAME, "hdfs", "dfs", "-rm", "-r", "-f", HDFS_PARTITIONS_PATH]
     try:
         run_docker_command(rm_command)
         print("HDFS /partitions directory removed successfully.", flush=True)
     except Exception as e:
-        print(f"Could not remove HDFS /partitions directory. This might be fine if it didn't exist, but check for errors: {e}", flush=True)
-        # Continue as it might not exist initially, but log the issue
+        print(f"Could not remove HDFS /partitions directory (may not exist): {e}", flush=True)
 
     print("\n--- Starting performance analysis ---", flush=True)
 
     # 2. Loop through county codes
     for county_code in COUNTY_CODES:
         print(f"\nTesting county {county_code}...", flush=True)
-        client_command_base = [
+        client_command = [
             "docker", "exec", SERVER_CONTAINER_NAME,
             "python3", CLIENT_SCRIPT_PATH, "CalcAvgLoan", "-c", str(county_code)
         ]
 
-        # 3. First run: "create" time
+        # 3. First run: expect "create"
         print(f"  Testing county {county_code} (create)...", flush=True)
         start_time_create = time.monotonic()
         try:
-            output_create = run_docker_command(client_command_base)
-            print(f"  Client output (create): {output_create.splitlines()[-2:]}", flush=True) # Last two lines are avg_loan and source
+            output_create = run_docker_command(client_command)
+            print(f"  Client output (create): {output_create.splitlines()[-2:]}", flush=True)
         except Exception as e:
             print(f"  Error during 'create' for county {county_code}: {e}", flush=True)
-            continue # Skip to next county if create fails
+            continue
         end_time_create = time.monotonic()
         create_times.append(end_time_create - start_time_create)
         print(f"  Create time for {county_code}: {create_times[-1]:.3f} seconds", flush=True)
-        
-        # 3. Second run: "reuse" time
+
+        # 4. Second run: expect "reuse"
         print(f"  Testing county {county_code} (reuse)...", flush=True)
         start_time_reuse = time.monotonic()
         try:
-            output_reuse = run_docker_command(client_command_base)
-            print(f"  Client output (reuse): {output_reuse.splitlines()[-2:]}", flush=True) # Last two lines are avg_loan and source
+            output_reuse = run_docker_command(client_command)
+            print(f"  Client output (reuse): {output_reuse.splitlines()[-2:]}", flush=True)
         except Exception as e:
             print(f"  Error during 'reuse' for county {county_code}: {e}", flush=True)
-            continue # Skip to next county if reuse fails
+            continue
         end_time_reuse = time.monotonic()
         reuse_times.append(end_time_reuse - start_time_reuse)
         print(f"  Reuse time for {county_code}: {reuse_times[-1]:.3f} seconds", flush=True)
 
-    # 4. Compute the average time for each operation type
-    avg_create_time = sum(create_times) / len(create_times) if create_times else 0
-    avg_reuse_time = sum(reuse_times) / len(reuse_times) if reuse_times else 0
+    # 5. Averages
+    avg_create_time = sum(create_times) / len(create_times) if create_times else 0.0
+    avg_reuse_time = sum(reuse_times) / len(reuse_times) if reuse_times else 0.0
 
     print("\n--- Performance Averages ---", flush=True)
     print(f"Average 'create' time: {avg_create_time:.3f} seconds", flush=True)
     print(f"Average 'reuse' time: {avg_reuse_time:.3f} seconds", flush=True)
 
-    # 5. Save the results to a CSV file
+    # 6. Save CSV into outputs/
     results_df = pd.DataFrame({
         "operation": ["create", "reuse"],
         "time": [avg_create_time, avg_reuse_time]
@@ -112,9 +110,7 @@ def main():
     results_df.to_csv(OUTPUT_CSV_FILE, index=False)
     print(f"\nPerformance results saved to {OUTPUT_CSV_FILE}", flush=True)
 
-    # 6. Generate a bar chart
-    os.makedirs(OUTPUT_IMG_DIR, exist_ok=True) # Ensure output directory exists
-
+    # 7. Plot and save into outputs/
     plt.figure(figsize=(8, 6))
     results_df.plot(x="operation", y="time", kind="bar", legend=False, rot=0)
     plt.title("Average CalcAvgLoan Performance: Create vs. Reuse")

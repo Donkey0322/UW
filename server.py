@@ -161,18 +161,21 @@ class LenderServicer(lender_pb2_grpc.LenderServicer):
         partition_file_path = f"{HDFS_PARTITIONS_PATH_PREFIX}/{county_code}.parquet"
 
         try:
+            # HDFS FS for reads
             fs_default = HadoopFileSystem(
                 host=HDFS_NAMENODE_HOST,
                 port=HDFS_NAMENODE_PORT
             )
 
+            # 1) Try reuse existing partition file
             try:
                 table = pq.read_table(partition_file_path, filesystem=fs_default)
                 print(f"[CalcAvgLoan] Using existing partition (source=reuse) for county {county_code}: {partition_file_path}", flush=True)
                 source = "reuse"
+
+            # 2) Partition not created yet → create from big file
             except FileNotFoundError:
-                print(f"[CalcAvgLoan] Partition file not found (source=create) for county {county_code}. Creating new one.", flush=True)
-                # Read from the main Parquet file with filters
+                print(f"[CalcAvgLoan] Partition not found (source=create) for county {county_code}. Creating…", flush=True)
                 filters = [("county_code", "=", int(county_code))]
                 table = pq.read_table(HDFS_PARQUET_PATH, filesystem=fs_default, filters=filters)
 
@@ -181,68 +184,49 @@ class LenderServicer(lender_pb2_grpc.LenderServicer):
                     print(f"[CalcAvgLoan] {msg}", flush=True)
                     return lender_pb2.CalcAvgLoanResp(avg_loan=0, source="create", error=msg)
 
-                # Use a specific filesystem for writing with custom replication/block size
                 fs_partition_write = HadoopFileSystem(
                     host=HDFS_NAMENODE_HOST,
                     port=HDFS_NAMENODE_PORT,
-                    replication=PARTITION_HDFS_REPLICATION,
-                    extra_conf={"dfs.blocksize": str(PARTITION_HDFS_BLOCK_SIZE_MB * 1024 * 1024)}
+                    replication=PARTITION_HDFS_REPLICATION,                          # expect 1
+                    default_block_size=PARTITION_HDFS_BLOCK_SIZE_MB * 1024 * 1024    # 1 MB on this pyarrow version
                 )
-
-                # Ensure the partition directory exists
                 fs_partition_write.create_dir(HDFS_PARTITIONS_PATH_PREFIX, recursive=True)
-
-                pq.write_table(
-                    table,
-                    partition_file_path,
-                    filesystem=fs_partition_write,
-                    compression="snappy"
-                )
-                print(f"[CalcAvgLoan] Partition file created (source=create): {partition_file_path}", flush=True)
+                pq.write_table(table, partition_file_path, filesystem=fs_partition_write, compression="snappy")
+                print(f"[CalcAvgLoan] Partition created (source=create): {partition_file_path}", flush=True)
                 source = "create"
-            except OSError as e:
-                print(f"[CalcAvgLoan] OSError encountered (source=recreate) for county {county_code} trying to read {partition_file_path}: {e}", flush=True)
-                print(f"[CalcAvgLoan] Re-reading from main file and recreating partition.", flush=True)
-                # Read from the main Parquet file with filters
+
+            # 3) Partition exists but unavailable (DN down) → recreate from big file
+            except (OSError, pa.lib.ArrowIOError) as e:
+                print(f"[CalcAvgLoan] OSError/ArrowIOError reading partition (source=recreate) for county {county_code}: {e}", flush=True)
+                print(f"[CalcAvgLoan] Re-reading big file and recreating partition…", flush=True)
                 filters = [("county_code", "=", int(county_code))]
                 table = pq.read_table(HDFS_PARQUET_PATH, filesystem=fs_default, filters=filters)
 
                 if table.num_rows == 0:
-                    msg = f"No data found for county_code {county_code} after OSError"
+                    msg = f"No data found for county_code {county_code} after error"
                     print(f"[CalcAvgLoan] {msg}", flush=True)
                     return lender_pb2.CalcAvgLoanResp(avg_loan=0, source="recreate", error=msg)
 
-                # Use a specific filesystem for writing with custom replication/block size
                 fs_partition_write = HadoopFileSystem(
                     host=HDFS_NAMENODE_HOST,
                     port=HDFS_NAMENODE_PORT,
-                    replication=PARTITION_HDFS_REPLICATION,
-                    extra_conf={"dfs.blocksize": str(PARTITION_HDFS_BLOCK_SIZE_MB * 1024 * 1024)}
+                    replication=PARTITION_HDFS_REPLICATION,                          # expect 1
+                    default_block_size=PARTITION_HDFS_BLOCK_SIZE_MB * 1024 * 1024    # keep consistent
                 )
-
-                # Ensure the partition directory exists (idempotent)
                 fs_partition_write.create_dir(HDFS_PARTITIONS_PATH_PREFIX, recursive=True)
-
-                pq.write_table(
-                    table,
-                    partition_file_path,
-                    filesystem=fs_partition_write,
-                    compression="snappy"
-                )
-                print(f"[CalcAvgLoan] Partition file recreated (source=recreate): {partition_file_path}", flush=True)
+                pq.write_table(table, partition_file_path, filesystem=fs_partition_write, compression="snappy")
+                print(f"[CalcAvgLoan] Partition recreated (source=recreate): {partition_file_path}", flush=True)
                 source = "recreate"
 
-
+            # 4) Compute integer average (floor) without moving all data to pandas
+            import pyarrow.compute as pc
             if table.num_rows > 0:
-                avg_loan = int(table["loan_amount"].to_pandas().mean())
+                mean_scalar = pc.mean(pc.cast(table["loan_amount"], pa.float64()))
+                avg_loan = int((mean_scalar.as_py() or 0))
             else:
                 avg_loan = 0
 
-            return lender_pb2.CalcAvgLoanResp(
-                avg_loan=avg_loan,
-                source=source,
-                error=""
-            )
+            return lender_pb2.CalcAvgLoanResp(avg_loan=avg_loan, source=source, error="")
 
         except FileNotFoundError:
             msg = f"File not found in HDFS for path: {HDFS_PARQUET_PATH} or {partition_file_path}"

@@ -37,6 +37,7 @@ RUN python -m grpc_tools.protoc -I. --python_out=. --grpc_python_out=. lender.pr
 
 # Copy server
 COPY server.py .
+COPY client.py .
 
 # Expose gRPC port
 EXPOSE 5000

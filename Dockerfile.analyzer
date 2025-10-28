@@ -24,6 +24,7 @@ RUN apt-get update && \
 
 # Copy the performance analyzer script and its requirements
 COPY performance_analyzer.py /app/
+COPY client.py /app/
 COPY requirements-analyzer.txt /app/
 
 # Upgrade pip and install Python dependencies
