@@ -1,0 +1,50 @@
+
+# 2025-11-12 16:26:22.696224
++/code Generate PySpark code that solves this exact task: count how many rows in the “problems” dataset meet these three conditions simultaneously: the numeric field cf_rating is at least 1600, the boolean field private_tests is true, and the string field name contains the substring _A. in a case-sensitive way. Produce three separate implementations using the RDD API, the DataFrame API, and Spark SQL, each applying the same filtering logic. The RDD version should operate on the DataFrame’s underlying RDD, the DataFrame version should use column expressions, and the SQL version should query the Hive table named “problems”. Finally, return all three counts together as a tuple in the order (rdd_result, dataframe_result, sql_result).
+
+# 2025-11-12 16:27:09.898539
++N
+
+# 2025-11-12 16:27:54.531571
++/code Generate PySpark code that answers this task using Spark SQL: join three datasets named “solutions”, “problems”, and “sources” in order to count how many solution records meet all of the following conditions. First, match solutions to problems using the problem_id field. Then match problems to sources using the integer source field. After joining, filter for rows where the solution’s language is PYTHON3, the solution is marked as correct, and the source name corresponds to CODEFORCES. The code should execute a SQL query over the Hive tables and return the resulting integer count.
+
+# 2025-11-12 16:28:09.552540
++N
+
+# 2025-11-12 16:28:35.652050
++/code Generate PySpark code that categorizes rows in the “problems” dataset into three difficulty levels based on a numeric difficulty field and then counts how many rows fall into each level. Use a SQL query that applies a CASE expression to map difficulty values into the labels Easy (difficulty ≤ 5), Medium (difficulty ≤ 10), and Hard (all higher values). Then group by this derived label and count how many rows belong to each category. After executing the SQL query, collect the results and convert them into a Python dictionary where each key is the difficulty label and each value is the corresponding count.
+
+# 2025-11-12 16:28:41.610038
++N
+
+# 2025-11-12 16:29:07.861380
++/code Generate PySpark code that inspects all tables and views available to the current Spark session and determines which ones are permanent Hive tables and which ones are temporary views. Use Spark’s catalog interface to list all tables. For each entry, classify it as permanent if its table type is MANAGED, and temporary if its table type is TEMPORARY. Store the results in two dictionaries, one for permanent entries mapped to False and one for temporary entries mapped to True. Combine these dictionaries into a single final dictionary where the keys are table or view names and the values indicate whether each one is temporary (True) or permanent (False).
+
+# 2025-11-12 16:29:14.031545
++N
+
+# 2025-11-12 16:58:04.488604
++/code Generate Python code that implements a function which takes an English question about a Spark dataset and converts it into a valid Spark SQL query using the Gemini API. The code should first gather the schemas of several existing Spark tables by inspecting their columns through Spark’s catalog, and assemble these schemas into a text block included inside the prompt sent to the model. The constructed prompt must clearly instruct the model to return only a SQL query enclosed in a markdown code block, with no explanations or extra text, and ensure that the query produces exactly one numeric value. After receiving the model’s response, the code should extract the SQL query from the returned code block, execute it through Spark, retrieve the single numeric result, and return it as an integer. The implementation should also include logic to detect cases where the model does not produce a valid code block.
+
+# 2025-11-12 16:58:26.388179
++Y
+
+# 2025-11-12 16:58:37.093466
++N
+
+# 2025-11-12 16:59:40.694333
++/code Generate PySpark code that builds and evaluates a decision tree regression pipeline to estimate missing numeric difficulty ratings for a subset of competitive-programming problems. The dataset contains several tables, and one of them includes a field that identifies problems from a specific source. First, identify the numeric source ID corresponding to a given source name and filter the problems dataset to only the rows from that source. Split this filtered dataset into three parts: a training set where the target rating field is positive and the problem ID is even, a test set where the target rating field is positive and the problem ID is odd, and a missing set where the target rating field is zero.
++
++Prepare each subset by selecting the target rating along with three numeric feature columns, casting all of them to doubles. Build a machine-learning pipeline that uses a vector assembler to combine the three feature columns into a single feature vector, then apply a decision-tree regressor with a maximum depth of 5. Fit the model on the training subset. Compute the average of the target rating in the training subset, the average in the test subset, and finally generate predictions for the missing subset and compute the average predicted value. Return these three averages as a tuple in the order: training average, test average, predicted average for missing entries.
+
+# 2025-11-12 17:00:05.122473
++N
+
+# 2025-11-12 17:00:29.130150
++/code Generate PySpark and Python code that evaluates how decision-tree regression performance changes with different maximum tree depths. Start from an existing training and test dataset that already has a feature vector column named “features” and a numeric target column. For a list of tree depths, create and train a decision-tree regressor with each depth, using a pipeline that includes a vector assembler and the regressor. For every trained model, apply it to both the training and test datasets and compute the R² score for each using a regression evaluator. Collect the results into a structure where each entry contains the depth and the corresponding R² scores for training and test data. Convert this collection into a Pandas DataFrame with columns for depth, train, and test. Then generate a line plot showing how R² varies with depth for both training and test predictions, add axis labels, a title, a legend, and a grid, save the plot to an SVG file with a specific filename, display it, and finally return the DataFrame encoded as JSON.
+
+# 2025-11-12 17:00:51.011941
++N
+
+# 2025-11-12 17:00:58.652024
++/exit
