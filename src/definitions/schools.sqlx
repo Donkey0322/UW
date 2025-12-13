@@ -1,0 +1,11 @@
+config {
+  type: "operations",
+  name: "schools",
+  hasOutput: true
+}
+
+LOAD DATA OVERWRITE `gen-lang-client-0634878320.p8.schools`
+FROM FILES (
+  format = 'PARQUET',
+  uris = ['gs://cs544-p8-ylee965/wi-schools-raw.parquet']
+)
