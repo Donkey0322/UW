@@ -17,7 +17,7 @@ Run the following command to build the Docker image (don't forget the trailing d
 docker.exe build -t cs537-v1 --platform=linux/amd64 .
 ```
 
-![Docker Image Terminal](assets/docker-image.png)
+![Docker Build Terminal](assets/docker-build.png)
 It should create a Docker image named `cs537-v1`. You can view it on the left-side menu inside Docker desktop by clicking on `Images`. Note that it may take a few minutes to finish the build process.
 
 ### Bring up the Docker Compose Environment
