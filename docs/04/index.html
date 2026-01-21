@@ -1,0 +1,368 @@
+<!DOCTYPE html>
+<html>
+    
+<!-- CS559 Workbook Pages - page content &copy; 2026, Michael Gleicher -->
+<!-- This page is part of a Workbook developed for the 
+    CS559 Computer Graphics Class at the University of Wisconsin
+    https://graphics.cs.wisc.edu/Courses/559-sp2026/ -->
+    <head>
+        <meta charset="UTF-8">
+        <link rel="stylesheet" href="../../css/workbook.css">
+        <script src="../../js/resizeIFrames.js"></script>
+    </head>
+    <body>
+        <div class="container container--outer"><div class="maincolumn">
+<main class="main" role="main">
+	<article class="post">
+		<header class="post__header"><h1 class="post__title">Page 4: HTML Basics</h1>
+		</header>
+		<div class="content post__content clearfix"><p>This page is a quick review of how HTML and web pages work. Hopefully, it&rsquo;s a review for you.</p>
+<p>If anything on this page isn&rsquo;t a review for you, you should seek out some other resources (there are suggestions at the end of this page).</p>
+<h2 id="the-basic-elements-of-html-you-should-know">The Basic Elements of HTML you should know</h2>
+<p>A key idea is that a document (a web page) is a tree of parts. The overall document is the root of the tree. For example, the document may contain paragraphs, which contain sentences, which contain words, etc. Each part is known as an element. The tree of elements is known as the Document Object Model (or DOM).</p>
+<p>There was some discussion of HTML basics (including the DOM) in:
+<div style="border: 1px solid #ccc; border-radius: 8px; padding: 10px; margin: 10px 0;">
+    <a href="https://mediaspace.wisc.edu/media/t/1_qq9524w2?st=3110">2023 Video Clip: Intro to Web Pages</a> [51:50 - 56:39 (4.8 mins)]
+    <br>
+    Part of 2023 <a href="https://mediaspace.wisc.edu/media/t/1_qq9524w2">Lecture 2</a>
+    |
+    <a href="https://cs559.github.io/LectureNotesPDFs/2023/02-Pre-Graphics-post.pdf">Slides</a>
+</div></p>
+<p>The basic idea of an HTML document is that we represent a tree of parts (elements) in a text file. In the text file, we use &ldquo;tags&rdquo; as special markings to tell the browser how to make elements from the text. Most tags come in matching pairs - you have a first tag to &ldquo;start&rdquo; the element, and a second tag to &ldquo;end&rdquo; it.</p>
+<p>Some important elements that you will need to know about for class:</p>
+<ul>
+<li>comments - things between <code>&lt;!--</code> and <code>--&gt;</code> are ignored by the browser (so you should read them)</li>
+<li><code>&lt;html&gt;</code> - this is the &ldquo;root&rdquo; of the tree, representing the whole document</li>
+<li><code>&lt;body&gt;</code> - this represents the container where the content of the document goes</li>
+<li>Headers (<code>&lt;h1&gt;</code>, <code>&lt;h2&gt;</code> etc.) - these are heading lines</li>
+<li><code>&lt;div&gt;</code> - these are &ldquo;divisions&rdquo; of the document - boxes that contain things. They are useful for creating hierarchy.</li>
+<li><code>&lt;span&gt;</code> - these contain a &ldquo;run&rdquo; of text (or other objects). They are useful for creating hierarchy and grouping things together so that you can work with them.</li>
+<li><code>&lt;p&gt;</code> - paragraphs (a bunch of text)</li>
+<li><code>&lt;ul&gt;</code> - unordered lists and <code>&lt;ol&gt;</code> ordered (numbered) lists. Lists should contain <code>&lt;li&gt;</code> list item elements.</li>
+<li><code>&lt;code&gt;</code> - this is used for when we put source code (like HTML or JavaScript) onto a web page for someone to read. We do not use <code>&lt;code&gt;</code> elements for code the computer is supposed to run! It doesn&rsquo;t run the code - it just prints it differently than normal text.</li>
+<li><code>&lt;script&gt;</code> - these are the elements that contain the code that the browser is actually supposed to run (usually JavaScript).</li>
+</ul>
+<p>You may also notice that some special characters show up in a weird way. If a character might be interpreted by the web browser as being part of HTML, we need to encode it as an <em>entity</em>. So, for example, if I want to write the left angle bracket <code>&lt;</code> I need to put <code>&amp;lt;</code> into the HTML.</p>
+<p>Usually in workbooks, separate examples will be in boxes like you will see below. These are stored as separate HTML files in the <code>for_students/</code> folder.
+You should read each box in the workbook page in the web browser to see how it looks.
+You should also read the &ldquo;source&rdquo; (html file and css files) for each box, to see how they work.</p>
+<p>Part of the idea of this page is to get you used to looking inside of HTML files when you read (and work on) workbooks. So, even if you know HTML well, please have a look at these examples.</p>
+<h2 id="identifying-elements">Identifying Elements</h2>
+<p>
+In this box, we are showing <a href="../../for_students/01-04-01.html" class="box-html" data-tag="eg-elements">01-04-01.html</a> (the 1st box on page 04). Make sure you can find the html file. You should look at it in the text editor.</p>
+
+<div id="box-01-04-01" style="border: 2px solid black; padding: 0px 5px 0px 5px; margin: 0;border-radius: 5px;">
+    <span class="boxframename">01-04-01</span>&nbsp;
+    <input type="checkbox" id="check-01-04-01">
+    &nbsp;<span class="boxframekind tooltip-trigger">view<span class="tooltip-box" style="text-align:left">
+Kinds of boxes:<br>
+<span style="color: yellow;"><b>view</b> - look at the box and experiment with it</span><br/>
+<span ><b>examine</b> - look at the code for the box</span><br/>
+<span ><b>edit</b> - change the box's content</span><br/>
+<span ><b>rubric</b> - several steps are suggested in the rubric</span>
+</span></span>&nbsp;&nbsp;
+        <a href=../../for_students/01-04-01.html class="boxtitlelink">01-04-01.html</a>
+    <iframe
+        title="eg-elements"
+        src="../../for_students/01-04-01.html"
+        class="includebox includebox-standard"
+        width="100%"
+        height="100%"
+        scrolling="no"
+        frameborder="0"
+        id="box-iframe-01-04-01"
+    ></iframe>
+</div>
+<p>In that example, some of the text elements have <code>id</code> and <code>class</code> attributes associated with them. You should know what these are: they become important when we start programming for the web.</p>
+<p>The <code>id</code> of an element is a unique identifier. Each element can have exactly one <code>id</code>, and every page should have only one element with a given <code>id</code>. In contrast, an element can have many <code>class</code> attributes, and a page can have many elements with a given <code>class</code>.</p>
+<h2 id="styling">Styling</h2>
+<p>
+As you might guess, this is <a href="../../for_students/01-04-02.html" class="box-html" data-tag="eg-styling">01-04-02.html</a>, a simple example that uses styling to change the appearance (in  this case the colors of text).</p>
+
+<div id="box-01-04-02" style="border: 2px solid black; padding: 0px 5px 0px 5px; margin: 0;border-radius: 5px;">
+    <span class="boxframename">01-04-02</span>&nbsp;
+    <input type="checkbox" id="check-01-04-02">
+    &nbsp;<span class="boxframekind tooltip-trigger">view<span class="tooltip-box" style="text-align:left">
+Kinds of boxes:<br>
+<span style="color: yellow;"><b>view</b> - look at the box and experiment with it</span><br/>
+<span ><b>examine</b> - look at the code for the box</span><br/>
+<span ><b>edit</b> - change the box's content</span><br/>
+<span ><b>rubric</b> - several steps are suggested in the rubric</span>
+</span></span>&nbsp;&nbsp;
+        <a href=../../for_students/01-04-02.html class="boxtitlelink">01-04-02.html</a>
+    <iframe
+        title="eg-styling"
+        src="../../for_students/01-04-02.html"
+        class="includebox includebox-standard"
+        width="100%"
+        height="100%"
+        scrolling="no"
+        frameborder="0"
+        id="box-iframe-01-04-02"
+    ></iframe>
+</div>
+<p>Experiment with changing the styles of the text in this box.
+We won&rsquo;t do too much with styling text
+in class, but we will want to style other things.</p>
+<h2 id="style-sheets">Style Sheets</h2>
+<p>In this example, we combine those two ideas: naming things (with id and class), and using a style sheet. Style sheets allow us to apply the same style to different things.</p>
+<p>
+
+<div id="box-01-04-03" style="border: 2px solid black; padding: 0px 5px 0px 5px; margin: 0;border-radius: 5px;">
+    <span class="boxframename">01-04-03</span>&nbsp;
+    <input type="checkbox" id="check-01-04-03">
+    &nbsp;<span class="boxframekind tooltip-trigger">view<span class="tooltip-box" style="text-align:left">
+Kinds of boxes:<br>
+<span style="color: yellow;"><b>view</b> - look at the box and experiment with it</span><br/>
+<span ><b>examine</b> - look at the code for the box</span><br/>
+<span ><b>edit</b> - change the box's content</span><br/>
+<span ><b>rubric</b> - several steps are suggested in the rubric</span>
+</span></span>&nbsp;&nbsp;
+        <a href=../../for_students/01-04-03.html class="boxtitlelink">01-04-03.html</a>
+    <iframe
+        title="eg-style-sheet"
+        src="../../for_students/01-04-03.html"
+        class="includebox includebox-standard"
+        width="100%"
+        height="100%"
+        scrolling="no"
+        frameborder="0"
+        id="box-iframe-01-04-03"
+    ></iframe>
+</div></p>
+<p>We won&rsquo;t do much with CSS in class, but you should be able to use the basic idea. You can experiment with <a href="../../for_students/01-04-03.html" class="box-html" data-tag="eg-style-sheet">01-04-03.html</a> and 
+<a href="" class="box-html" data-tag="eg-style-sheet">01-04-03.css</a>
+ to make sure you know how to do these things.</p>
+<h2 id="color">Color</h2>
+<p>As you might guess, color is important for doing computer graphics.
+We&rsquo;ll learn a lot more about color later in the class. But for now, we
+need some basics to give things colors.</p>
+<p>We&rsquo;ll talk about color more on 
+     <a href="../../docs/13/#color">Graphics101: Some Foundations&nbsp;(color)</a> <a href="https://cs559.github.io/559Tutorials/color/color1/" target="_blank">CS559 Color Tutorial</a> which will give you the basic ideas we need for now. In HTML, we can specify colors by name (e.g. &ldquo;red&rdquo;, &ldquo;blue&rdquo;, &ldquo;darkred&rdquo;, &ldquo;blueviolet&rdquo;).
+This is convenient in a web page, but isn&rsquo;t always available when programming. This box will let you practice with using Hex strings for colors.</p>
+<p>
+
+<div id="box-01-04-04" style="border: 2px solid black; padding: 0px 5px 0px 5px; margin: 0;border-radius: 5px;">
+    <span class="boxframename">01-04-04</span>&nbsp;
+    <input type="checkbox" id="check-01-04-04">
+    &nbsp;<span class="boxframekind tooltip-trigger">view<span class="tooltip-box" style="text-align:left">
+Kinds of boxes:<br>
+<span style="color: yellow;"><b>view</b> - look at the box and experiment with it</span><br/>
+<span ><b>examine</b> - look at the code for the box</span><br/>
+<span ><b>edit</b> - change the box's content</span><br/>
+<span ><b>rubric</b> - several steps are suggested in the rubric</span>
+</span></span>&nbsp;&nbsp;
+        <a href=../../for_students/01-04-04.html class="boxtitlelink">01-04-04.html</a>
+    <iframe
+        title="eg-color"
+        src="../../for_students/01-04-04.html"
+        class="includebox includebox-standard"
+        width="100%"
+        height="100%"
+        scrolling="no"
+        frameborder="0"
+        id="box-iframe-01-04-04"
+    ></iframe>
+</div></p>
+<p>By now, you should know that the code for that box is <a href="../../for_students/01-04-04.html" class="box-html" data-tag="eg-color">01-04-04.html</a>.</p>
+<h2 id="layout">Layout</h2>
+<p>
+
+<div id="box-01-04-05" style="border: 2px solid black; padding: 0px 5px 0px 5px; margin: 0;border-radius: 5px;">
+    <span class="boxframename">01-04-05</span>&nbsp;
+    <input type="checkbox" id="check-01-04-05">
+    &nbsp;<span class="boxframekind tooltip-trigger">view<span class="tooltip-box" style="text-align:left">
+Kinds of boxes:<br>
+<span style="color: yellow;"><b>view</b> - look at the box and experiment with it</span><br/>
+<span ><b>examine</b> - look at the code for the box</span><br/>
+<span ><b>edit</b> - change the box's content</span><br/>
+<span ><b>rubric</b> - several steps are suggested in the rubric</span>
+</span></span>&nbsp;&nbsp;
+        <a href=../../for_students/01-04-05.html class="boxtitlelink">01-04-05.html</a>
+    <iframe
+        title="eg-layout"
+        src="../../for_students/01-04-05.html"
+        class="includebox includebox-standard"
+        width="100%"
+        height="100%"
+        scrolling="no"
+        frameborder="0"
+        id="box-iframe-01-04-05"
+    ></iframe>
+</div></p>
+<h2 id="buttons">Buttons</h2>
+<p>HTML has input elements, like buttons and sliders and type-in boxes.
+They can be used with straight HTML for making forms.
+We will use them with JavaScript programs.</p>
+<p>
+
+<div id="box-01-04-06" style="border: 2px solid black; padding: 0px 5px 0px 5px; margin: 0;border-radius: 5px;">
+    <span class="boxframename">01-04-06</span>&nbsp;
+    <input type="checkbox" id="check-01-04-06">
+    &nbsp;<span class="boxframekind tooltip-trigger">view<span class="tooltip-box" style="text-align:left">
+Kinds of boxes:<br>
+<span style="color: yellow;"><b>view</b> - look at the box and experiment with it</span><br/>
+<span ><b>examine</b> - look at the code for the box</span><br/>
+<span ><b>edit</b> - change the box's content</span><br/>
+<span ><b>rubric</b> - several steps are suggested in the rubric</span>
+</span></span>&nbsp;&nbsp;
+        <a href=../../for_students/01-04-06.html class="boxtitlelink">01-04-06.html</a>
+    <iframe
+        title="eg-buttons"
+        src="../../for_students/01-04-06.html"
+        class="includebox includebox-standard"
+        width="100%"
+        height="100%"
+        scrolling="no"
+        frameborder="0"
+        id="box-iframe-01-04-06"
+    ></iframe>
+</div></p>
+<p>By themselves, buttons don&rsquo;t do much. We need to connect them to JavaScript
+programs to make them more exciting. But make sure that you looked at the html for <a href="../../for_students/01-04-06.html" class="box-html" data-tag="eg-buttons">01-04-06.html</a></p>
+<h2 id="sliders">Sliders</h2>
+<p>One last HTML element before we move on to programming: sliders.
+Sliders are mainly useful when we have programs to read them.</p>
+<p>
+
+<div id="box-01-04-07" style="border: 2px solid black; padding: 0px 5px 0px 5px; margin: 0;border-radius: 5px;">
+    <span class="boxframename">01-04-07</span>&nbsp;
+    <input type="checkbox" id="check-01-04-07">
+    &nbsp;<span class="boxframekind tooltip-trigger">view<span class="tooltip-box" style="text-align:left">
+Kinds of boxes:<br>
+<span style="color: yellow;"><b>view</b> - look at the box and experiment with it</span><br/>
+<span ><b>examine</b> - look at the code for the box</span><br/>
+<span ><b>edit</b> - change the box's content</span><br/>
+<span ><b>rubric</b> - several steps are suggested in the rubric</span>
+</span></span>&nbsp;&nbsp;
+        <a href=../../for_students/01-04-07.html class="boxtitlelink">01-04-07.html</a>
+    <iframe
+        title="eg-sliders"
+        src="../../for_students/01-04-07.html"
+        class="includebox includebox-standard"
+        width="100%"
+        height="100%"
+        scrolling="no"
+        frameborder="0"
+        id="box-iframe-01-04-07"
+    ></iframe>
+</div></p>
+<p>Sliders are pretty boring without programs that use them.
+We&rsquo;ll make use of sliders soon enough.
+But be sure to look at <a href="../../for_students/01-04-07.html" class="box-html" data-tag="eg-sliders">01-04-07.html</a> to see how we make them
+on web pages.</p>
+<h2 id="your-turn-make-your-own-button">Your Turn: Make Your Own Button</h2>
+<p>
+
+
+
+</p>
+<p>In the box <a href="../../for_students/01-04-08.html" class="box-html" data-tag="ex-button">01-04-08.html</a> below, make your own button that is red and has your name in it. It can be whatever style you like.</p>
+
+<div id="box-01-04-08" style="border: 2px solid black; padding: 0px 5px 0px 5px; margin: 0;border-radius: 5px;">
+    <span class="boxframename">01-04-08</span>&nbsp;
+    <input type="checkbox" id="check-01-04-08">
+    &nbsp;<span class="boxframekind tooltip-trigger">rubric<span class="tooltip-box" style="text-align:left">
+Kinds of boxes:<br>
+<span ><b>view</b> - look at the box and experiment with it</span><br/>
+<span ><b>examine</b> - look at the code for the box</span><br/>
+<span ><b>edit</b> - change the box's content</span><br/>
+<span style="color: yellow;"><b>rubric</b> - several steps are suggested in the rubric</span>
+</span></span>&nbsp;&nbsp;
+        <a href=../../for_students/01-04-08.html class="boxtitlelink">01-04-08.html</a>
+    <iframe
+        title="ex-button"
+        src="../../for_students/01-04-08.html"
+        class="includebox includebox-standard"
+        width="100%"
+        height="100%"
+        scrolling="no"
+        frameborder="0"
+        id="box-iframe-01-04-08"
+    ></iframe>
+    <div class="box-rubric-container">
+        <table class="frame-rubric-table">
+            <thead><tr>
+                <td></td>
+                <td><span class="boxframekind tooltip-trigger">Kind<span class="tooltip-box" style="text-align:left">
+Kind of rubric items:<br/>
+<b>standard</b> - expected from all students<br/>
+<b>advanced</b> - used to get a better grade<br/>
+<b>creative</b> - an opportunity to do something creative<br/>
+<b>optional</b> - not required, but encouraged
+</span>
+</span></span></td>
+                <td>Description</td>
+            </tr></thead>
+        <tbody><tr>
+                <td><input type="checkbox" class="sitekey" id="check-01-04-08-0"></td>
+                <td>regular</td>
+                <td>make a red button with your name in it</td>
+            </tr></tbody>
+        </table>
+    </div>
+</div>
+<h2 id="further-readings-on-html-optional">Further Readings on HTML (Optional)</h2>
+<p>If you aren&rsquo;t already familiar with HTML, please find a resource on the web and learn about the basics. Here are some suggestions:</p>
+<ul>
+<li><a href="https://developer.mozilla.org/en-US/docs/Learn/HTML/Introduction_to_HTML/Getting_started" target="_blank">Mozilla Getting Started with HTML</a> - this is the very most basic stuff.</li>
+<li><a href="https://developer.mozilla.org/en-US/docs/Learn/HTML" target="_blank">Mozilla HTML Learning Guide</a> - this is a more complete guide, with many things that you won&rsquo;t need for class.</li>
+<li><a href="https://developer.mozilla.org/en-US/docs/Learn/CSS" target="_blank">Mozilla Tutorial on CSS</a> - you only need the most basic parts of it.</li>
+</ul>
+<h2 id="moving-on">Moving on&hellip;</h2>
+<p>Make sure that you understand how those simple html files work, since we will use those
+basic aspects of web pages to make things for our graphics programs. Then move on to the <a href="../../docs/05/" class="Next__Page">Next Page</a>.</p>
+<a href="../../docs/05/" class="Next__Page">Next: Page &nbsp;5&nbsp;-&nbsp;Javascript</a>
+
+		</div>
+	</article>
+</main>
+
+                </div>
+                    <div class="sidebar">
+<h2 class="Side_Title">Workbook 1: Web Graphics and Class Basics</h2>
+<p class="Side__Note">Pages:</p>
+<ul class="Side__List">
+    <li class="Side__Item Side__Unselected"><a href="../../">Index (Introduction)</a></li>
+        <li class="Side__Item Side__Unselected"> <a href="../../docs/01/">1: Localstore: How Workbooks (and Webpages) Save Information </a></li>
+        <li class="Side__Item Side__Unselected"> <a href="../../docs/02/">2: How Workbooks Work </a></li>
+        <li class="Side__Item Side__Unselected"> <a href="../../docs/03/">3: HTML and CS559 </a></li>
+        <li class="Side__Item Side__Selected"> 4: HTML Basics </li>
+        <li class="Side__Item Side__Unselected"> <a href="../../docs/05/">5: Javascript </a></li>
+        <li class="Side__Item Side__Unselected"> <a href="../../docs/06/">6: HTML and JavaScript </a></li>
+        <li class="Side__Item Side__Unselected"> <a href="../../docs/07/">7: Doing things to HTML </a></li>
+        <li class="Side__Item Side__Unselected"> <a href="../../docs/08/">8: Displays and Frame Rate </a></li>
+        <li class="Side__Item Side__Unselected"> <a href="../../docs/09/">9: Animation Loops </a></li>
+        <li class="Side__Item Side__Unselected"> <a href="../../docs/10/">10: Animation Loops: Timing </a></li>
+        <li class="Side__Item Side__Unselected"> <a href="../../docs/11/">11: Try it Yourself </a></li>
+        <li class="Side__Item Side__Unselected"> <a href="../../docs/12/">12: Advanced Items </a></li>
+        <li class="Side__Item Side__Unselected"> <a href="../../docs/13/">13: Graphics101: Some Foundations </a></li>
+        <li class="Side__Item Side__Unselected"> <a href="../../docs/14/">14: Web Graphics APIs </a></li>
+        <li class="Side__Item Side__Unselected"> <a href="../../docs/15/">15: Drawing with Canvas </a></li>
+        <li class="Side__Item Side__Unselected"> <a href="../../docs/16/">16: Pens and Paths </a></li>
+        <li class="Side__Item Side__Unselected"> <a href="../../docs/17/">17: Polygons: Inside and Out </a></li>
+        <li class="Side__Item Side__Unselected"> <a href="../../docs/18/">18: Where did I draw </a></li>
+        <li class="Side__Item Side__Unselected"> <a href="../../docs/19/">19: Canvas Drawing: Your Turn </a></li>
+        <li class="Side__Item Side__Unselected"> <a href="../../docs/20/">20: Animation and Interaction with SVG and Canvas </a></li>
+        <li class="Side__Item Side__Unselected"> <a href="../../docs/21/">21: Interactive 2D Scenes </a></li>
+        <li class="Side__Item Side__Unselected"> <a href="../../docs/22/">22: Try Canvas Programming </a></li>
+        <li class="Side__Item Side__Unselected"> <a href="../../docs/23/">23: Fireworks </a></li>
+        <li class="Side__Item Side__Unselected"> <a href="../../docs/24/">24: Student&#39;s Choice: Do Something Creative! </a></li>
+        <li class="Side__Item Side__Unselected"> <a href="../../docs/25/">25: Last Page (rubric) </a></li>
+        <li class="Side__Item Side__Unselected"><a href="../../storepanels/">Local Storage Interface</a></li>
+</ul>
+</div>
+</div>
+<script>
+        const WORKBOOK_CONFIG = {
+            localstorename: "wbsp26",  
+            workbookId: "wbsp26_01",  
+            pageId:     "p04",            
+            savefilename: "wb_localstore_save.json",
+            savefilepath: "\/wb_localstore_save.json",sheetsURL: "https:\/\/script.google.com\/a\/macros\/wisc.edu\/s\/AKfycbzHki6o6swxZjbpZ4sYVMT5fqEjsPJtQJG440ouFr-pRy-q9Il4loO3Y9sP4tUsfFxSYg\/exec",
+            bookname2char: "01",
+            pageType: "uint64",
+        };
+</script><script src="../../js/localstore.js"></script><script src="../../js/check-protocol.js"></script>
+    </body>
+</html>

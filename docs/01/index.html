@@ -1,0 +1,283 @@
+<!DOCTYPE html>
+<html>
+    
+<!-- CS559 Workbook Pages - page content &copy; 2026, Michael Gleicher -->
+<!-- This page is part of a Workbook developed for the 
+    CS559 Computer Graphics Class at the University of Wisconsin
+    https://graphics.cs.wisc.edu/Courses/559-sp2026/ -->
+    <head>
+        <meta charset="UTF-8">
+        <link rel="stylesheet" href="../../css/workbook.css">
+        <script src="../../js/resizeIFrames.js"></script>
+    </head>
+    <body>
+        <div class="container container--outer"><div class="maincolumn">
+<main class="main" role="main">
+	<article class="post">
+		<header class="post__header"><h1 class="post__title">Page 1: Localstore: How Workbooks (and Webpages) Save Information</h1>
+		</header>
+		<div class="content post__content clearfix"><p>The goal of this page is to explain the web browser&rsquo;s localstore mechanism and how it is used by the workbooks. This is important because it will help you understand how the workbooks operate, and why certain things will &ldquo;break&rdquo; sometimes - which will help you avoid losing your work. You won&rsquo;t actually use the localstore yourself - but you should be aware of it in order to use the workbooks effectively.</p>
+<p>When you see an html form element like:
+<div class="input-group">
+    <label for="this-type-in-box">This Type-In Box</label>
+    <input type="text" id="this-type-in-box" class=""  placeholder="Type Here...">
+</div>
+or
+<div class="input-group">
+    <label for="this-checkbox">This checkbox</label>
+    <input type="checkbox" id="this-checkbox"  >
+</div>
+or
+<div class="input-group">
+    <label for="a-selector-like-this">A Selector Like This</label>
+    <select id="a-selector-like-this" >
+        <option value="" selected>-- no selection --</option><option value="Option 1">Option 1</option><option value="Option 2">Option 2</option><option value="Usually there are more interesting options">Usually there are more interesting options</option></select>
+</div></p>
+<p>the workbook will usually save the information for when you come back to the page. This also allows you to upload this information when you checkpoint or submit your work.</p>
+<p>Completing the type-in boxes is a required part of the workbooks (and, therefore, class). They are less directly a part of &ldquo;grading&rdquo; because they are experimental: we may check what you turn in with them, but we understand that they are an imperfect record of your work.</p>
+<h2 id="what-you-need-to-know-short-version">What you &ldquo;Need&rdquo; to know (short version)</h2>
+<ol>
+<li>Web form elements in workbooks (like checkboxes, selectors, and type-ins) are set to save their content to the browser&rsquo;s internal storage mechanism.</li>
+<li>Because of web browser security, this storage is tied to the specific domain. For example, <code>https://localhost:5500</code> (Live Server&rsquo;s default) is different from <code>https://localhost:8080</code> (Node&rsquo;s default). If you store answers for one site, you won&rsquo;t see them for a different one. Even a different port number (e.g., <code>https://localhost:5501</code>) is different.</li>
+<li>To get it &ldquo;out&rdquo; of the web browser, we have added buttons that save the contents of the local store to a file <a href="../../wb_localstore_save.json">wb_localstore_save.json</a>. The workbook expects this file to be in the root of the workbook. If you save, the browser might put it someplace else (like the Downloads directory) - you need to manually copy it into place.</li>
+<li>We have also included buttons that write this content to a web server so that we have another mechanism to know what students are doing. This only happens when you use a <strong>Checkpoint</strong> or <strong>Submit</strong> button (which exist on some pages).</li>
+<li>We provide various buttons that help you see what is in the local store and what will be uploaded to the server.</li>
+<li>We require you to provide the <a href="../../wb_localstore_save.json">wb_localstore_save.json</a> file in your workbook (when you commit and push it to GitHub) for grading <strong>as well as</strong> to upload copies as Checkpoints and for the final Submit.</li>
+<li>It is essential that you have yor NetID and Github user name in the type-in boxes so they are included in your information. Otherwise, we have no way to match you to your data.</li>
+<li>The main &ldquo;graded work&rdquo; of the workbook is in the files that get pushed to GitHub.</li>
+<li>The interface for the localstore is on different pages throughout the workbook. But you can always find a link to a 
+     <a href="../../storepanels/#local-storage-interface">Local Storage Interface&nbsp;(Local Storage Interface)</a> at the bottom of the sidebar (on the right).</li>
+</ol>
+<h2 id="try-it-now-to-start-with">Try it now to start with&hellip;</h2>
+<p>First, make sure that your NetID and Github User name are correct. This is essential! This is the only way we know who you are (and we need to do that in order to give you credit).</p>
+<p><div class="netid">
+<label for="netid">NetID:</label>
+<input 
+  type="text" 
+  id="netid" 
+  class="netid-input sitekey" 
+  placeholder="e.g. bbadger123" 
+  pattern="^[a-zA-Z][a-zA-Z0-9]*$" 
+  title="NetID must start with a letter and contain only letters and numbers."
+  required
+  oninput="validateNetID(this)"
+> <span id="netid-error" class="netid-error"></span>
+<script>
+  function validateNetID(input) {
+    const errorSpan = document.getElementById("netid-error");
+    
+    if (input.value.includes(" ")) {
+      input.value = input.value.replace(/\s/g, "");
+    }
+    
+    
+    
+
+    
+    if (input.validity.patternMismatch) {
+      
+      if (!/^[a-zA-Z]/.test(input.value)) {
+        errorSpan.textContent = "NetID must start with a letter.";
+        errorSpan.style.color = "red";
+      } else {
+        errorSpan.textContent = "NetID can only contain letters and numbers.";
+        errorSpan.style.color = "red";
+      }
+    } else {
+        errorSpan.textContent = ""; 
+        errorSpan.style.color = "black";
+    }
+  }
+</script>
+</div>
+
+<div class="netid">
+<label for="github">GithubID (user name):</label>
+<input 
+  type="text" 
+  id="github" 
+  class="netid-input sitekey" 
+  placeholder="e.g. octocat" 
+  pattern="^[a-zA-Z0-9](?:[a-zA-Z0-9]|-(?=[a-zA-Z0-9])){0,38}$" 
+  title="Github ID must start with a letter and contain only letters and numbers and single hyphens."
+  required
+  oninput="validateGithubID(this)"
+> <span id="github-error" class="netid-error"></span>
+<script>
+  function validateGithubID(input) {
+    const errorSpan = document.getElementById("github-error");
+    
+    if (input.value.includes(" ")) {
+      input.value = input.value.replace(/\s/g, "");
+    }
+    
+    
+    
+
+    
+    if (input.validity.patternMismatch) {
+      
+      if (!/^[a-zA-Z]/.test(input.value)) {
+        errorSpan.textContent = "Github ID must start with a letter.";
+        errorSpan.style.color = "red";
+      } else {
+        errorSpan.textContent = "Github ID can only contain letters and numbers and single hyphens.";
+        errorSpan.style.color = "red";
+      }
+    } else {
+        errorSpan.textContent = ""; 
+        errorSpan.style.color = "black";
+    }
+  }
+</script>
+</div>
+</p>
+<p>Notice that these copied the values that you put in on the previous page (if you did that). And that they persist (they come back if you restart the web browser).</p>
+<p>Here are two other form elements to testing things with:</p>
+<p><div class="input-group">
+    <label for="just-a-test">Just a test</label>
+    <input type="text" id="just-a-test" class=""  placeholder="Type something here">
+</div>
+<div class="input-group">
+    <label for="test-check-1">Test Check 1</label>
+    <input type="checkbox" id="test-check-1"  >
+</div>
+<div class="input-group">
+    <label for="test-check-2">Test Check 2</label>
+    <input type="checkbox" id="test-check-2"  checked>
+</div></p>
+<p>You should see that if you navigate away from this page and come back, things are put back for you (there is magic behind the scenes).</p>
+<p>Since you just changed those (and haven&rsquo;t updated the file in the workbook), the contents of the browser localstore and the file will be different. We have a handy widget that can help with this.</p>
+<div id="json-status-widget" class="status-box">
+    <strong>File Status:</strong> 
+    <span id="json-status-text">Checking...</span><br>
+    <button onclick="checkJSONStatus()" style="margin-left: 10px; font-size: 0.8rem;">
+        Check Again
+    </button>
+    <button onclick="checkJSONStatus(true)" style="margin-left: 10px; font-size: 0.8rem;">
+        Show Differences
+    </button>
+    <button onclick="savejson()" style="margin-left: 10px; font-size: 0.8rem;">
+        Write JSON
+    </button>
+    <button onclick="loadFromJSON()" style="margin-left: 10px; font-size: 0.8rem;">
+        ⚠️ Load from file ⚠️
+    </button>
+        <button onclick="resetWorkbook()" style="margin-left: 10px; font-size: 0.8rem;">
+        ⚠️ Reset Storage ⚠️
+    </button>
+
+</div>
+
+<p>Start with &ldquo;show differences&rdquo; - this will create a table in the <strong>console</strong> (so you will need to open up the browser console to see it). If you aren&rsquo;t familiar with the browser&rsquo;s console, now is a good time to find it. Look for &ldquo;View/Developer/JavaScript Console&rdquo; in Chrome - it&rsquo;s CMD-Option-J on a Mac, or Ctrl-Shift-J on Windows. It&rsquo;s different in Firefox.</p>
+<p>To write this data to the json file, press the &ldquo;Write JSON&rdquo; button. When pressed, this button puts a json file named <code>wb_localstore_save.json</code> somewhere - just probably not where you wanted it. Copy it to your workbook directory (over-writing the version of the file that is already there).</p>
+<p>Now, if you press &ldquo;Check Again&rdquo; you should see that &ldquo;The JSON is up to date.&rdquo;</p>
+<p>This &ldquo;File Status&rdquo; widget will appear in strategic places in the workbook. I recommend saving the contents regularly, just in case something goes wrong. And you will need to write it out before submitting your workbook.</p>
+<p>If you want to know what information is put into the file you can press:</p>
+<button class="debug" onclick="write_test()">Workbook LocalStore to Console</button>
+
+<p>Now, you want to send us a &ldquo;checkpoint&rdquo; of this information (you will need to do this from time to time).</p>
+<div id="sheets-status-div" class="status-box">
+<strong>Checkpoint Upload:&nbsp;</strong><span id="sheets-status-span">waiting for check</span>
+<br>
+<p>This only logs the JSON data. It does not commit or push file contents. Make sure that your NetID and Github user name are correct before submitting</p>
+<button id="submit-sheet-button" onclick="submitSheet(event)" class="submit-check">Submit Checkpoint</button>
+</div>
+<p>You can do this more than once for each work book.</p>
+<p>At the end of the workbook there is a very similar <strong>Submit</strong> button. This works the same, except that it writes it in a different way that tells us that your workbook is ready to be graded. You should only use that button once, when you are done with the workbook and want to hand it in for grading. Before pressing that button, you should: save the JSON file (and put it in the workbook), commit the repository, and push the repository to GitHub. We&rsquo;ll remind you about that when the time comes.</p>
+<h2 id="moving-servers">Moving Servers</h2>
+<p>If you move to a different computer, or a different webbrowser, or a different local web server (even on the same computer), your localstore does not move with you.</p>
+<p>The only way to &ldquo;move it&rdquo; is to save it (from the first place you were working) and load it (using the load button in a file status block).</p>
+<p>This is one of the things that can go wrong. For this reason, we recommend that you save your work periodically.</p>
+<h2 id="what-can-go-wrong">What can go wrong&hellip;</h2>
+<p>The use of local storage in the browser is somewhat fragile.</p>
+<p>The biggest potential problem: for security reasons, the web pages of the workbook only have access to the local store for the same &ldquo;domain&rdquo;. This means that if you change the URL in any way, the browser will think you are in a different domain and will not allow the page in the &ldquo;new&rdquo; domain to access the old information.</p>
+<p>Live server (for example) usually uses <code>http://127.0.0.1:5500/</code>. Note that this is <code>http</code> protocol (not <code>https</code>), that the host is <code>127.0.0.1</code> (not <code>localhost</code>), and that the port is <code>5500</code> (not some other number). If you have two live servers running, it might pick a different number. If you switch to a different server it will pick a different number.</p>
+<p>Some symptoms:</p>
+<ol>
+<li>You get a warning &ldquo;No previous visit to this page. Either you haven&rsquo;t been here, you&rsquo;ve changed server, or you&rsquo;ve erased your local store.&rdquo;</li>
+<li>Form elements that you filled in aren&rsquo;t filled in any more.</li>
+<li>You submitted a checkpoint, but it still says &ldquo;not submitted (according to local storage)&rdquo;</li>
+</ol>
+<p>If these things happen to you, you can go back to the server that you had used and everything should still be there.</p>
+<p>If you want to (or are forced to) switch servers, you can write the storage to a file using the old server and &ldquo;load from file&rdquo; on the new server. But you can only do this if you have saved while you still had access to the old server.</p>
+<p>So&hellip; we recommend that you save your JSON work periodically, that way if something goes wrong you can recover.</p>
+<p>If you want to understand how this works you can read the next section, otherwise, go to <a href="../../docs/02/" class="Next__Page">Next: Page &nbsp;2&nbsp;-&nbsp;How Workbooks Work</a></p>
+<h2 id="local-server-check">Local Server Check</h2>
+<p>You should always &ldquo;run&rdquo; the web pages served by a local server.
+See the <a href="https://cs559.github.io/559Tutorials/tools-and-setup/559tools/" target="_blank">Tools for 559</a> page for more information.
+Using a local server requires both running the server <em>and</em> having the web browser look at the server. If you don&rsquo;t use a local server (and instead you just open the file in the web browser), problems can happen.</p>
+<p>We have no way to check if you are using a local server. Some of the web pages will break in weird ways. Look at the URL bar in your browser: if this page says &ldquo;http://127.0.0.1:5500/&rdquo; or &ldquo;http://localhost:5500/&rdquo; or something similar, you are using a local server. If the URL starts with &ldquo;file:&rdquo; or something like that, you are not using a local server. The workbook should give you a warning if you try to run from a file.</p>
+<p>Make sure that you know how to use a local server. Re-read the  <a href="https://cs559.github.io/559Tutorials/tools-and-setup/559tools/" target="_blank">Tools for 559</a> page, and ask for help, if you need it.</p>
+<h2 id="optional-section-under-the-hood-why-this-happens">Optional Section: Under the hood (why this happens)</h2>
+<p>When a web page is loaded, the browser sometimes resets the form elements. It almost always does this if you restart the browser, or navigate to a different page. If you simply reload the page, sometimes it recovers them, and sometimes it doesn&rsquo;t</p>
+<p>Here&rsquo;s an example. This is just a plain type-in box.</p>
+<div class="input-group">
+    <label for="testns">Test (no local store)</label>
+    <input type="text" id="testns" class="nostore"  placeholder="Type Here...">
+</div>
+<p>In contrast, being able to remember something after a hard reload (or going away and coming back) is generally a feature. This box will do that&hellip;</p>
+<div class="input-group">
+    <label for="test">Test (local store)</label>
+    <input type="text" id="test" class=""  placeholder="Type Here...">
+</div>
+<p>Fill in those boxes, and then either hard reload the page, or go to another page and come back. The memory works even if you quit the web browser and then return to the page later.</p>
+<h3 id="how-we-implement-this">How we implement this</h3>
+<p>To save the value of something on a web page, we can write a value into the browser&rsquo;s persistent database, called the <code>localstore</code>. The <code>localstore</code> is a key/value storage that the browser keeps. Web pages can write to it.</p>
+<p>For the form elements, workbook webpages add a little bit of &ldquo;magic&rdquo; such that every time the value in a form element changes, the value is saved into the local storage. A different piece of magic happens when the web page is loaded - it copies the values from the local store to the corresponding form elements.</p>
+<p>If you&rsquo;re curious, you can see the code in <a href="../../js/localstore.js" class="for_students">js/localstore.js</a>
+. When the web page is loaded the browser looks at all form elements. It checks to see if there is a value for that element in the localstore. It also sets up a handler so that whenever the element changes, its value gets written to the store.</p>
+<p>Now on to <a href="../../docs/02/" class="Next__Page">Next: Page &nbsp;2&nbsp;-&nbsp;How Workbooks Work</a>.</p>
+
+		</div>
+	</article>
+</main>
+
+                </div>
+                    <div class="sidebar">
+<h2 class="Side_Title">Workbook 1: Web Graphics and Class Basics</h2>
+<p class="Side__Note">Pages:</p>
+<ul class="Side__List">
+    <li class="Side__Item Side__Unselected"><a href="../../">Index (Introduction)</a></li>
+        <li class="Side__Item Side__Selected"> 1: Localstore: How Workbooks (and Webpages) Save Information </li>
+        <li class="Side__Item Side__Unselected"> <a href="../../docs/02/">2: How Workbooks Work </a></li>
+        <li class="Side__Item Side__Unselected"> <a href="../../docs/03/">3: HTML and CS559 </a></li>
+        <li class="Side__Item Side__Unselected"> <a href="../../docs/04/">4: HTML Basics </a></li>
+        <li class="Side__Item Side__Unselected"> <a href="../../docs/05/">5: Javascript </a></li>
+        <li class="Side__Item Side__Unselected"> <a href="../../docs/06/">6: HTML and JavaScript </a></li>
+        <li class="Side__Item Side__Unselected"> <a href="../../docs/07/">7: Doing things to HTML </a></li>
+        <li class="Side__Item Side__Unselected"> <a href="../../docs/08/">8: Displays and Frame Rate </a></li>
+        <li class="Side__Item Side__Unselected"> <a href="../../docs/09/">9: Animation Loops </a></li>
+        <li class="Side__Item Side__Unselected"> <a href="../../docs/10/">10: Animation Loops: Timing </a></li>
+        <li class="Side__Item Side__Unselected"> <a href="../../docs/11/">11: Try it Yourself </a></li>
+        <li class="Side__Item Side__Unselected"> <a href="../../docs/12/">12: Advanced Items </a></li>
+        <li class="Side__Item Side__Unselected"> <a href="../../docs/13/">13: Graphics101: Some Foundations </a></li>
+        <li class="Side__Item Side__Unselected"> <a href="../../docs/14/">14: Web Graphics APIs </a></li>
+        <li class="Side__Item Side__Unselected"> <a href="../../docs/15/">15: Drawing with Canvas </a></li>
+        <li class="Side__Item Side__Unselected"> <a href="../../docs/16/">16: Pens and Paths </a></li>
+        <li class="Side__Item Side__Unselected"> <a href="../../docs/17/">17: Polygons: Inside and Out </a></li>
+        <li class="Side__Item Side__Unselected"> <a href="../../docs/18/">18: Where did I draw </a></li>
+        <li class="Side__Item Side__Unselected"> <a href="../../docs/19/">19: Canvas Drawing: Your Turn </a></li>
+        <li class="Side__Item Side__Unselected"> <a href="../../docs/20/">20: Animation and Interaction with SVG and Canvas </a></li>
+        <li class="Side__Item Side__Unselected"> <a href="../../docs/21/">21: Interactive 2D Scenes </a></li>
+        <li class="Side__Item Side__Unselected"> <a href="../../docs/22/">22: Try Canvas Programming </a></li>
+        <li class="Side__Item Side__Unselected"> <a href="../../docs/23/">23: Fireworks </a></li>
+        <li class="Side__Item Side__Unselected"> <a href="../../docs/24/">24: Student&#39;s Choice: Do Something Creative! </a></li>
+        <li class="Side__Item Side__Unselected"> <a href="../../docs/25/">25: Last Page (rubric) </a></li>
+        <li class="Side__Item Side__Unselected"><a href="../../storepanels/">Local Storage Interface</a></li>
+</ul>
+</div>
+</div>
+<script>
+        const WORKBOOK_CONFIG = {
+            localstorename: "wbsp26",  
+            workbookId: "wbsp26_01",  
+            pageId:     "p01",            
+            savefilename: "wb_localstore_save.json",
+            savefilepath: "\/wb_localstore_save.json",sheetsURL: "https:\/\/script.google.com\/a\/macros\/wisc.edu\/s\/AKfycbzHki6o6swxZjbpZ4sYVMT5fqEjsPJtQJG440ouFr-pRy-q9Il4loO3Y9sP4tUsfFxSYg\/exec",
+            bookname2char: "01",
+            pageType: "uint64",
+        };
+</script><script src="../../js/localstore.js"></script><script src="../../js/check-protocol.js"></script>
+    </body>
+</html>

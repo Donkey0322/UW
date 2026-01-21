@@ -1,0 +1,354 @@
+<!DOCTYPE html>
+<html>
+    
+<!-- CS559 Workbook Pages - page content &copy; 2026, Michael Gleicher -->
+<!-- This page is part of a Workbook developed for the 
+    CS559 Computer Graphics Class at the University of Wisconsin
+    https://graphics.cs.wisc.edu/Courses/559-sp2026/ -->
+    <head>
+        <meta charset="UTF-8">
+        <link rel="stylesheet" href="../../css/workbook.css">
+        <script src="../../js/resizeIFrames.js"></script>
+    </head>
+    <body>
+        <div class="container container--outer"><div class="maincolumn">
+<main class="main" role="main">
+	<article class="post">
+		<header class="post__header"><h1 class="post__title">Page 15: Drawing with Canvas</h1>
+		</header>
+		<div class="content post__content clearfix"><p>Now that we understand that Canvas is an immediate mode graphics API,
+we can look more at what commands it gives us for drawing.</p>
+<p>Canvas provides a rich set of options for creating shapes and coloring
+and styling them. We won&rsquo;t talk about all of them here, and only cover
+the basic options. Beyond that, you are encouraged to go out onto the
+web to read and try things on your own.</p>
+<p>We recommend reading this page first and then going on to
+other web resources, some of which are listed at the end of this page.
+We&rsquo;ll explain some of the concepts, and then point you to things
+that give details.</p>
+<p>As usual, all of the &ldquo;drawing&rdquo; code for this workbook is contained in the <code>for_students</code> directory - from the filenames, you should be able to figure out what pieces of code go with each box on this page.</p>
+<p>You might wonder why we don&rsquo;t use &ldquo;live code boxes&rdquo; where the
+actual code that gets run appears on the page itself and
+you can read and tinker with it in place. Most of the better
+tutorials on the web do this. And its great since the code
+is right there in the text, and it is really easy to tinker with.
+For CS559, however, we very quickly get to more complex programs where you will want to use &ldquo;real tools&rdquo;.
+So you should get used to that with the simple examples and see from the very start how we structure programs.
+You should also be able to use the debugger.</p>
+<p>But this means that (1) you will actually have to go looking at the source code files, and (2) when we do put a snippet of code on a web page, it will be &ldquo;marked up&rdquo; as HTML and not interactive.</p>
+<h2 id="review-the-basics">Review the Basics</h2>
+<p>On <a href="../../docs/14/">Page &nbsp;14&nbsp; (Web Graphics APIs)</a> we saw a few simple examples. The simplest one was this:</p>
+<p>
+
+<div id="box-01-15-01" style="border: 2px solid black; padding: 0px 5px 0px 5px; margin: 0;border-radius: 5px;">
+    <span class="boxframename">01-15-01</span>&nbsp;
+    <input type="checkbox" id="check-01-15-01">
+    &nbsp;<span class="boxframekind tooltip-trigger">view<span class="tooltip-box" style="text-align:left">
+Kinds of boxes:<br>
+<span style="color: yellow;"><b>view</b> - look at the box and experiment with it</span><br/>
+<span ><b>examine</b> - look at the code for the box</span><br/>
+<span ><b>edit</b> - change the box's content</span><br/>
+<span ><b>rubric</b> - several steps are suggested in the rubric</span>
+</span></span>&nbsp;&nbsp;
+        <a href=../../for_students/01-15-01.html class="boxtitlelink">01-15-01.html</a>
+        &nbsp;&nbsp;<a href="../../for_students/01-15-01.js" class="boxtitlelink">01-15-01.js</a>
+    <iframe
+        title="eg-basics"
+        src="../../for_students/01-15-01.html"
+        class="includebox includebox-standard"
+        width="100%"
+        height="100%"
+        scrolling="no"
+        frameborder="0"
+        id="box-iframe-01-15-01"
+    ></iframe>
+</div></p>
+<p>Understanding this is quite important. Be sure to find the code in 
+<a href="../../for_students/01-15-01.js" class="box-html" data-tag="eg-basics">01-15-01.js</a>
+. This is the actual drawing code (without the comments - the code starts at line 9 in the file):
+<div class="highlight"><div style="color:#272822;background-color:#fafafa;-moz-tab-size:4;-o-tab-size:4;tab-size:4;">
+<table style="border-spacing:0;padding:0;margin:0;border:0;"><tr><td style="vertical-align:top;padding:0;margin:0;border:0;">
+<pre tabindex="0" style="color:#272822;background-color:#fafafa;-moz-tab-size:4;-o-tab-size:4;tab-size:4;"><code><span style="white-space:pre;-webkit-user-select:none;user-select:none;margin-right:0.4em;padding:0 0.4em 0 0.4em;color:#7f7f7f">1
+</span><span style="white-space:pre;-webkit-user-select:none;user-select:none;margin-right:0.4em;padding:0 0.4em 0 0.4em;color:#7f7f7f">2
+</span><span style="white-space:pre;-webkit-user-select:none;user-select:none;margin-right:0.4em;padding:0 0.4em 0 0.4em;color:#7f7f7f">3
+</span><span style="white-space:pre;-webkit-user-select:none;user-select:none;margin-right:0.4em;padding:0 0.4em 0 0.4em;color:#7f7f7f">4
+</span></code></pre></td>
+<td style="vertical-align:top;padding:0;margin:0;border:0;;width:100%">
+<pre tabindex="0" style="color:#272822;background-color:#fafafa;-moz-tab-size:4;-o-tab-size:4;tab-size:4;"><code class="language-js" data-lang="js"><span style="display:flex;"><span>    <span style="color:#00a8c8">let</span> <span style="color:#75af00">canvas</span> <span style="color:#f92672">=</span> <span style="color:#111">document</span><span style="color:#111">.</span><span style="color:#75af00">getElementById</span><span style="color:#111">(</span><span style="color:#d88200">&#34;box1canvas&#34;</span><span style="color:#111">);</span>
+</span></span><span style="display:flex;"><span>    <span style="color:#00a8c8">let</span> <span style="color:#75af00">context</span> <span style="color:#f92672">=</span> <span style="color:#75af00">canvas</span><span style="color:#111">.</span><span style="color:#75af00">getContext</span><span style="color:#111">(</span><span style="color:#d88200">&#34;2d&#34;</span><span style="color:#111">);</span>
+</span></span><span style="display:flex;"><span>    <span style="color:#75af00">context</span><span style="color:#111">.</span><span style="color:#75af00">fillStyle</span> <span style="color:#f92672">=</span> <span style="color:#d88200">&#34;#F00&#34;</span><span style="color:#111">;</span>
+</span></span><span style="display:flex;"><span>    <span style="color:#75af00">context</span><span style="color:#111">.</span><span style="color:#75af00">fillRect</span><span style="color:#111">(</span><span style="color:#ae81ff">30</span><span style="color:#111">,</span><span style="color:#ae81ff">30</span><span style="color:#111">,</span><span style="color:#ae81ff">30</span><span style="color:#111">,</span><span style="color:#ae81ff">30</span><span style="color:#111">);</span> 
+</span></span></code></pre></td></tr></table>
+</div>
+</div></p>
+<p>Line by line:</p>
+<ol>
+<li>Line 1 gets the <code>canvas</code> element from the DOM. The element is just like any other HTML element.</li>
+<li>Line 2 gets the <strong>context</strong> object out of the Canvas element. The context object stores all of the <em>state</em> that we need for drawing - things like where we will draw, what the current color to draw is, partially finished objects, etc. At a practical level, most of the &ldquo;drawing commands&rdquo; are methods of this object.</li>
+<li>Line 3 sets the color for filling objects. Canvas is a <em>stateful</em> drawing model. For example, we pick a color and then we draw with that color. In contrast, a stateless drawing model would pass everything we need to know to draw to the actual drawing command.</li>
+<li>Line 4 actually draws the rectangle. It uses the &ldquo;current state&rdquo; of the context (such as the color we set on the previous line). Conceptually, the square is drawn immediately - changing the pixels on the screen. After the function completes, there is no memory that these pixels should be associated with a rectangle. The only representation of the rectangle is in the code. In practice, the drawing may happen asynchronously - we might not see the changes in the pixels until the system gets around to it.</li>
+<li>Notice that the code displayed above varies slightly from the code in 
+<a href="../../for_students/01-15-01.js" class="box-html" data-tag="eg-basics">01-15-01.js</a>
+. In the actual file, we include a type checking comment, <code>/** @type {HTMLCanvasElement} */</code>, which is enabled in vs code by the <code>// @ts-check</code> comment at the top of the file. This comment tells the type checker that canvas is of type HTMLCanvasElement, which then allows auto-complete and checks that function names are valid, for example <code>canvas.getContext()</code> on the next line.</li>
+</ol>
+<p>You can look at the <a href="https://developer.mozilla.org/en-US/docs/Web/API/Canvas_API/Tutorial/Basic_usage" target="_blank">Mozilla (Official) Canvas Tutorial: Getting Started</a>
+(optional) to get more details. You can see a few differences - these are worth pointing out:</p>
+<ol>
+<li>They are concerned with &ldquo;fallback content&rdquo; - if you&rsquo;re a real web developer, you need to be worried about what happens if someone uses an old browser. For class, we assume that everyone who looks at your program will have a modern, compatible web browser.</li>
+<li>They put the drawing code into an <code>onload</code> event handler for the Canvas, whereas we use <code>defer</code> on the <code>script</code> tag. Either way, we cannot draw into the canvas element until it has been created. For us, we wait until the entire page (including the canvas element) has been created.</li>
+</ol>
+<h2 id="insides-and-outsides">Insides and Outsides</h2>
+<p>You may have noticed that when we drew the rectangle, we &ldquo;filled&rdquo; its inside with red color (<code>#F00</code>).</p>
+<p>In Canvas, we can apply styles (like colors) to both the insides and outsides of shapes (like rectangles). The inside is the &ldquo;fill&rdquo; and the outside is the &ldquo;stroke&rdquo; (as in, you make a stroke with a pen to draw the outline or boundary of a shape).</p>
+<p>
+With Canvas, we need to do the stroke and fill separately. They are different commands, and get their styles from different properties. Here are some examples. Look at the JavaScript code (you can find it in 
+<a href="../../for_students/01-15-02.js" class="box-html" data-tag="eg-stroke-fill-four">01-15-02.js</a>
+)!</p>
+
+<div id="box-01-15-02" style="border: 2px solid black; padding: 0px 5px 0px 5px; margin: 0;border-radius: 5px;">
+    <span class="boxframename">01-15-02</span>&nbsp;
+    <input type="checkbox" id="check-01-15-02">
+    &nbsp;<span class="boxframekind tooltip-trigger">view<span class="tooltip-box" style="text-align:left">
+Kinds of boxes:<br>
+<span style="color: yellow;"><b>view</b> - look at the box and experiment with it</span><br/>
+<span ><b>examine</b> - look at the code for the box</span><br/>
+<span ><b>edit</b> - change the box's content</span><br/>
+<span ><b>rubric</b> - several steps are suggested in the rubric</span>
+</span></span>&nbsp;&nbsp;
+        <a href=../../for_students/01-15-02.html class="boxtitlelink">01-15-02.html</a>
+        &nbsp;&nbsp;<a href="../../for_students/01-15-02.js" class="boxtitlelink">01-15-02.js</a>
+    <iframe
+        title="eg-stroke-fill-four"
+        src="../../for_students/01-15-02.html"
+        class="includebox includebox-standard"
+        width="100%"
+        height="100%"
+        scrolling="no"
+        frameborder="0"
+        id="box-iframe-01-15-02"
+    ></iframe>
+</div>
+<p>You can look at the <a href="https://developer.mozilla.org/en-US/docs/Web/API/Canvas_API/Tutorial/Applying_styles_and_colors" target="_blank">Mozilla (Official) Canvas Tutorial: Styles</a> (optional) to see more about what styles are available (including non-constant fills).</p>
+<p>There&rsquo;s another key concept hidden in that example.
+When you set a drawing state, it stays for the next object.
+So, for example, when square 3 in the previous example set dashed lines,
+the next square also got it (whether it wanted it or not).
+In the simple example, we can see what is going on - but in a more
+complex example, the state might get set by some code somewhere very different.</p>
+<p>Since the green square didn&rsquo;t know what happened before it, if it wants
+something specific, it has to reset all of the different pieces of the
+state!</p>
+<p>
+Instead, a better idea is to have drawing an object &ldquo;clean up&rdquo; after itself.
+If we set some state to draw an object, we set it back before going on to the
+next one. Unless we&rsquo;re sure it wants our changes.
+To simplify this convention, stated APIs (like Canvas) allow us to &ldquo;save&rdquo; and &ldquo;restore&rdquo;
+the state. Observe (and look at the source code! 
+<a href="../../for_students/01-15-03.js" class="box-html" data-tag="eg-stroke-fill-three">01-15-03.js</a>
+):</p>
+
+<div id="box-01-15-03" style="border: 2px solid black; padding: 0px 5px 0px 5px; margin: 0;border-radius: 5px;">
+    <span class="boxframename">01-15-03</span>&nbsp;
+    <input type="checkbox" id="check-01-15-03">
+    &nbsp;<span class="boxframekind tooltip-trigger">view<span class="tooltip-box" style="text-align:left">
+Kinds of boxes:<br>
+<span style="color: yellow;"><b>view</b> - look at the box and experiment with it</span><br/>
+<span ><b>examine</b> - look at the code for the box</span><br/>
+<span ><b>edit</b> - change the box's content</span><br/>
+<span ><b>rubric</b> - several steps are suggested in the rubric</span>
+</span></span>&nbsp;&nbsp;
+        <a href=../../for_students/01-15-03.html class="boxtitlelink">01-15-03.html</a>
+        &nbsp;&nbsp;<a href="../../for_students/01-15-03.js" class="boxtitlelink">01-15-03.js</a>
+    <iframe
+        title="eg-stroke-fill-three"
+        src="../../for_students/01-15-03.html"
+        class="includebox includebox-standard"
+        width="100%"
+        height="100%"
+        scrolling="no"
+        frameborder="0"
+        id="box-iframe-01-15-03"
+    ></iframe>
+</div>
+<p>Saving and restoring works like a stack: if you save twice, it makes a stack of the two saves. Each restore takes something else off of the stack.</p>
+<p>
+
+<div id="box-01-15-04" style="border: 2px solid black; padding: 0px 5px 0px 5px; margin: 0;border-radius: 5px;">
+    <span class="boxframename">01-15-04</span>&nbsp;
+    <input type="checkbox" id="check-01-15-04">
+    &nbsp;<span class="boxframekind tooltip-trigger">view<span class="tooltip-box" style="text-align:left">
+Kinds of boxes:<br>
+<span style="color: yellow;"><b>view</b> - look at the box and experiment with it</span><br/>
+<span ><b>examine</b> - look at the code for the box</span><br/>
+<span ><b>edit</b> - change the box's content</span><br/>
+<span ><b>rubric</b> - several steps are suggested in the rubric</span>
+</span></span>&nbsp;&nbsp;
+        <a href=../../for_students/01-15-04.html class="boxtitlelink">01-15-04.html</a>
+        &nbsp;&nbsp;<a href="../../for_students/01-15-04.js" class="boxtitlelink">01-15-04.js</a>
+    <iframe
+        title="eg-stroke-fill-five"
+        src="../../for_students/01-15-04.html"
+        class="includebox includebox-standard"
+        width="100%"
+        height="100%"
+        scrolling="no"
+        frameborder="0"
+        id="box-iframe-01-15-04"
+    ></iframe>
+</div></p>
+<p>Notice (in 
+<a href="../../for_students/01-15-04.js" class="box-html" data-tag="eg-stroke-fill-five">01-15-04.js</a>
+) how this leads to nesting, or &ldquo;hierarchy&rdquo;. We will use this concept (save/restore with a stack) for many things in graphics.</p>
+<h2 id="drawing-order-and-transparency">Drawing Order and Transparency</h2>
+<p>
+If rectangles (or any shape, for that matter) overlap, the shape that is drawn last covers over anything that was drawn before it. This is like painting with thick paint - we see the last thing drawn. Here is an example (in 
+<a href="../../for_students/01-15-05.js" class="box-html" data-tag="eg-transparency-three">01-15-05.js</a>
+):</p>
+
+<div id="box-01-15-05" style="border: 2px solid black; padding: 0px 5px 0px 5px; margin: 0;border-radius: 5px;">
+    <span class="boxframename">01-15-05</span>&nbsp;
+    <input type="checkbox" id="check-01-15-05">
+    &nbsp;<span class="boxframekind tooltip-trigger">view<span class="tooltip-box" style="text-align:left">
+Kinds of boxes:<br>
+<span style="color: yellow;"><b>view</b> - look at the box and experiment with it</span><br/>
+<span ><b>examine</b> - look at the code for the box</span><br/>
+<span ><b>edit</b> - change the box's content</span><br/>
+<span ><b>rubric</b> - several steps are suggested in the rubric</span>
+</span></span>&nbsp;&nbsp;
+        <a href=../../for_students/01-15-05.html class="boxtitlelink">01-15-05.html</a>
+        &nbsp;&nbsp;<a href="../../for_students/01-15-05.js" class="boxtitlelink">01-15-05.js</a>
+    <iframe
+        title="eg-transparency-three"
+        src="../../for_students/01-15-05.html"
+        class="includebox includebox-standard"
+        width="100%"
+        height="100%"
+        scrolling="no"
+        frameborder="0"
+        id="box-iframe-01-15-05"
+    ></iframe>
+</div>
+<p>Of course, if we don&rsquo;t fill, then we don&rsquo;t cover over things inside the rectangle.</p>
+<p>
+Drawing order even effects commands that draw the same rectangle (remember, we draw the stroke and the fill separately). The stroke and fill share some of the same area. Since the stroke is centered on the line around the filled area, the fill covers half the stroke. Here is an example where we switched the order of stroke and fill (
+<a href="../../for_students/01-15-06.js" class="box-html" data-tag="eg-transparency-two">01-15-06.js</a>
+):</p>
+
+<div id="box-01-15-06" style="border: 2px solid black; padding: 0px 5px 0px 5px; margin: 0;border-radius: 5px;">
+    <span class="boxframename">01-15-06</span>&nbsp;
+    <input type="checkbox" id="check-01-15-06">
+    &nbsp;<span class="boxframekind tooltip-trigger">view<span class="tooltip-box" style="text-align:left">
+Kinds of boxes:<br>
+<span style="color: yellow;"><b>view</b> - look at the box and experiment with it</span><br/>
+<span ><b>examine</b> - look at the code for the box</span><br/>
+<span ><b>edit</b> - change the box's content</span><br/>
+<span ><b>rubric</b> - several steps are suggested in the rubric</span>
+</span></span>&nbsp;&nbsp;
+        <a href=../../for_students/01-15-06.html class="boxtitlelink">01-15-06.html</a>
+        &nbsp;&nbsp;<a href="../../for_students/01-15-06.js" class="boxtitlelink">01-15-06.js</a>
+    <iframe
+        title="eg-transparency-two"
+        src="../../for_students/01-15-06.html"
+        class="includebox includebox-standard"
+        width="100%"
+        height="100%"
+        scrolling="no"
+        frameborder="0"
+        id="box-iframe-01-15-06"
+    ></iframe>
+</div>
+<p>All of our colors so far have been opaque - they cover over what is behind them. We can also make semi-transparent colors. That is, the color lets through some of what&rsquo;s behind it. To do this, we extend our colors with an extra number: the opacity (or alpha). In addition to an amount of red, green, and blue, we add a fourth number that is the amount that it covers what is behind it. By default, this is 100% (or 255/255), so things are opaque. But most places where we specify 3 numbers, we can specify a fourth - so to make red that only blocks 50% of what it covers, we can say <code>#FF00007F</code> (where <code>7F</code> is 127, or about half of 255).</p>
+<p>Remember that drawing order matters - the transparent thing covers what was there before it. Things drawn afterwards will cover the transparent thing. Also, the transparent things will let the background (white) through if that is what they cover.</p>
+<p>
+Here is a simple example (
+<a href="../../for_students/01-15-07.js" class="box-html" data-tag="eg-transparency-many">01-15-07.js</a>
+):</p>
+
+<div id="box-01-15-07" style="border: 2px solid black; padding: 0px 5px 0px 5px; margin: 0;border-radius: 5px;">
+    <span class="boxframename">01-15-07</span>&nbsp;
+    <input type="checkbox" id="check-01-15-07">
+    &nbsp;<span class="boxframekind tooltip-trigger">view<span class="tooltip-box" style="text-align:left">
+Kinds of boxes:<br>
+<span style="color: yellow;"><b>view</b> - look at the box and experiment with it</span><br/>
+<span ><b>examine</b> - look at the code for the box</span><br/>
+<span ><b>edit</b> - change the box's content</span><br/>
+<span ><b>rubric</b> - several steps are suggested in the rubric</span>
+</span></span>&nbsp;&nbsp;
+        <a href=../../for_students/01-15-07.html class="boxtitlelink">01-15-07.html</a>
+        &nbsp;&nbsp;<a href="../../for_students/01-15-07.js" class="boxtitlelink">01-15-07.js</a>
+    <iframe
+        title="eg-transparency-many"
+        src="../../for_students/01-15-07.html"
+        class="includebox includebox-standard"
+        width="100%"
+        height="100%"
+        scrolling="no"
+        frameborder="0"
+        id="box-iframe-01-15-07"
+    ></iframe>
+</div>
+<p>We are using the simple math for transparency (it&rsquo;s called alpha-blending).
+There are more ways to combine the colors.
+Canvas supports many of them, but we might not get to learn about all of them in class.</p>
+<p>Note that in the code, I specified colors as <code>rgba(255,0,0,.5)</code> rather than <code>#FF00007F</code>.
+Also, notice that the stroke can be transparent, and we can have transparent dark and light colors.</p>
+<h2 id="summary">Summary</h2>
+<p>Now we&rsquo;ve seen the basics of drawing with Canvas.
+From this page, make sure you understand the concepts.
+You should understand drawing state and how we manage it with save and restore.
+You should understand the concepts of stroke, fill and transparency.</p>
+<p>But so, far, all we have are (axis aligned) rectangles. On the next page, we&rsquo;ll learn about drawing other shapes.</p>
+<a href="../../docs/16/" class="Next__Page">Next: Page &nbsp;16&nbsp;-&nbsp;Pens and Paths</a>
+
+		</div>
+	</article>
+</main>
+
+                </div>
+                    <div class="sidebar">
+<h2 class="Side_Title">Workbook 1: Web Graphics and Class Basics</h2>
+<p class="Side__Note">Pages:</p>
+<ul class="Side__List">
+    <li class="Side__Item Side__Unselected"><a href="../../">Index (Introduction)</a></li>
+        <li class="Side__Item Side__Unselected"> <a href="../../docs/01/">1: Localstore: How Workbooks (and Webpages) Save Information </a></li>
+        <li class="Side__Item Side__Unselected"> <a href="../../docs/02/">2: How Workbooks Work </a></li>
+        <li class="Side__Item Side__Unselected"> <a href="../../docs/03/">3: HTML and CS559 </a></li>
+        <li class="Side__Item Side__Unselected"> <a href="../../docs/04/">4: HTML Basics </a></li>
+        <li class="Side__Item Side__Unselected"> <a href="../../docs/05/">5: Javascript </a></li>
+        <li class="Side__Item Side__Unselected"> <a href="../../docs/06/">6: HTML and JavaScript </a></li>
+        <li class="Side__Item Side__Unselected"> <a href="../../docs/07/">7: Doing things to HTML </a></li>
+        <li class="Side__Item Side__Unselected"> <a href="../../docs/08/">8: Displays and Frame Rate </a></li>
+        <li class="Side__Item Side__Unselected"> <a href="../../docs/09/">9: Animation Loops </a></li>
+        <li class="Side__Item Side__Unselected"> <a href="../../docs/10/">10: Animation Loops: Timing </a></li>
+        <li class="Side__Item Side__Unselected"> <a href="../../docs/11/">11: Try it Yourself </a></li>
+        <li class="Side__Item Side__Unselected"> <a href="../../docs/12/">12: Advanced Items </a></li>
+        <li class="Side__Item Side__Unselected"> <a href="../../docs/13/">13: Graphics101: Some Foundations </a></li>
+        <li class="Side__Item Side__Unselected"> <a href="../../docs/14/">14: Web Graphics APIs </a></li>
+        <li class="Side__Item Side__Selected"> 15: Drawing with Canvas </li>
+        <li class="Side__Item Side__Unselected"> <a href="../../docs/16/">16: Pens and Paths </a></li>
+        <li class="Side__Item Side__Unselected"> <a href="../../docs/17/">17: Polygons: Inside and Out </a></li>
+        <li class="Side__Item Side__Unselected"> <a href="../../docs/18/">18: Where did I draw </a></li>
+        <li class="Side__Item Side__Unselected"> <a href="../../docs/19/">19: Canvas Drawing: Your Turn </a></li>
+        <li class="Side__Item Side__Unselected"> <a href="../../docs/20/">20: Animation and Interaction with SVG and Canvas </a></li>
+        <li class="Side__Item Side__Unselected"> <a href="../../docs/21/">21: Interactive 2D Scenes </a></li>
+        <li class="Side__Item Side__Unselected"> <a href="../../docs/22/">22: Try Canvas Programming </a></li>
+        <li class="Side__Item Side__Unselected"> <a href="../../docs/23/">23: Fireworks </a></li>
+        <li class="Side__Item Side__Unselected"> <a href="../../docs/24/">24: Student&#39;s Choice: Do Something Creative! </a></li>
+        <li class="Side__Item Side__Unselected"> <a href="../../docs/25/">25: Last Page (rubric) </a></li>
+        <li class="Side__Item Side__Unselected"><a href="../../storepanels/">Local Storage Interface</a></li>
+</ul>
+</div>
+</div>
+<script>
+        const WORKBOOK_CONFIG = {
+            localstorename: "wbsp26",  
+            workbookId: "wbsp26_01",  
+            pageId:     "p15",            
+            savefilename: "wb_localstore_save.json",
+            savefilepath: "\/wb_localstore_save.json",sheetsURL: "https:\/\/script.google.com\/a\/macros\/wisc.edu\/s\/AKfycbzHki6o6swxZjbpZ4sYVMT5fqEjsPJtQJG440ouFr-pRy-q9Il4loO3Y9sP4tUsfFxSYg\/exec",
+            bookname2char: "01",
+            pageType: "uint64",
+        };
+</script><script src="../../js/localstore.js"></script><script src="../../js/check-protocol.js"></script>
+    </body>
+</html>

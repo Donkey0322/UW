@@ -1,0 +1,209 @@
+<!DOCTYPE html>
+<html>
+    
+<!-- CS559 Workbook Pages - page content &copy; 2026, Michael Gleicher -->
+<!-- This page is part of a Workbook developed for the 
+    CS559 Computer Graphics Class at the University of Wisconsin
+    https://graphics.cs.wisc.edu/Courses/559-sp2026/ -->
+    <head>
+        <meta charset="UTF-8">
+        <link rel="stylesheet" href="../../css/workbook.css">
+        <script src="../../js/resizeIFrames.js"></script>
+    </head>
+    <body>
+        <div class="container container--outer"><div class="maincolumn">
+<main class="main" role="main">
+	<article class="post">
+		<header class="post__header"><h1 class="post__title">Page 13: Graphics101: Some Foundations</h1>
+		</header>
+		<div class="content post__content clearfix"><p>Before we can start doing graphics programming, we need to talk a little bit about some basic graphics terminology.</p>
+<p>Historically, we discussed this in lecture. So the videos are the best place to get the information. I include links to the 2023 segments.</p>
+<p>The key concepts that you should understand:</p>
+<ul>
+<li>Raster (image-based) vs. Vector <strong>displays</strong> - almost all displays you will encounter nowadays will work by deciding the colors for each dot in a grid.</li>
+<li>When we think about pictures, we can either think about them as grids of dots, or as collections of simple objects (that we call <strong>primitives</strong>).</li>
+<li>Even if we represent pictures as primitives (and program our picutures as primitives), eventually they will need to be converted to colors on the grids. The process is called <strong>rasterization</strong>. Sometimes the term <em>rendering</em> is used for these kinds of conversations, but in graphics we often reserve the term to mean creating high-quality 3D images.</li>
+<li>We often &ldquo;draw&rdquo; in 3D by converting things into 2D. Ultimately, it will just be pixels on the display anyway.</li>
+<li>Color is complicated. Simple version: in class we&rsquo;ll represent it by three numbers: the amount of red, green, and blue light to blend together.</li>
+</ul>
+<h2 id="how-we-see">How we see</h2>
+<p>I define computer graphics as the study of how we make computers create the things we see. So, it makes sense to understand a little bit about how we see. Human visual perception is a whole field unto itself.</p>
+<p>Here&rsquo;s a brief lecture segment:
+<div style="border: 1px solid #ccc; border-radius: 8px; padding: 10px; margin: 10px 0;">
+    <a href="https://mediaspace.wisc.edu/media/t/1_qg67b4mb?st=140">2023 Video Clip: How do we see?</a> [2:20 - 11:40 (9.3 mins)]
+    <br>
+    Part of 2023 <a href="https://mediaspace.wisc.edu/media/t/1_qg67b4mb">Lecture 3</a>
+    |
+    <a href="https://cs559.github.io/LectureNotesPDFs/2023/03-WebGraphics1-post.pdf">Slides</a>
+</div></p>
+<p>The main takeaway is that human visual is predominantly a 2D phenomenon: we see in 2D (maybe, a little more), and our brain infers 3D. We&rsquo;ll talk about that more later in the semester when we program 3D graphics.</p>
+<p>What this means is that we focus on pictures: representations of 2D spaces with colors. It&rsquo;s what we show on displays.</p>
+<p>Think of a painter: they make 2D elements (brush strokes) to make pictures of (3D) scenes in the world. Or sometimes they make pictures that don&rsquo;t correspond to 3D scenes.</p>
+
+    
+    <figure class="">
+        <a href="../../docs/13/tree3.png">
+            <img src="../../docs/13/tree3_hu_a01e7d77edf13c61.png" alt="tree3.png" />
+        </a>
+    </figure>
+
+<p>Can a painting fake us out? The old lecture had some fun examples of things drawn onto the ground.
+Or, check out this picture from Belvedere Palance in Vienna:
+
+    
+    <figure class="">
+        <a href="../../docs/13/belvedere.jpeg">
+            <img src="../../docs/13/belvedere_hu_5d0ffecbaab3fbd7.jpeg" alt="belvedere.jpeg" />
+        </a><figcaption> Belvedere Palace in Vienna. A lot of the decorations are painted on to look like they are really sculpted. Photo by Gleicher. </figcaption>
+    </figure>
+</p>
+<h2 id="raster-vs-vector">Raster vs. Vector</h2>
+<p>These are archaic terms, but they get at a core concept: whether we represent an image as a fixed grid (a raster) or as variably positioned geometric elements (vectors).</p>
+<p>It should be simple: if you represent a picture as a grid of dots (where each dot has a color), it&rsquo;s a raster (or image-based representation). If you represent a picture as a collection of geometric objects, it&rsquo;s vector (or primitive-based, or object-based).</p>
+<p>Being precise about the meanings of these is where it gets complicated. Does it have to be a rectangular grid? Aren&rsquo;t dots geometric objects? It is more meaningful to define things more precisely, but that gets tricky.</p>
+<p>The terms raster and vector date back long ago in history to refer to types of displays. <strong>Raster displays</strong> like (standard) CRTs and dot-matrix printers divided the space of a picture into a fixed grid. A computer could control the color of each grid point, but their positions are fixed.</p>
+<p>In contrast, <strong>vector displays</strong> could draw lines anywhere. As far as I know, all vector devices drew lines (or points, which are just short lines), which is why they are called vector devices. A robot arm holding moving a pen around a piece of paper is a vector display: it can draw a line anywhere. The devices that worked like this are not common (and never really were). Examples include pen plotters, laser light shows, and caligraphic CRT displays (where the eletronic gun is controlled to aim it at various places on the screen). We do not see these very often any more (unless you collect early 1980s arcade games).</p>
+<p>A vector device could draw the same set of dots that a raster display would show. However, the more important idea is <em>representation:</em> the raster display fixes the geometry (where the &ldquo;dots&rdquo;) and the picture only specifies what color each one is. In contrast, the vector display draws primitives (lines), where you can control where the primitives are (and what color they are). The vector representation can have as many (or as few) primtives as the picture needs. The raster representation has a fixed size.</p>
+<p>This lecture segment describes raster vs. vector in more detail:</p>
+<div style="border: 1px solid #ccc; border-radius: 8px; padding: 10px; margin: 10px 0;">
+    <a href="https://mediaspace.wisc.edu/media/t/1_qg67b4mb?st=700">2023 Video Clip: How computers create images</a> [11:40 - 20:35 (8.9 mins)]
+    <br>
+    Part of 2023 <a href="https://mediaspace.wisc.edu/media/t/1_qg67b4mb">Lecture 3</a>
+    |
+    <a href="https://cs559.github.io/LectureNotesPDFs/2023/03-WebGraphics1-post.pdf">Slides</a>
+</div>
+<p>It is also discussed at: <a href="https://cs559.github.io/559Tutorials/types-of-pictures/images-vs-objects/" target="_blank">CS559 Tutorial: Image-Based vs. Object-Based Graphics</a>.</p>
+<h2 id="images">Images</h2>
+<p>With an image-based representation, we specify color measurements at fixed, pre-determined positions. These kinds of pictures are important: its what a digital camera would take, and what a standard display (CRT, LCD, Projector etc) ultimately requires.</p>
+<p>Technically, the fixed positions do not need to be a rectangular grid. For the purposes of class we will always think about rectangular grids.</p>
+<p>Each color measurement in an image is a <strong>pixel</strong>. Generally, we prefer to define the pixel as the color measurement at a specific place. Read <a href="https://cs559.github.io/559Tutorials/types-of-pictures/pixels/" target="_blank">CS559 Tutorial: What is a Pixel</a> to understand this. A pixel is not a little square (or a dot): it is a measurement at a fixed location.</p>
+<p>Image-based representations are really important. It is ultimately what our display shows us (we must render objects into pixels). The prevalence of images (from digital cameras) makes being able to handle them important. And most Generative AI systems work on pixel representations.</p>
+<p>Originally, CS559 spent a lot of time talking about images. When I first created CS559, I made it 1/3 of the class! (see <a href="https://pages.graphics.cs.wisc.edu/559-f99/">1999 Course web</a>, or <a href="https://research.cs.wisc.edu/graphics/Courses/559-f2000/559.htm">2000</a>). It&rsquo;s not that they aren&rsquo;t important: in fact, they are so important, that you can learn about them in other classes.</p>
+<p>We will talk about images when we learn about texturing later in the class (using images to give fancier appearance to our 3D objects).</p>
+<p>We will talk a little bit about how the geometric shapes (lines and triangles) are converted into pixels. In general, we don&rsquo;t need to implement this ourselves (because it is implemented by the hardware or system software). But the algorithms are interesting, and understanding them can help us use them better. We&rsquo;ll discuss rasterization when we study graphics hardware.</p>
+<h2 id="primitives">Primitives</h2>
+<p>Modern graphics systems generally handle more types of geometric objects than just lines. While they ultimate turn objects into pixels, the programmer usually works in terms of the geometric objects.</p>
+<p>We use the term <strong>primitive</strong> to refer to the basic geometric objects that a system supports. Programs can make more complicated shapes as collections of primitives. In some 3D systems, the only primitive is a triangle: it is the programmer&rsquo;s job to turn more complicated shapes into triangles.</p>
+<h2 id="color">Color</h2>
+<p>Color is complicated because it mixes the physics (how light works), biology (how our eyes measure light), psychology (how we interpret those measurements), engineering (how we create devices to fake our our eyes), and art (what we want to be able to show).</p>
+<p>We will discuss color in more detail later in the semester (I hope - it&rsquo;s a topic I find fascinating, but it is often one that gets cut out).</p>
+<p>As a practical matter, we will generally describe colors in terms of how our displays create different colors. Most computer displays work by mixing red, green, and blue light together. Because of how the human eye works, our visual system doesn&rsquo;t see mixes of colors: it sees combinations of colors as distinct colors. Red and green looks yellow (not &ldquo;reddish green&rdquo;). It&rsquo;s more complicated than that (Tristimulus theory). But, you can create almost all colors we can see by mixing red, green and blue (for most people, and most colors).</p>
+
+
+<div class="expandbox">
+<details class="myexpand" >
+    <summary class="myexpand-head">Aside: Color Vision Deficiencies</summary>
+    <div class="markdown-inner myexpand-content">
+      <p>I say &ldquo;most people&rdquo; because we are all different.</p>
+<p>Some people have &ldquo;Color Vision Deficiency&rdquo; (CVD) - a generic case where they miss one or more types of color sensor in their eyes. They can distinguish fewer colors. Certain combinations of colors give the same sensation.</p>
+<p>Some people have increased sensitivity to color differences. This is very rare.</p>
+
+    </div>
+</details>
+</div>
+<p>In practice, most of the time in Computer Graphics, it is sufficient to describe colors in terms of the amount of red, green, and blue light to mix together to make the color. Three numbers: R, G, and B.</p>
+<p>We usually describe the amount of each color as a percentage of the maximum brightness. So, (1,1,1) means 100% of the brightness of red, green and blue. (.5,.25,0) is red being 50% of its max brightness, green 25%, and blue being completely turned off.</p>
+<p>Because of the limits of human visual and displays, 256 steps is usually sufficient. And it is convenient (since the numbers can fit into an 8-bit number). So we often write colors as 3 short integers from 0-255, and interpret them as fractions (the denominator is 255). Note: the denominator is 255 (so that the largest 8 bit integer, 255, represents 100%).</p>
+<p>We could write three small numbers in decimal. But that could take up to 9 digits, and require punctuation. So, rather than writing (255,255,255) we often write colors as 6 hex digits (2 for red, green and blue). The web formats require that you put a hash mark “#” at the beginning of a hex string to denote that it is a hex string color. So, “#FF0000” means the RGB triple (255,0,0), which means red. There is a cheating syntax where you give just a 3 digit hex number. In this case, its the same as repeating each digit. “#F00” is the same as “#FF0000” which we just explained.</p>
+<p>Here is a gadget (Gemini wrote this) to let you play with RGB values using sliders. You&rsquo;ve seen gadgets like this before, but some things I&rsquo;d like you to notice:</p>
+<ol>
+<li>100% is 255, not 256. 127 and 128 both round to .5 (since the program rounds to 2 digits), but they are 127/255 and 128/255</li>
+<li>RGB isn&rsquo;t very intuitive. You can&rsquo;t say &ldquo;more brownish&rdquo; or &ldquo;a purple that is just as deep as this one is green&rdquo;</li>
+</ol>
+<p>
+
+<div id="box-01-13-01" style="border: 2px solid black; padding: 0px 5px 0px 5px; margin: 0;border-radius: 5px;">
+    <span class="boxframename">01-13-01</span>&nbsp;
+    <input type="checkbox" id="check-01-13-01">
+    &nbsp;<span class="boxframekind tooltip-trigger">view<span class="tooltip-box" style="text-align:left">
+Kinds of boxes:<br>
+<span style="color: yellow;"><b>view</b> - look at the box and experiment with it</span><br/>
+<span ><b>examine</b> - look at the code for the box</span><br/>
+<span ><b>edit</b> - change the box's content</span><br/>
+<span ><b>rubric</b> - several steps are suggested in the rubric</span>
+</span></span>&nbsp;&nbsp;
+        <a href=../../for_students/01-13-01.html class="boxtitlelink">01-13-01.html</a>
+    <iframe
+        title="color"
+        src="../../for_students/01-13-01.html"
+        class="includebox includebox-standard"
+        width="100%"
+        height="100%"
+        scrolling="no"
+        frameborder="0"
+        id="box-iframe-01-13-01"
+    ></iframe>
+</div></p>
+
+
+<div class="expandbox">
+<details class="myexpand" >
+    <summary class="myexpand-head">Other sets of 3 numbers</summary>
+    <div class="markdown-inner myexpand-content">
+      <p>RGB is only one of the ways that we represent color in computer graphics. It&rsquo;s the main one we will use in class and for programming. But for completeness, here are some others that you will encounter. Generally, it isn&rsquo;t hard to convert from one to the other (except for the &ldquo;perceptual science&rdquo; ones at the end).</p>
+<ul>
+<li>CMY and CMYK - Cyan, Magenta, and Yellow. (K adds black). RGB is for additive colors (lights, light displays). CMY are for subtractive colors (ink colors).</li>
+<li>HSV, HSL and HSB - Hue, Saturation, and (Value, Lightness, or Brightness). This is a more &ldquo;artist friendly&rdquo; representation that describes color in the terms artists use.</li>
+<li>LAB (not really an acronym; L is luminance, and A and B are orthogonal directions) - A color system designed to be perceptually accurate. We use this if we need to perform computations on colors in a way that produces results that reflect how people will see the colors.</li>
+<li>XYZ - a theoretical color system used to discuss the limits of other systems.</li>
+</ul>
+    </div>
+</details>
+</div>
+<p>Sometimes you will see a fourth number: an <em>alpha</em> (or transparency) value. We&rsquo;ll discuss transparency on a future page. If you see an 8 digit hex color string, it is RGBA (the last 2 digits are the opacity - FF or 100% means the color is solid).</p>
+<h2 id="using-this">Using this</h2>
+<p>OK, now that we know that we are going to program with primitives and represent colors using RGB, we can talk about the programming interfaces (APIs) we will use on the next page.</p>
+<a href="../../docs/14/" class="Next__Page">Next: Page &nbsp;14&nbsp;-&nbsp;Web Graphics APIs</a>
+
+		</div>
+	</article>
+</main>
+
+                </div>
+                    <div class="sidebar">
+<h2 class="Side_Title">Workbook 1: Web Graphics and Class Basics</h2>
+<p class="Side__Note">Pages:</p>
+<ul class="Side__List">
+    <li class="Side__Item Side__Unselected"><a href="../../">Index (Introduction)</a></li>
+        <li class="Side__Item Side__Unselected"> <a href="../../docs/01/">1: Localstore: How Workbooks (and Webpages) Save Information </a></li>
+        <li class="Side__Item Side__Unselected"> <a href="../../docs/02/">2: How Workbooks Work </a></li>
+        <li class="Side__Item Side__Unselected"> <a href="../../docs/03/">3: HTML and CS559 </a></li>
+        <li class="Side__Item Side__Unselected"> <a href="../../docs/04/">4: HTML Basics </a></li>
+        <li class="Side__Item Side__Unselected"> <a href="../../docs/05/">5: Javascript </a></li>
+        <li class="Side__Item Side__Unselected"> <a href="../../docs/06/">6: HTML and JavaScript </a></li>
+        <li class="Side__Item Side__Unselected"> <a href="../../docs/07/">7: Doing things to HTML </a></li>
+        <li class="Side__Item Side__Unselected"> <a href="../../docs/08/">8: Displays and Frame Rate </a></li>
+        <li class="Side__Item Side__Unselected"> <a href="../../docs/09/">9: Animation Loops </a></li>
+        <li class="Side__Item Side__Unselected"> <a href="../../docs/10/">10: Animation Loops: Timing </a></li>
+        <li class="Side__Item Side__Unselected"> <a href="../../docs/11/">11: Try it Yourself </a></li>
+        <li class="Side__Item Side__Unselected"> <a href="../../docs/12/">12: Advanced Items </a></li>
+        <li class="Side__Item Side__Selected"> 13: Graphics101: Some Foundations </li>
+        <li class="Side__Item Side__Unselected"> <a href="../../docs/14/">14: Web Graphics APIs </a></li>
+        <li class="Side__Item Side__Unselected"> <a href="../../docs/15/">15: Drawing with Canvas </a></li>
+        <li class="Side__Item Side__Unselected"> <a href="../../docs/16/">16: Pens and Paths </a></li>
+        <li class="Side__Item Side__Unselected"> <a href="../../docs/17/">17: Polygons: Inside and Out </a></li>
+        <li class="Side__Item Side__Unselected"> <a href="../../docs/18/">18: Where did I draw </a></li>
+        <li class="Side__Item Side__Unselected"> <a href="../../docs/19/">19: Canvas Drawing: Your Turn </a></li>
+        <li class="Side__Item Side__Unselected"> <a href="../../docs/20/">20: Animation and Interaction with SVG and Canvas </a></li>
+        <li class="Side__Item Side__Unselected"> <a href="../../docs/21/">21: Interactive 2D Scenes </a></li>
+        <li class="Side__Item Side__Unselected"> <a href="../../docs/22/">22: Try Canvas Programming </a></li>
+        <li class="Side__Item Side__Unselected"> <a href="../../docs/23/">23: Fireworks </a></li>
+        <li class="Side__Item Side__Unselected"> <a href="../../docs/24/">24: Student&#39;s Choice: Do Something Creative! </a></li>
+        <li class="Side__Item Side__Unselected"> <a href="../../docs/25/">25: Last Page (rubric) </a></li>
+        <li class="Side__Item Side__Unselected"><a href="../../storepanels/">Local Storage Interface</a></li>
+</ul>
+</div>
+</div>
+<script>
+        const WORKBOOK_CONFIG = {
+            localstorename: "wbsp26",  
+            workbookId: "wbsp26_01",  
+            pageId:     "p13",            
+            savefilename: "wb_localstore_save.json",
+            savefilepath: "\/wb_localstore_save.json",sheetsURL: "https:\/\/script.google.com\/a\/macros\/wisc.edu\/s\/AKfycbzHki6o6swxZjbpZ4sYVMT5fqEjsPJtQJG440ouFr-pRy-q9Il4loO3Y9sP4tUsfFxSYg\/exec",
+            bookname2char: "01",
+            pageType: "uint64",
+        };
+</script><script src="../../js/localstore.js"></script><script src="../../js/check-protocol.js"></script>
+    </body>
+</html>

@@ -1,0 +1,160 @@
+<!DOCTYPE html>
+<html>
+    
+<!-- CS559 Workbook Pages - page content &copy; 2026, Michael Gleicher -->
+<!-- This page is part of a Workbook developed for the 
+    CS559 Computer Graphics Class at the University of Wisconsin
+    https://graphics.cs.wisc.edu/Courses/559-sp2026/ -->
+    <head>
+        <meta charset="UTF-8">
+        <link rel="stylesheet" href="../../css/workbook.css">
+        <script src="../../js/resizeIFrames.js"></script>
+    </head>
+    <body>
+        <div class="container container--outer"><div class="maincolumn">
+<main class="main" role="main">
+	<article class="post">
+		<header class="post__header"><h1 class="post__title">Page 8: Displays and Frame Rate</h1>
+		</header>
+		<div class="content post__content clearfix"><p>On the next page, we&rsquo;ll continue our discussion of web programming by introducing the event-driven programming paradigm and describing how we implement animation within it.</p>
+<p>But, in order to talk about animation, we need to talk about frame rate and how displays work. This is one of those things which is simple on the surface, but turns out to have deep connections to the science of human perception.</p>
+<p>In the past, this was covered in the lectures, not in the workbooks:
+<div style="border: 1px solid #ccc; border-radius: 8px; padding: 10px; margin: 10px 0;">
+    <a href="https://mediaspace.wisc.edu/media/t/1_kae5saq0?st=152">2023 Video Clip: Buffering and Making Motion Believable</a> [2:32 - 27:27 (24.9 mins)]
+    <br>
+    Part of 2023 <a href="https://mediaspace.wisc.edu/media/t/1_kae5saq0">Lecture 4</a>
+    |
+    <a href="https://cs559.github.io/LectureNotesPDFs/2023/04-WebGraphics-post.pdf">Slides</a>
+</div>
+This video covers the topic well - with some student questions that get at some of the details. But, it also gets ahead a little bit to talk about some of the concepts on the pages coming up.</p>
+<h2 id="the-things-you-need-to-know">The things you need to know&hellip;</h2>
+<ol>
+<li>Most displays flash at some constant rate.</li>
+<li>The display only gets updated at a specific instant for each flash.</li>
+<li>We draw into a <strong>back buffer</strong> that is not shown to the display. When we are done drawing, we allow the back buffer to be written to the <strong>front buffer</strong> (so it is seen by the display). This operation is called <strong>swap</strong> because historically, the front and back buffers were switched (the old front buffer became the new back buffer). Because there are two buffers (front and back), this is called double buffering.</li>
+<li>If we swap twice between flashes, the viewer will never see the first thing shown. The second one will replace it before the screen flashes it. Therefore, after we show one thing, we wait until after the display flash to show the second. This is one type of <strong>display synchronization.</strong></li>
+<li>The web browser takes care of this for us. But we need to learn about how.</li>
+</ol>
+<p>You might be curious how quickly your web browser can flash, so I made a gadget and put it on this page. It uses the <code>requestAnimationFrame</code> technique discussed on the next page. If you&rsquo;re not curious about your computer, go on to <a href="../../docs/09/" class="Next__Page">Next: Page &nbsp;9&nbsp;-&nbsp;Animation Loops</a>.</p>
+<h2 id="what-is-the-rate-of-your-computer">What is the rate of your computer?</h2>
+<p>The actual refresh rate that you can achieve in a web browser is based on a number of factors: the display, the hardware, the software, the operating system.</p>
+<p>And it does vary. Even on my computer (a 2023 MacBook Pro) in Chrome, the refresh rate is 60fps on my external monitor, and 120fps on the built-in LCD display of the laptop. If I move a window from one screen to another, the rate changes.</p>
+<p>To check your computer, here is a little gadget that I wrote:</p>
+<div id="speed-test-div">Waiting...</div>
+<div id="speed-test-counts"></div>
+<script>
+    let frameTimes = new Float64Array(1000);
+    let frameIndex = 0;
+    let last = -10000;
+
+    function getValueCounts(data) {
+        const counts = new Map();
+        
+        for (const value of data) {
+            
+            if (value != 0) {
+                const currentCount = counts.get(value) || 0;
+                counts.set(value, currentCount + 1);
+            }
+        }
+        const entries = Array.from(counts.entries());
+        entries.sort((a, b) => b[1] - a[1]);      
+        return entries;
+    }
+
+    function speedTestLoop() {
+        const start = performance.now();
+        const delta = start - last;
+        frameTimes[frameIndex % frameTimes.length] = delta;
+        frameIndex++;
+
+        if ((frameIndex % 100) === 20) {
+            
+            let count = 0;
+            let countOver = 0;
+            let sum = 0;
+            for (let i = 0; i < Math.min(frameIndex, frameTimes.length); i++) {
+                const ft = frameTimes[i];
+                if (ft > 50) {
+                    countOver++;
+                } else {
+                    sum += ft;
+                    count++;
+                }
+            }
+            counts = getValueCounts(frameTimes.slice(0, Math.min(frameIndex, frameTimes.length)));
+
+            const avg = (sum / count);
+            document.getElementById('speed-test-div').innerHTML =
+                `Average: ${avg.toFixed(2)} ms (${(1000.0/avg).toFixed(1)} fps)<br>` +
+                `Count: ${count}<br>` +
+                `Count Over 50ms: ${countOver}` + `<br>`;
+
+            
+            document.getElementById('speed-test-counts').innerHTML = `<ul style="font-family: monospace; line-height: 1;">${counts.slice(0, 10)
+  .map(([value, count]) => `<li><strong>${value.toFixed(2)}</strong> ms: ${count} times</li>`)
+  .join('')}</ul>`;
+        }
+
+        last = performance.now();
+        requestAnimationFrame(speedTestLoop);
+    }
+    speedTestLoop();
+</script>
+<p>This estimates the frame rate. It also shows you the &ldquo;most common&rdquo; timings that come up. While the actual display refreshes at a very specific rate (e.g. 60 or 120 times per second), the measured performance is a little different (because of rounding, delays because of processing, etc.).</p>
+<h2></h2>
+<p>Now that we&rsquo;ve discussed frame rate, let&rsquo;s see how to program animation with it in the browser.</p>
+<a href="../../docs/09/" class="Next__Page">Next: Page &nbsp;9&nbsp;-&nbsp;Animation Loops</a>
+
+		</div>
+	</article>
+</main>
+
+                </div>
+                    <div class="sidebar">
+<h2 class="Side_Title">Workbook 1: Web Graphics and Class Basics</h2>
+<p class="Side__Note">Pages:</p>
+<ul class="Side__List">
+    <li class="Side__Item Side__Unselected"><a href="../../">Index (Introduction)</a></li>
+        <li class="Side__Item Side__Unselected"> <a href="../../docs/01/">1: Localstore: How Workbooks (and Webpages) Save Information </a></li>
+        <li class="Side__Item Side__Unselected"> <a href="../../docs/02/">2: How Workbooks Work </a></li>
+        <li class="Side__Item Side__Unselected"> <a href="../../docs/03/">3: HTML and CS559 </a></li>
+        <li class="Side__Item Side__Unselected"> <a href="../../docs/04/">4: HTML Basics </a></li>
+        <li class="Side__Item Side__Unselected"> <a href="../../docs/05/">5: Javascript </a></li>
+        <li class="Side__Item Side__Unselected"> <a href="../../docs/06/">6: HTML and JavaScript </a></li>
+        <li class="Side__Item Side__Unselected"> <a href="../../docs/07/">7: Doing things to HTML </a></li>
+        <li class="Side__Item Side__Selected"> 8: Displays and Frame Rate </li>
+        <li class="Side__Item Side__Unselected"> <a href="../../docs/09/">9: Animation Loops </a></li>
+        <li class="Side__Item Side__Unselected"> <a href="../../docs/10/">10: Animation Loops: Timing </a></li>
+        <li class="Side__Item Side__Unselected"> <a href="../../docs/11/">11: Try it Yourself </a></li>
+        <li class="Side__Item Side__Unselected"> <a href="../../docs/12/">12: Advanced Items </a></li>
+        <li class="Side__Item Side__Unselected"> <a href="../../docs/13/">13: Graphics101: Some Foundations </a></li>
+        <li class="Side__Item Side__Unselected"> <a href="../../docs/14/">14: Web Graphics APIs </a></li>
+        <li class="Side__Item Side__Unselected"> <a href="../../docs/15/">15: Drawing with Canvas </a></li>
+        <li class="Side__Item Side__Unselected"> <a href="../../docs/16/">16: Pens and Paths </a></li>
+        <li class="Side__Item Side__Unselected"> <a href="../../docs/17/">17: Polygons: Inside and Out </a></li>
+        <li class="Side__Item Side__Unselected"> <a href="../../docs/18/">18: Where did I draw </a></li>
+        <li class="Side__Item Side__Unselected"> <a href="../../docs/19/">19: Canvas Drawing: Your Turn </a></li>
+        <li class="Side__Item Side__Unselected"> <a href="../../docs/20/">20: Animation and Interaction with SVG and Canvas </a></li>
+        <li class="Side__Item Side__Unselected"> <a href="../../docs/21/">21: Interactive 2D Scenes </a></li>
+        <li class="Side__Item Side__Unselected"> <a href="../../docs/22/">22: Try Canvas Programming </a></li>
+        <li class="Side__Item Side__Unselected"> <a href="../../docs/23/">23: Fireworks </a></li>
+        <li class="Side__Item Side__Unselected"> <a href="../../docs/24/">24: Student&#39;s Choice: Do Something Creative! </a></li>
+        <li class="Side__Item Side__Unselected"> <a href="../../docs/25/">25: Last Page (rubric) </a></li>
+        <li class="Side__Item Side__Unselected"><a href="../../storepanels/">Local Storage Interface</a></li>
+</ul>
+</div>
+</div>
+<script>
+        const WORKBOOK_CONFIG = {
+            localstorename: "wbsp26",  
+            workbookId: "wbsp26_01",  
+            pageId:     "p08",            
+            savefilename: "wb_localstore_save.json",
+            savefilepath: "\/wb_localstore_save.json",sheetsURL: "https:\/\/script.google.com\/a\/macros\/wisc.edu\/s\/AKfycbzHki6o6swxZjbpZ4sYVMT5fqEjsPJtQJG440ouFr-pRy-q9Il4loO3Y9sP4tUsfFxSYg\/exec",
+            bookname2char: "01",
+            pageType: "uint64",
+        };
+</script><script src="../../js/localstore.js"></script><script src="../../js/check-protocol.js"></script>
+    </body>
+</html>

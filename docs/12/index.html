@@ -1,0 +1,267 @@
+<!DOCTYPE html>
+<html>
+    
+<!-- CS559 Workbook Pages - page content &copy; 2026, Michael Gleicher -->
+<!-- This page is part of a Workbook developed for the 
+    CS559 Computer Graphics Class at the University of Wisconsin
+    https://graphics.cs.wisc.edu/Courses/559-sp2026/ -->
+    <head>
+        <meta charset="UTF-8">
+        <link rel="stylesheet" href="../../css/workbook.css">
+        <script src="../../js/resizeIFrames.js"></script>
+    </head>
+    <body>
+        <div class="container container--outer"><div class="maincolumn">
+<main class="main" role="main">
+	<article class="post">
+		<header class="post__header"><h1 class="post__title">Page 12: Advanced Items</h1>
+		</header>
+		<div class="content post__content clearfix"><p>On this page, there are some more complicated web programming exercises to try.</p>
+<p>These exercises are <strong>optional</strong>. You can move on to <a href="../../docs/13/" class="Next__Page">Next: Page &nbsp;13&nbsp;-&nbsp;Graphics101: Some Foundations</a>. There are more challenging versions of the slider and text exercises on the previous page. You might prefer to move on to graphics programming.</p>
+<p>In the past, web programming was a separate workbook, so we needed to make some assignments that would challenge students, but not require graphics programming (since that came later).</p>
+<p>These exercises are good practice at thinking about the logic of programming with events and solving problems with web programs. They are good practice for the kinds of programs you will write later in the semester. But, since they only manipulate sliders and text colors, they aren&rsquo;t very interesting.</p>
+<p>This year, we are making these optional.</p>
+<h2 id="throb-not-blink-redux">Throb, not blink redux</h2>
+<p>
+
+
+
+</p>
+<p>On page <a href="../../docs/11/">Page &nbsp;11&nbsp; (Try it Yourself)</a>, you made text &ldquo;throb&rdquo; - transitioning from white to red.
+You might have noticed that the assignment said &ldquo;basic&rdquo; is to transition between red and white,
+and that my original demo transitioned between 3 colors.</p>
+<p>So, in this box, you can try the more advanced version: make the text alternate between
+red yellow and green, but have it make smooth transitions between colors
+(it should fade from green to yellow to red then back to green, and repeat - just like
+ <a href="../../docs/10/#box-01-10-03">01-10-03</a>, but fading instead of jumping.).</p>
+<p>The box below is <a href="../../for_students/01-12-01.html" class="box-html" data-tag="ex-throb3">01-12-01.html</a> Write your code in 
+<a href="../../for_students/01-12-01.js" class="box-html" data-tag="ex-throb3">01-12-01.js</a>
+</p>
+<p>Note: you should not try to use any fancy HTML animation/transition features to cause the fading.
+You should write a program that changes the color every time step.</p>
+<p>In all these examples, I recommend changing the color of the background of the text (leave the text black).</p>
+
+<div id="box-01-12-01" style="border: 2px solid black; padding: 0px 5px 0px 5px; margin: 0;border-radius: 5px;">
+    <span class="boxframename">01-12-01</span>&nbsp;
+    <input type="checkbox" id="check-01-12-01">
+    &nbsp;<span class="boxframekind tooltip-trigger">rubric<span class="tooltip-box" style="text-align:left">
+Kinds of boxes:<br>
+<span ><b>view</b> - look at the box and experiment with it</span><br/>
+<span ><b>examine</b> - look at the code for the box</span><br/>
+<span ><b>edit</b> - change the box's content</span><br/>
+<span style="color: yellow;"><b>rubric</b> - several steps are suggested in the rubric</span>
+</span></span>&nbsp;&nbsp;
+        <a href=../../for_students/01-12-01.html class="boxtitlelink">01-12-01.html</a>
+        &nbsp;&nbsp;<a href="../../for_students/01-12-01.js" class="boxtitlelink">01-12-01.js</a>
+    <iframe
+        title="ex-throb3"
+        src="../../for_students/01-12-01.html"
+        class="includebox includebox-standard"
+        width="100%"
+        height="100%"
+        scrolling="no"
+        frameborder="0"
+        id="box-iframe-01-12-01"
+    ></iframe>
+    <div class="box-rubric-container">
+        <table class="frame-rubric-table">
+            <thead><tr>
+                <td></td>
+                <td><span class="boxframekind tooltip-trigger">Kind<span class="tooltip-box" style="text-align:left">
+Kind of rubric items:<br/>
+<b>standard</b> - expected from all students<br/>
+<b>advanced</b> - used to get a better grade<br/>
+<b>creative</b> - an opportunity to do something creative<br/>
+<b>optional</b> - not required, but encouraged
+</span>
+</span></span></td>
+                <td>Description</td>
+            </tr></thead>
+        <tbody><tr>
+                <td><input type="checkbox" class="sitekey" id="check-01-12-01-0"></td>
+                <td>optional</td>
+                <td>Make a 3-color throb</td>
+            </tr></tbody>
+        </table>
+    </div>
+</div>
+<h2 id="a-little-more-control">A little more control</h2>
+<p>
+
+
+
+</p>
+<p>This is a similar exercise, except that rather than having the text change by itself,
+we will have the text change in response to the user.</p>
+<p>In the following box (in <a href="../../for_students/01-12-02.html" class="box-html" data-tag="ex-control">01-12-02.html</a>), add three buttons called &ldquo;red&rdquo;, &ldquo;yellow&rdquo; and &ldquo;green&rdquo;. You can add the buttons right to the HTML, or you can have your program add the buttons.
+If you want to make more than 3 buttons (for other colors) that is OK.</p>
+<p>When a button is pressed, immediately, the text (which says &ldquo;here is some text&rdquo; to begin with) should (immediately when the button is clicked) change to say &ldquo;here is some text that will become COLOR&rdquo;. Then, over 2 seconds, the text should gradually fade so the background becomes that color.</p>
+<p>The box below is <a href="../../for_students/01-12-02.html" class="box-html" data-tag="ex-control">01-12-02.html</a> Write your code in 
+<a href="../../for_students/01-12-02.js" class="box-html" data-tag="ex-control">01-12-02.js</a>
+</p>
+
+<div id="box-01-12-02" style="border: 2px solid black; padding: 0px 5px 0px 5px; margin: 0;border-radius: 5px;">
+    <span class="boxframename">01-12-02</span>&nbsp;
+    <input type="checkbox" id="check-01-12-02">
+    &nbsp;<span class="boxframekind tooltip-trigger">rubric<span class="tooltip-box" style="text-align:left">
+Kinds of boxes:<br>
+<span ><b>view</b> - look at the box and experiment with it</span><br/>
+<span ><b>examine</b> - look at the code for the box</span><br/>
+<span ><b>edit</b> - change the box's content</span><br/>
+<span style="color: yellow;"><b>rubric</b> - several steps are suggested in the rubric</span>
+</span></span>&nbsp;&nbsp;
+        <a href=../../for_students/01-12-02.html class="boxtitlelink">01-12-02.html</a>
+        &nbsp;&nbsp;<a href="../../for_students/01-12-02.js" class="boxtitlelink">01-12-02.js</a>
+    <iframe
+        title="ex-control"
+        src="../../for_students/01-12-02.html"
+        class="includebox includebox-standard"
+        width="100%"
+        height="100%"
+        scrolling="no"
+        frameborder="0"
+        id="box-iframe-01-12-02"
+    ></iframe>
+    <div class="box-rubric-container">
+        <table class="frame-rubric-table">
+            <thead><tr>
+                <td></td>
+                <td><span class="boxframekind tooltip-trigger">Kind<span class="tooltip-box" style="text-align:left">
+Kind of rubric items:<br/>
+<b>standard</b> - expected from all students<br/>
+<b>advanced</b> - used to get a better grade<br/>
+<b>creative</b> - an opportunity to do something creative<br/>
+<b>optional</b> - not required, but encouraged
+</span>
+</span></span></td>
+                <td>Description</td>
+            </tr></thead>
+        <tbody><tr>
+                <td><input type="checkbox" class="sitekey" id="check-01-12-02-0"></td>
+                <td>optional</td>
+                <td>buttons to cause fade to 3 colors</td>
+            </tr></tbody>
+        </table>
+    </div>
+</div>
+<p>Note: for this box, don&rsquo;t worry about what happens if the user presses the button during the previous transition. That turns out to be a bit harder.</p>
+<h2 id="more-orderly">More orderly</h2>
+<p>
+
+
+
+
+
+
+
+</p>
+<p>This exercise is a variant of the previous&hellip;</p>
+<p>Pick (at least 5) colors.</p>
+<p>(Part 1) The text should have the following behavior:it transitions (over 1/2 second) to white,  it picks a color randomly from the list, then it transitions (over 1/2 second) to the chosen color, then it stays the chosen color for 1 second. This repeats over and over (so its a sequence of random colors, transitioning through white between colors).</p>
+<p>(Part 2) (to make this even harder&hellip;) add a button for each of the colors. When the user presses the button for the color, the <strong>next</strong> change will be to that color. That is, if the text is already changing to one color, it will change to that color and then to the select color. And, if there are multiple button presses, it should change to all of them. If the user presses red, then yellow then green in rapid succession, the text will change to red, then to yellow, then to green (preserving the timing).</p>
+<p>The box below is <a href="../../for_students/01-12-03.html" class="box-html" data-tag="ex-orderly">01-12-03.html</a> Write your code in 
+<a href="../../for_students/01-12-03.js" class="box-html" data-tag="ex-orderly">01-12-03.js</a>
+</p>
+
+<div id="box-01-12-03" style="border: 2px solid black; padding: 0px 5px 0px 5px; margin: 0;border-radius: 5px;">
+    <span class="boxframename">01-12-03</span>&nbsp;
+    <input type="checkbox" id="check-01-12-03">
+    &nbsp;<span class="boxframekind tooltip-trigger">rubric<span class="tooltip-box" style="text-align:left">
+Kinds of boxes:<br>
+<span ><b>view</b> - look at the box and experiment with it</span><br/>
+<span ><b>examine</b> - look at the code for the box</span><br/>
+<span ><b>edit</b> - change the box's content</span><br/>
+<span style="color: yellow;"><b>rubric</b> - several steps are suggested in the rubric</span>
+</span></span>&nbsp;&nbsp;
+        <a href=../../for_students/01-12-03.html class="boxtitlelink">01-12-03.html</a>
+        &nbsp;&nbsp;<a href="../../for_students/01-12-03.js" class="boxtitlelink">01-12-03.js</a>
+    <iframe
+        title="ex-orderly"
+        src="../../for_students/01-12-03.html"
+        class="includebox includebox-standard"
+        width="100%"
+        height="100%"
+        scrolling="no"
+        frameborder="0"
+        id="box-iframe-01-12-03"
+    ></iframe>
+    <div class="box-rubric-container">
+        <table class="frame-rubric-table">
+            <thead><tr>
+                <td></td>
+                <td><span class="boxframekind tooltip-trigger">Kind<span class="tooltip-box" style="text-align:left">
+Kind of rubric items:<br/>
+<b>standard</b> - expected from all students<br/>
+<b>advanced</b> - used to get a better grade<br/>
+<b>creative</b> - an opportunity to do something creative<br/>
+<b>optional</b> - not required, but encouraged
+</span>
+</span></span></td>
+                <td>Description</td>
+            </tr></thead>
+        <tbody><tr>
+                <td><input type="checkbox" class="sitekey" id="check-01-12-03-0"></td>
+                <td>optional</td>
+                <td>randomly change between colors with timing</td>
+            </tr><tr>
+                <td><input type="checkbox" class="sitekey" id="check-01-12-03-1"></td>
+                <td>optional</td>
+                <td>put selected colors into the sequence</td>
+            </tr></tbody>
+        </table>
+    </div>
+</div>
+<a href="../../docs/13/" class="Next__Page">Next: Page &nbsp;13&nbsp;-&nbsp;Graphics101: Some Foundations</a>
+
+		</div>
+	</article>
+</main>
+
+                </div>
+                    <div class="sidebar">
+<h2 class="Side_Title">Workbook 1: Web Graphics and Class Basics</h2>
+<p class="Side__Note">Pages:</p>
+<ul class="Side__List">
+    <li class="Side__Item Side__Unselected"><a href="../../">Index (Introduction)</a></li>
+        <li class="Side__Item Side__Unselected"> <a href="../../docs/01/">1: Localstore: How Workbooks (and Webpages) Save Information </a></li>
+        <li class="Side__Item Side__Unselected"> <a href="../../docs/02/">2: How Workbooks Work </a></li>
+        <li class="Side__Item Side__Unselected"> <a href="../../docs/03/">3: HTML and CS559 </a></li>
+        <li class="Side__Item Side__Unselected"> <a href="../../docs/04/">4: HTML Basics </a></li>
+        <li class="Side__Item Side__Unselected"> <a href="../../docs/05/">5: Javascript </a></li>
+        <li class="Side__Item Side__Unselected"> <a href="../../docs/06/">6: HTML and JavaScript </a></li>
+        <li class="Side__Item Side__Unselected"> <a href="../../docs/07/">7: Doing things to HTML </a></li>
+        <li class="Side__Item Side__Unselected"> <a href="../../docs/08/">8: Displays and Frame Rate </a></li>
+        <li class="Side__Item Side__Unselected"> <a href="../../docs/09/">9: Animation Loops </a></li>
+        <li class="Side__Item Side__Unselected"> <a href="../../docs/10/">10: Animation Loops: Timing </a></li>
+        <li class="Side__Item Side__Unselected"> <a href="../../docs/11/">11: Try it Yourself </a></li>
+        <li class="Side__Item Side__Selected"> 12: Advanced Items </li>
+        <li class="Side__Item Side__Unselected"> <a href="../../docs/13/">13: Graphics101: Some Foundations </a></li>
+        <li class="Side__Item Side__Unselected"> <a href="../../docs/14/">14: Web Graphics APIs </a></li>
+        <li class="Side__Item Side__Unselected"> <a href="../../docs/15/">15: Drawing with Canvas </a></li>
+        <li class="Side__Item Side__Unselected"> <a href="../../docs/16/">16: Pens and Paths </a></li>
+        <li class="Side__Item Side__Unselected"> <a href="../../docs/17/">17: Polygons: Inside and Out </a></li>
+        <li class="Side__Item Side__Unselected"> <a href="../../docs/18/">18: Where did I draw </a></li>
+        <li class="Side__Item Side__Unselected"> <a href="../../docs/19/">19: Canvas Drawing: Your Turn </a></li>
+        <li class="Side__Item Side__Unselected"> <a href="../../docs/20/">20: Animation and Interaction with SVG and Canvas </a></li>
+        <li class="Side__Item Side__Unselected"> <a href="../../docs/21/">21: Interactive 2D Scenes </a></li>
+        <li class="Side__Item Side__Unselected"> <a href="../../docs/22/">22: Try Canvas Programming </a></li>
+        <li class="Side__Item Side__Unselected"> <a href="../../docs/23/">23: Fireworks </a></li>
+        <li class="Side__Item Side__Unselected"> <a href="../../docs/24/">24: Student&#39;s Choice: Do Something Creative! </a></li>
+        <li class="Side__Item Side__Unselected"> <a href="../../docs/25/">25: Last Page (rubric) </a></li>
+        <li class="Side__Item Side__Unselected"><a href="../../storepanels/">Local Storage Interface</a></li>
+</ul>
+</div>
+</div>
+<script>
+        const WORKBOOK_CONFIG = {
+            localstorename: "wbsp26",  
+            workbookId: "wbsp26_01",  
+            pageId:     "p12",            
+            savefilename: "wb_localstore_save.json",
+            savefilepath: "\/wb_localstore_save.json",sheetsURL: "https:\/\/script.google.com\/a\/macros\/wisc.edu\/s\/AKfycbzHki6o6swxZjbpZ4sYVMT5fqEjsPJtQJG440ouFr-pRy-q9Il4loO3Y9sP4tUsfFxSYg\/exec",
+            bookname2char: "01",
+            pageType: "uint64",
+        };
+</script><script src="../../js/localstore.js"></script><script src="../../js/check-protocol.js"></script>
+    </body>
+</html>
