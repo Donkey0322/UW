@@ -57,12 +57,13 @@
 
         // notice that the slr variable refers to the slr variable defined
         // outside of the loop 
-        function advanceSLR() {
-            let newValue = (Number(slr.value)+1) % 1000;
-            slr.value = newValue.toString();
-            window.requestAnimationFrame(advanceSLR);  
+        function advanceSLR(elem) {
+            let newValue = (Number(elem.value) + 1) % 1000;
+            elem.value = newValue.toString();
+            window.requestAnimationFrame(() => advanceSLR(elem));
         }
-        advanceSLR();
+
+        advanceSLR(slr);
     }
 
 
