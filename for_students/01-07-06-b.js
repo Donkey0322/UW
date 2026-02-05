@@ -10,5 +10,3 @@
 const para = document.createElement("p");
 para.innerHTML = "This is paragraph 2";
 document.body.appendChild(para);
-
-

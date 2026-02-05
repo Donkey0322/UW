@@ -1,8 +1,8 @@
-const slider = document.getElementById('slider');
+const slider = document.getElementById("slider");
 
 slider.oninput = () => {
     console.log(slider.value);
-}
+};
 
 let direction = 1;
 let lasttime;
@@ -12,9 +12,9 @@ function advanceSlider(timestamp) {
     if (lasttime === undefined) {
         newValue = 0;
     } else {
-        const delta = (timestamp - lasttime);
-        const change = delta / 1000.0 * 100.0;
-        newValue = (Number(slider.value)+change*direction);
+        const delta = timestamp - lasttime;
+        const change = (delta / 1000.0) * 100.0;
+        newValue = Number(slider.value) + change * direction;
     }
     if (newValue >= 100) {
         direction = -1;
