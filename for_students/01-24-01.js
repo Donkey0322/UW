@@ -3,6 +3,7 @@ const ctx = canvas.getContext("2d");
 
 let lastTime = performance.now();
 const surfaceY = canvas.height * 0.33;
+
 let speed = 0;
 const speedSlider = document.getElementById("speed-slider");
 speedSlider.addEventListener("input", (e) => {
@@ -28,12 +29,6 @@ function spawnBubble(x, y, big = false) {
         life: 0,
         maxLife: rand(5, 10),
     });
-}
-
-function spawnFromBottom(n = 3) {
-    for (let i = 0; i < n; i++) {
-        spawnBubble(rand(0, canvas.width), canvas.height + rand(10, 80));
-    }
 }
 
 canvas.addEventListener("mousedown", (e) => {
@@ -92,7 +87,11 @@ function animate(time) {
     const delta = Math.min(0.033, (time - lastTime) / 1000);
     lastTime = time;
     const base = 2 + Math.floor(canvas.width / 500) * (1 + speed / 3);
-    if (Math.random() < 0.75) spawnFromBottom(base);
+    if (Math.random() < 0.75) {
+        for (let i = 0; i < base; i++) {
+            spawnBubble(rand(0, canvas.width), canvas.height + rand(10, 80));
+        }
+    }
 
     drawBackground(time);
 
