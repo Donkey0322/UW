@@ -1,6 +1,8 @@
 // In Class Activity 2: Solar System
 //
-// Student: (name and NetID here)
+// Student: Name
+// Student: NetID
+// AI Use Disclosure:
 //
 
 const canvas = document.getElementById('myCanvas');
