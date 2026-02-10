@@ -1,0 +1,319 @@
+<!DOCTYPE html>
+<html>
+    
+<!-- CS559 Workbook Pages - page content &copy; 2026, Michael Gleicher -->
+<!-- This page is part of a Workbook developed for the 
+    CS559 Computer Graphics Class at the University of Wisconsin
+    https://graphics.cs.wisc.edu/Courses/559-sp2026/ -->
+    <head>
+        <meta charset="UTF-8">
+        <link rel="stylesheet" href="../../css/workbook.css">
+        <script src="../../js/resizeIFrames.js"></script>
+    </head>
+    <body>
+        <div class="container container--outer"><div class="maincolumn">
+<main class="main" role="main">
+	<article class="post">
+		<header class="post__header"><h1 class="post__title">Page 7: Doing things to HTML</h1>
+		</header>
+		<div class="content post__content clearfix"><p>On the last page, we added JavaScript to a web page, but we didn&rsquo;t do much with the JavaScript. Here we woll see how we connect between JavaScript programs and web pages to make the code do things that we can see. Eventually, we&rsquo;ll make it do graphics, but for now, we&rsquo;ll do some simpler things.</p>
+<p>I am putting the javascript code right into the HTML for these simple examples.</p>
+<h2 id="referring-to-html">Referring to HTML</h2>
+<p>
+We often need our JavaScript code to be able to refer to elements on the page so we can do things to them. The web browser provides many functions that allow us to search through the DOM (<em>Document Object Model</em>, the data structure that represents the web page). The most useful for us is to find an element by id. Remember from <a href="../../docs/03/">Page &nbsp;3&nbsp; (HTML and CS559)</a>, that we can label elements with an id attribute. In our JavaScript code, we can search for an element by Id and do something to it. The box has an example (and as you can guess, you should read the code in 
+<a href="../../for_students/01-07-01.js" class="box-html" data-tag="eg-html">01-07-01.js</a>
+).</p>
+
+<div id="box-01-07-01" style="border: 2px solid black; padding: 0px 5px 0px 5px; margin: 0;border-radius: 5px;">
+    <span class="boxframename">01-07-01</span>&nbsp;
+    <input type="checkbox" id="check-01-07-01">
+    &nbsp;<span class="boxframekind tooltip-trigger">view<span class="tooltip-box" style="text-align:left">
+Kinds of boxes:<br>
+<span style="color: yellow;"><b>view</b> - look at the box and experiment with it</span><br/>
+<span ><b>examine</b> - look at the code for the box</span><br/>
+<span ><b>edit</b> - change the box's content</span><br/>
+<span ><b>rubric</b> - several steps are suggested in the rubric</span>
+</span></span>&nbsp;&nbsp;
+        <a href=../../for_students/01-07-01.html class="boxtitlelink">01-07-01.html</a>
+        &nbsp;&nbsp;<a href="../../for_students/01-07-01.js" class="boxtitlelink">01-07-01.js</a>
+    <iframe
+        title="eg-html"
+        src="../../for_students/01-07-01.html"
+        class="includebox includebox-standard"
+        width="100%"
+        height="100%"
+        scrolling="no"
+        frameborder="0"
+        id="box-iframe-01-07-01"
+    ></iframe>
+</div>
+<p>If you look at the code, you&rsquo;ll see a pattern: we find an element, and we do something to it. We changed the text of a span named <code>span1</code>, we changed the color of <code>span2</code> and added a click handler to the button. Read the code and make sure you understand how it works.</p>
+<p>There are many other ways to find elements on web pages - this is the simplest one, and the one we will use for almost everything in class.</p>
+<p>Here&rsquo;s a hint for looking at the code in the debugger: if you open the inner page (<a href="../../for_students/01-07-01.html" class="box-html" data-tag="eg-html">01-07-01.html</a> for this one, you can right-click -&gt; open in new tab), it still works in the browser. But the browser is working on the inner page. If you use &ldquo;view source&rdquo;, you&rsquo;ll see only the inner page&rsquo;s source. If you go to the browser console, you can also see the code - and use the debugger to set a breakpoint.</p>
+<p>This is a good time to practice using the debugger. Put a breakpoint before the text in <code>span1</code> is changed (stop on line 1). Reload the page, and you&rsquo;ll see the that HTML says something different before it is changed.</p>
+<p>If you need more help with the VS Code debugger, check out the optional workbook <a href="https://github.com/CS559/DebuggerTutorial" target="_blank">Debugger Tutorial (GitHub Repository)</a>.</p>
+<h2 id="button-events">Button Events</h2>
+
+<p>We saw this on the last page, but when a button is clicked
+it calls the <code>onclick</code> handler.
+More generally, when something happens (to almost any element),
+it creates an event.
+We can tie a function (called a handler) to the event, and do things
+when the event happens.
+The style of programming is called <em>event driven programming</em> - we basically write code that does things in response to events.</p>
+<p>Different elements have different events associated with them. Buttons actually several different events (<code>onclick</code> that we&rsquo;ve seen, as well as <code>onmousedown</code>, <code>onmouseup</code>, and <code>onmouseleave</code> and several others). This box uses them in different ways to get different behaviors. Try moving the mouse while clicking. And then make sure to read the code in 
+<a href="../../for_students/01-07-02.js" class="box-html" data-tag="eg-event">01-07-02.js</a>
+.</p>
+
+<div id="box-01-07-02" style="border: 2px solid black; padding: 0px 5px 0px 5px; margin: 0;border-radius: 5px;">
+    <span class="boxframename">01-07-02</span>&nbsp;
+    <input type="checkbox" id="check-01-07-02">
+    &nbsp;<span class="boxframekind tooltip-trigger">view<span class="tooltip-box" style="text-align:left">
+Kinds of boxes:<br>
+<span style="color: yellow;"><b>view</b> - look at the box and experiment with it</span><br/>
+<span ><b>examine</b> - look at the code for the box</span><br/>
+<span ><b>edit</b> - change the box's content</span><br/>
+<span ><b>rubric</b> - several steps are suggested in the rubric</span>
+</span></span>&nbsp;&nbsp;
+        <a href=../../for_students/01-07-02.html class="boxtitlelink">01-07-02.html</a>
+        &nbsp;&nbsp;<a href="../../for_students/01-07-02.js" class="boxtitlelink">01-07-02.js</a>
+    <iframe
+        title="eg-event"
+        src="../../for_students/01-07-02.html"
+        class="includebox includebox-standard"
+        width="100%"
+        height="100%"
+        scrolling="no"
+        frameborder="0"
+        id="box-iframe-01-07-02"
+    ></iframe>
+</div>
+<p>An obvious, but important thing here is that our code only gets
+run when an event happens. Otherwise, we don&rsquo;t do anything.
+This is called <strong>event-driven</strong> programming.</p>
+<p>Different kinds of HTML elements generate different kinds of events.</p>
+<h2 id="slider-events">Slider Events</h2>
+<p>
+
+<div id="box-01-07-03" style="border: 2px solid black; padding: 0px 5px 0px 5px; margin: 0;border-radius: 5px;">
+    <span class="boxframename">01-07-03</span>&nbsp;
+    <input type="checkbox" id="check-01-07-03">
+    &nbsp;<span class="boxframekind tooltip-trigger">view<span class="tooltip-box" style="text-align:left">
+Kinds of boxes:<br>
+<span style="color: yellow;"><b>view</b> - look at the box and experiment with it</span><br/>
+<span ><b>examine</b> - look at the code for the box</span><br/>
+<span ><b>edit</b> - change the box's content</span><br/>
+<span ><b>rubric</b> - several steps are suggested in the rubric</span>
+</span></span>&nbsp;&nbsp;
+        <a href=../../for_students/01-07-03.html class="boxtitlelink">01-07-03.html</a>
+        &nbsp;&nbsp;<a href="../../for_students/01-07-03.js" class="boxtitlelink">01-07-03.js</a>
+    <iframe
+        title="eg-slider"
+        src="../../for_students/01-07-03.html"
+        class="includebox includebox-standard"
+        width="100%"
+        height="100%"
+        scrolling="no"
+        frameborder="0"
+        id="box-iframe-01-07-03"
+    ></iframe>
+</div></p>
+<p>When you look at the code, you will see some weird looking comments with
+type information. See <a href="https://cs559.github.io/559Tutorials/javascript/typed-js/" target="_blank">Typed JavaScript and CS559</a> for an explanation.</p>
+<h2 id="sliders-as-outputs">Sliders as Outputs</h2>
+
+<p>Just as you can read a slider&rsquo;s value, you can also set it&rsquo;s value in order to move it.</p>
+
+<div id="box-01-07-04" style="border: 2px solid black; padding: 0px 5px 0px 5px; margin: 0;border-radius: 5px;">
+    <span class="boxframename">01-07-04</span>&nbsp;
+    <input type="checkbox" id="check-01-07-04">
+    &nbsp;<span class="boxframekind tooltip-trigger">view<span class="tooltip-box" style="text-align:left">
+Kinds of boxes:<br>
+<span style="color: yellow;"><b>view</b> - look at the box and experiment with it</span><br/>
+<span ><b>examine</b> - look at the code for the box</span><br/>
+<span ><b>edit</b> - change the box's content</span><br/>
+<span ><b>rubric</b> - several steps are suggested in the rubric</span>
+</span></span>&nbsp;&nbsp;
+        <a href=../../for_students/01-07-04.html class="boxtitlelink">01-07-04.html</a>
+        &nbsp;&nbsp;<a href="../../for_students/01-07-04.js" class="boxtitlelink">01-07-04.js</a>
+    <iframe
+        title="eg-output"
+        src="../../for_students/01-07-04.html"
+        class="includebox includebox-standard"
+        width="100%"
+        height="100%"
+        scrolling="no"
+        frameborder="0"
+        id="box-iframe-01-07-04"
+    ></iframe>
+</div>
+<p>Again, read the code (in 
+<a href="../../for_students/01-07-04.js" class="box-html" data-tag="eg-output">01-07-04.js</a>
+) and understand what is going on. Notice the difference between handling <code>onchange</code> events versus <code>oninput</code> events with sliders. One creates an event for every movement of the slider, the other only creates an event when the user is done dragging.</p>
+<h2 id="making-things">Making Things</h2>
+
+<p>In the examples so far, we put the HTML elements in the HTML, and the script found it.
+Often, we will want the script to make new elements. Here is a simple example:</p>
+
+<div id="box-01-07-05" style="border: 2px solid black; padding: 0px 5px 0px 5px; margin: 0;border-radius: 5px;">
+    <span class="boxframename">01-07-05</span>&nbsp;
+    <input type="checkbox" id="check-01-07-05">
+    &nbsp;<span class="boxframekind tooltip-trigger">view<span class="tooltip-box" style="text-align:left">
+Kinds of boxes:<br>
+<span style="color: yellow;"><b>view</b> - look at the box and experiment with it</span><br/>
+<span ><b>examine</b> - look at the code for the box</span><br/>
+<span ><b>edit</b> - change the box's content</span><br/>
+<span ><b>rubric</b> - several steps are suggested in the rubric</span>
+</span></span>&nbsp;&nbsp;
+        <a href=../../for_students/01-07-05.html class="boxtitlelink">01-07-05.html</a>
+    <iframe
+        title="eg-button-slider"
+        src="../../for_students/01-07-05.html"
+        class="includebox includebox-standard"
+        width="100%"
+        height="100%"
+        scrolling="no"
+        frameborder="0"
+        id="box-iframe-01-07-05"
+    ></iframe>
+</div>
+<p>Be sure to look at <a href="../../for_students/01-07-05.html" class="box-html" data-tag="eg-button-slider">01-07-05.html</a> and understand it.</p>
+<p>There are two main steps to adding an element: first we need to create the element
+(and set it up appropriately), and then we need to insert it into the document
+somewhere.
+Although the <code>createElement</code> method is a method of <code>document</code>, it only
+creates the element (as a data structure). We still need to place it on the page.</p>
+<h2 id="putting-code-in-a-better-place">Putting Code in a Better Place</h2>
+<p>Most of the examples so far, put the Javascript code right onto the HTML pages.
+This is convenient for short programs, but often it is nice to keep languages separate.</p>
+<p>We saw an example of loading a script from a page on a previous page (box  <a href="../../docs/06/#box-01-06-04">01-06-04</a>, to be precise).</p>
+<p>In general for class, we will separate code and HTML. A &ldquo;style&rdquo; we will use is to make the HTML
+be very simple, and make the work happen in a separate JavaScript file. While we can put the <code>&lt;script&gt;</code> tags
+anywhere, we tend to put them at the beginning or end of the html file (outside of the body).</p>
+<p>Here&rsquo;s a simple example - one that might have been better just to put things into html.</p>
+
+<p>You can see that this could have been a few lines of HTML. But, has been spread among <a href="../../for_students/01-07-06.html" class="box-html" data-tag="eg-better">01-07-06.html</a> and two Javascript files 
+<a href="" class="box-html" data-tag="eg-better">01-07-06-a.js</a>
+ and 
+<a href="" class="box-html" data-tag="eg-better">01-07-06-b.js</a>
+.
+There was no good reason to spread it across 3 files, other than to show you that we can do it
+(and you should get used to seeing things this way).</p>
+<p>This is also a time to acknowledge that the html in these examples is <strong>very</strong> minimal.
+We are trying to make things as simple as possible.</p>
+<h2 id="oops-i-forgot">Oops, I forgot&hellip;</h2>
+<p>This box is a public service announcement: sometimes you will need to create files as part of the workbook.
+If you do this, you should:</p>
+<ol>
+<li>Always make the files in the <code>for_students</code> directory</li>
+<li>Remember to <code>add</code> them to your git repository so that you can commit and push them!</li>
+</ol>
+<p>So, to practice that, here is a box for you to fill in. I&rsquo;ve made the html, but I &ldquo;forgot&rdquo; the Javascript file.
+(I didn&rsquo;t actually forget, I intentionally left it out)
+Add the Javascript file to put the sentence &ldquo;NAME was here&rdquo; (where NAME is your name) into the box. You should do this by adding a Javascript file. Make sure you add the new file to GIT so we can see it for grading!</p>
+<p>
+
+
+
+
+
+<div id="box-01-07-07" style="border: 2px solid black; padding: 0px 5px 0px 5px; margin: 0;border-radius: 5px;">
+    <span class="boxframename">01-07-07</span>&nbsp;
+    <input type="checkbox" id="check-01-07-07">
+    &nbsp;<span class="boxframekind tooltip-trigger">rubric<span class="tooltip-box" style="text-align:left">
+Kinds of boxes:<br>
+<span ><b>view</b> - look at the box and experiment with it</span><br/>
+<span ><b>examine</b> - look at the code for the box</span><br/>
+<span ><b>edit</b> - change the box's content</span><br/>
+<span style="color: yellow;"><b>rubric</b> - several steps are suggested in the rubric</span>
+</span></span>&nbsp;&nbsp;
+        <a href=../../for_students/01-07-07.html class="boxtitlelink">01-07-07.html</a>
+    <iframe
+        title="ex-add-js"
+        src="../../for_students/01-07-07.html"
+        class="includebox includebox-standard"
+        width="100%"
+        height="100%"
+        scrolling="no"
+        frameborder="0"
+        id="box-iframe-01-07-07"
+    ></iframe>
+    <div class="box-rubric-container">
+        <table class="frame-rubric-table">
+            <thead><tr>
+                <td></td>
+                <td><span class="boxframekind tooltip-trigger">Kind<span class="tooltip-box" style="text-align:left">
+Kind of rubric items:<br/>
+<b>standard</b> - expected from all students<br/>
+<b>advanced</b> - used to get a better grade<br/>
+<b>creative</b> - an opportunity to do something creative<br/>
+<b>optional</b> - not required, but encouraged
+</span>
+</span></span></td>
+                <td>Description</td>
+            </tr></thead>
+        <tbody><tr>
+                <td><input type="checkbox" class="sitekey" id="check-01-07-07-0"></td>
+                <td>regular</td>
+                <td>add a javascript file that says something</td>
+            </tr></tbody>
+        </table>
+    </div>
+</div></p>
+<p>Yes, you could have done this by editing <a href="../../for_students/01-07-07.html" class="box-html" data-tag="ex-add-js">01-07-07.html</a>, but we want you to practice adding Javascript files to a workbook. (Yes, this is a rubric item!) Hint: add your file in the <code>for_students</code> directory and add it to Git.</p>
+<h2 id="moving-on-">Moving On &hellip;</h2>
+<p>Being able to manipulate web pages is important. And buttons and sliders will be useful for controlling our graphics programs. On the <a href="../../docs/08/" class="Next__Page">Next Page</a>, we&rsquo;ll talk about animation loops - trying to make things change without user intervention.</p>
+<a href="../../docs/08/" class="Next__Page">Next: Page &nbsp;8&nbsp;-&nbsp;Displays and Frame Rate</a>
+
+		</div>
+	</article>
+</main>
+
+                </div>
+                    <div class="sidebar">
+<h2 class="Side_Title">Workbook 1: Web Graphics and Class Basics</h2>
+<p class="Side__Note">Pages:</p>
+<ul class="Side__List">
+    <li class="Side__Item Side__Unselected"><a href="../../">Index (Introduction)</a></li>
+        <li class="Side__Item Side__Unselected"> <a href="../../docs/01/">1: Localstore: How Workbooks (and Webpages) Save Information </a></li>
+        <li class="Side__Item Side__Unselected"> <a href="../../docs/02/">2: How Workbooks Work </a></li>
+        <li class="Side__Item Side__Unselected"> <a href="../../docs/03/">3: HTML and CS559 </a></li>
+        <li class="Side__Item Side__Unselected"> <a href="../../docs/04/">4: HTML Basics </a></li>
+        <li class="Side__Item Side__Unselected"> <a href="../../docs/05/">5: Javascript </a></li>
+        <li class="Side__Item Side__Unselected"> <a href="../../docs/06/">6: HTML and JavaScript </a></li>
+        <li class="Side__Item Side__Selected"> 7: Doing things to HTML </li>
+        <li class="Side__Item Side__Unselected"> <a href="../../docs/08/">8: Displays and Frame Rate </a></li>
+        <li class="Side__Item Side__Unselected"> <a href="../../docs/09/">9: Animation Loops </a></li>
+        <li class="Side__Item Side__Unselected"> <a href="../../docs/10/">10: Animation Loops: Timing </a></li>
+        <li class="Side__Item Side__Unselected"> <a href="../../docs/11/">11: Try it Yourself </a></li>
+        <li class="Side__Item Side__Unselected"> <a href="../../docs/12/">12: Advanced Items </a></li>
+        <li class="Side__Item Side__Unselected"> <a href="../../docs/13/">13: Graphics101: Some Foundations </a></li>
+        <li class="Side__Item Side__Unselected"> <a href="../../docs/14/">14: Web Graphics APIs </a></li>
+        <li class="Side__Item Side__Unselected"> <a href="../../docs/15/">15: Drawing with Canvas </a></li>
+        <li class="Side__Item Side__Unselected"> <a href="../../docs/16/">16: Pens and Paths </a></li>
+        <li class="Side__Item Side__Unselected"> <a href="../../docs/17/">17: Polygons: Inside and Out </a></li>
+        <li class="Side__Item Side__Unselected"> <a href="../../docs/18/">18: Where did I draw </a></li>
+        <li class="Side__Item Side__Unselected"> <a href="../../docs/19/">19: Canvas Drawing: Your Turn </a></li>
+        <li class="Side__Item Side__Unselected"> <a href="../../docs/20/">20: Animation and Interaction with SVG and Canvas </a></li>
+        <li class="Side__Item Side__Unselected"> <a href="../../docs/21/">21: Interactive 2D Scenes </a></li>
+        <li class="Side__Item Side__Unselected"> <a href="../../docs/22/">22: Try Canvas Programming </a></li>
+        <li class="Side__Item Side__Unselected"> <a href="../../docs/23/">23: Fireworks </a></li>
+        <li class="Side__Item Side__Unselected"> <a href="../../docs/24/">24: Student&#39;s Choice: Do Something Creative! </a></li>
+        <li class="Side__Item Side__Unselected"> <a href="../../docs/25/">25: Last Page (rubric) </a></li>
+        <li class="Side__Item Side__Unselected"><a href="../../storepanels/">Local Storage Interface</a></li>
+</ul>
+</div>
+</div>
+<script>
+        const WORKBOOK_CONFIG = {
+            localstorename: "wbsp26",  
+            workbookId: "wbsp26_01",  
+            pageId:     "p07",            
+            savefilename: "wb_localstore_save.json",
+            savefilepath: "\/wb_localstore_save.json",sheetsURL: "https:\/\/script.google.com\/a\/macros\/wisc.edu\/s\/AKfycbzHki6o6swxZjbpZ4sYVMT5fqEjsPJtQJG440ouFr-pRy-q9Il4loO3Y9sP4tUsfFxSYg\/exec",
+            bookname2char: "01",
+            pageType: "uint64",
+        };
+</script><script src="../../js/localstore.js"></script><script src="../../js/check-protocol.js"></script>
+    </body>
+</html>

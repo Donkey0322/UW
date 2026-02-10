@@ -1,0 +1,343 @@
+<!DOCTYPE html>
+<html>
+    
+<!-- CS559 Workbook Pages - page content &copy; 2026, Michael Gleicher -->
+<!-- This page is part of a Workbook developed for the 
+    CS559 Computer Graphics Class at the University of Wisconsin
+    https://graphics.cs.wisc.edu/Courses/559-sp2026/ -->
+    <head>
+        <meta charset="UTF-8">
+        <link rel="stylesheet" href="../../css/workbook.css">
+        <script src="../../js/resizeIFrames.js"></script>
+    </head>
+    <body>
+        <div class="container container--outer"><div class="maincolumn">
+<main class="main" role="main">
+	<article class="post">
+		<header class="post__header"><h1 class="post__title">Page 14: Web Graphics APIs</h1>
+		</header>
+		<div class="content post__content clearfix"><p>On <a href="../../docs/13/" class="Prev__Page">Previous: Graphics101: Some Foundations </a>, we learned about primitive-based graphics where we describe (program) pictures in terms of collections of geometric primitives.</p>
+<p>The basic idea is that we create pictures not by describing the color
+of each pixel (as image-based graphics would do), but rather by using
+a set of &ldquo;primitives&rdquo; (basic objects) that we put together to make pictures.</p>
+<p>When we program, we rarely handle the conversion to pixels ourselves. We use APIs (Application Programming Interface) - interfaces to other aspects of the software system (we used to say libraries) that take care of the &ldquo;low level stuff&rdquo; for us.</p>
+<p>Graphics APIs allow us to write our programs at the level of abstraction that we like (primitives), and converts that to whatever it takes to get things on the screen.</p>
+<p>Graphics APIs can take many different forms, based on the primitives they support, the kinds of abstractions they present, the style of programming they encourage, and of course the system they fit into. In practice, we choose APIs based on what we are doing. In class, I want you to have the experience of working with different kinds of APIs.</p>
+<p>Fortunately, there are several graphics APIs built into modern web browers. And there are many others that provide layers on top of the built in ones.</p>
+<p>Some Web APIs:</p>
+<ul>
+<li><strong>HTML5 2D Canvas</strong> (or simply <strong>Canvas</strong>) - This is an <em>immediate mode</em> API (I&rsquo;ll explain this later on the page) that provides a direct implementation of the common concepts of computer graphics. This is the API we will focus on for the 2D part of class as it provides a nice way to explore graphics concepts.</li>
+<li><strong>Scalable Vector Graphics</strong> (or <strong>SVG</strong>) - SVG uses browser elements (the DOM) to represent pictures. It also works as a file format (just as HTML writes out the DOM to represent web pages). We&rsquo;ll learn about SVG because it is useful, and it represents a <em>retained mode</em> API to contrast Canvas&rsquo; immediate mode.</li>
+<li><strong>WebGL</strong> - WebGL is an API designed to provide efficient access to the graphics hardware. This makes it possible to write very efficient programs. However, the abstractions it provides are designed to map directly to the hardware, rather than to be convenient for programming computer graphics. We will learn about OpenGL, but we won&rsquo;t program in it directly: we&rsquo;ll use a higher level library to make it more convenient.</li>
+<li><strong>WebGPU</strong> - Is a newer API that is designed to replace WebGL. It also is designed to provide convenient access to the graphics hardware for efficient programming. One big feature is that it allows using the graphics hardware for things other than making pictures.</li>
+<li><strong>THREE.js</strong> - Is an API that is written as a layer over the built in APIs that provides a convenient set of abstractions to write graphics programs. Threejs lets us write programs using the concepts we learn about in class, and takes care of the messy parts of mapping things to the hardware. It is a <em>retained mode</em> API (like SVG, and unlike Canvas).</li>
+<li><strong>D3</strong> - Is an API that creates a layer on top of SVG making it more convenient for manipulating SVG in JavaScript.</li>
+</ul>
+<p>In class, we will use Canvas, SVG and Threejs. We will mention WebGL, WebGPU, and D3. Technically, we will be using WebGPU or WebGL (since Threejs) is implemented on top of that.</p>
+<p>Outside of class, you will probably use some other API if you program something other than the web browser. However, the concepts of the web APIs will be the same. Other programming languages have APIs that offer similar choices and abstractions.</p>
+<p>The lecture video explains APIs and introduced Canvas. It then gives a quick tour of Canvas, covering the topics on the next few pages in a different order. The videos might be useful if you want to see things explained a different way.
+<div style="border: 1px solid #ccc; border-radius: 8px; padding: 10px; margin: 10px 0;">
+    <a href="https://mediaspace.wisc.edu/media/t/1_qg67b4mb?st=1235">2023 Video Clip: Drawing Shapes on Web Pages</a> [20:35 - 24:39 (4.1 mins)]
+    <br>
+    Part of 2023 <a href="https://mediaspace.wisc.edu/media/t/1_qg67b4mb">Lecture 3</a>
+    |
+    <a href="https://cs559.github.io/LectureNotesPDFs/2023/03-WebGraphics1-post.pdf">Slides</a>
+</div>
+<div style="border: 1px solid #ccc; border-radius: 8px; padding: 10px; margin: 10px 0;">
+    <a href="https://mediaspace.wisc.edu/media/t/1_qg67b4mb?st=1479">2023 Video Clip: The Canvas Element</a> [24:39 - 35:38 (11.0 mins)]
+    <br>
+    Part of 2023 <a href="https://mediaspace.wisc.edu/media/t/1_qg67b4mb">Lecture 3</a>
+    |
+    <a href="https://cs559.github.io/LectureNotesPDFs/2023/03-WebGraphics1-post.pdf">Slides</a>
+</div>
+<div style="border: 1px solid #ccc; border-radius: 8px; padding: 10px; margin: 10px 0;">
+    <a href="https://mediaspace.wisc.edu/media/t/1_qg67b4mb?st=2138">2023 Video Clip: When do I draw?</a> [35:38 - 45:16 (9.6 mins)]
+    <br>
+    Part of 2023 <a href="https://mediaspace.wisc.edu/media/t/1_qg67b4mb">Lecture 3</a>
+    |
+    <a href="https://cs559.github.io/LectureNotesPDFs/2023/03-WebGraphics1-post.pdf">Slides</a>
+</div></p>
+<h2 id="2d-graphics-apis-for-the-web">2D Graphics APIs for the Web</h2>
+<p>For doing object-based (2D) graphics on web pages, there are two main APIs: <em>Canvas</em> and <em>SVG</em>.
+The naming of <em>canvas</em> is a little unfortunate - not only does it have the same name as the learning management system we use at UW, it also refers to more than just the 2D drawing API. It might be more precise to say <em>the canvas 2D drawing API</em> - but that&rsquo;s a mouthful. In general, I&rsquo;ll just refer to it as &ldquo;Canvas&rdquo;.</p>
+<p>In class, we&rsquo;ll mainly be using Canvas, but we will look at SVG as well. For the purpose of this workbook, SVG is important because it represents a very different kind of API than Canvas. They both do similar things, but they do it in very different ways. Beyond class, SVG is important because it is often used to make diagrams.</p>
+<p>An important distinction we can make for graphics APIs is between <em>immediate</em> vs. <em>retained</em> mode.</p>
+<ul>
+<li><strong>Immediate</strong> mode APIs draw immediately. When you make a function call to create, for example, a rectangle, the rectangle gets drawn immediately. (Conceptually) The system colors the pixels right away. In practice, you may not see the changes immediately (more on that in a bit). But, when you make a drawing call (like to the rectangle function), conceptually, the system colors the pixels. It forgets why it colored the pixels after it&rsquo;s done. <em>Canvas</em> is an immediate mode API.</li>
+<li><strong>Retained</strong> mode APIs create a list of objects that are drawn on demand. Function calls create objects in some storage (e.g., a list of objects), and eventually this list is drawn. The system remembers the objects, and refers to these when coloring the pixels. <em>SVG</em> is a retained mode API. Retained mode APIs are sometimes called <em>display-list</em> APIs since they keep a list of things to display.</li>
+</ul>
+<p>This distinction will become clearer as we work through some examples.</p>
+<h2 id="graphics-elements">Graphics Elements</h2>
+<p>Web pages are made up of elements - like paragraphs, headings, and buttons, we learned about that in the previous workbook.</p>
+<p>To do graphics, we make special elements that give us a rectangular region that
+we can draw in.
+For the Canvas API (and actually some other APIs), we create &ldquo;canvas&rdquo; elements
+using the <code>canvas</code> tag.
+For SVGs, we create &ldquo;svg&rdquo; elements using the SVG tag.</p>
+
+<p>Here&rsquo;s an example with one of each, side by side - <a href="../../for_students/01-14-01.html" class="box-html" data-tag="eg-canvas-vs-svg">01-14-01.html</a>:</p>
+
+<div id="box-01-14-01" style="border: 2px solid black; padding: 0px 5px 0px 5px; margin: 0;border-radius: 5px;">
+    <span class="boxframename">01-14-01</span>&nbsp;
+    <input type="checkbox" id="check-01-14-01">
+    &nbsp;<span class="boxframekind tooltip-trigger">view<span class="tooltip-box" style="text-align:left">
+Kinds of boxes:<br>
+<span style="color: yellow;"><b>view</b> - look at the box and experiment with it</span><br/>
+<span ><b>examine</b> - look at the code for the box</span><br/>
+<span ><b>edit</b> - change the box's content</span><br/>
+<span ><b>rubric</b> - several steps are suggested in the rubric</span>
+</span></span>&nbsp;&nbsp;
+        <a href=../../for_students/01-14-01.html class="boxtitlelink">01-14-01.html</a>
+    <iframe
+        title="eg-canvas-vs-svg"
+        src="../../for_students/01-14-01.html"
+        class="includebox includebox-standard"
+        width="100%"
+        height="100%"
+        scrolling="no"
+        frameborder="0"
+        id="box-iframe-01-14-01"
+    ></iframe>
+</div>
+<p>Note that these are normal HTML elements. We can give them ids (and classes),
+as well as styling them (here they have red borders).
+In fact, we can use CSS to style them.</p>
+<p>By themselves, these elements are pretty boring - we need to write some
+JavaScript to make them more interesting by drawing something in the box.
+SVGs will have an alternative, but we&rsquo;ll get to that later.</p>
+<h2 id="drawing-2-ways">Drawing 2 Ways</h2>
+<p>
+Now I am going to use those same boxes, but draw in them.
+The HTML is basically the same as box 1.
+The difference is that the JavaScript is going to add a rectangle to each.
+Be sure to go look at the JavaScript in 
+<a href="../../for_students/01-14-02.js" class="box-html" data-tag="eg-red-square">01-14-02.js</a>
+, which gets loaded at the end of the HTML file <a href="../../for_students/01-14-02.html" class="box-html" data-tag="eg-red-square">01-14-02.html</a>. You probably want to look at it (and any .js files) in vs code, rather than your browser, to get proper syntax highlighting.</p>
+<p>You might notice that this code (and almost all of the examples in this workbook) do not use the <code>window.onload</code> event. Because we load our scripts, we can <code>defer</code> their execution using the <code>script</code> tag.</p>
+
+<div id="box-01-14-02" style="border: 2px solid black; padding: 0px 5px 0px 5px; margin: 0;border-radius: 5px;">
+    <span class="boxframename">01-14-02</span>&nbsp;
+    <input type="checkbox" id="check-01-14-02">
+    &nbsp;<span class="boxframekind tooltip-trigger">view<span class="tooltip-box" style="text-align:left">
+Kinds of boxes:<br>
+<span style="color: yellow;"><b>view</b> - look at the box and experiment with it</span><br/>
+<span ><b>examine</b> - look at the code for the box</span><br/>
+<span ><b>edit</b> - change the box's content</span><br/>
+<span ><b>rubric</b> - several steps are suggested in the rubric</span>
+</span></span>&nbsp;&nbsp;
+        <a href=../../for_students/01-14-02.html class="boxtitlelink">01-14-02.html</a>
+        &nbsp;&nbsp;<a href="../../for_students/01-14-02.js" class="boxtitlelink">01-14-02.js</a>
+    <iframe
+        title="eg-red-square"
+        src="../../for_students/01-14-02.html"
+        class="includebox includebox-standard"
+        width="100%"
+        height="100%"
+        scrolling="no"
+        frameborder="0"
+        id="box-iframe-01-14-02"
+    ></iframe>
+</div>
+<p>The canvas code (with comments removed) looks like:
+<div class="highlight"><div style="color:#272822;background-color:#fafafa;-moz-tab-size:4;-o-tab-size:4;tab-size:4;">
+<table style="border-spacing:0;padding:0;margin:0;border:0;"><tr><td style="vertical-align:top;padding:0;margin:0;border:0;">
+<pre tabindex="0" style="color:#272822;background-color:#fafafa;-moz-tab-size:4;-o-tab-size:4;tab-size:4;"><code><span style="white-space:pre;-webkit-user-select:none;user-select:none;margin-right:0.4em;padding:0 0.4em 0 0.4em;color:#7f7f7f">1
+</span><span style="white-space:pre;-webkit-user-select:none;user-select:none;margin-right:0.4em;padding:0 0.4em 0 0.4em;color:#7f7f7f">2
+</span><span style="white-space:pre;-webkit-user-select:none;user-select:none;margin-right:0.4em;padding:0 0.4em 0 0.4em;color:#7f7f7f">3
+</span><span style="white-space:pre;-webkit-user-select:none;user-select:none;margin-right:0.4em;padding:0 0.4em 0 0.4em;color:#7f7f7f">4
+</span></code></pre></td>
+<td style="vertical-align:top;padding:0;margin:0;border:0;;width:100%">
+<pre tabindex="0" style="color:#272822;background-color:#fafafa;-moz-tab-size:4;-o-tab-size:4;tab-size:4;"><code class="language-javascript" data-lang="javascript"><span style="display:flex;"><span><span style="color:#00a8c8">let</span> <span style="color:#75af00">canvas</span> <span style="color:#f92672">=</span> <span style="color:#111">document</span><span style="color:#111">.</span><span style="color:#75af00">getElementById</span><span style="color:#111">(</span><span style="color:#d88200">&#34;canvas1&#34;</span><span style="color:#111">));</span>
+</span></span><span style="display:flex;"><span><span style="color:#00a8c8">let</span> <span style="color:#75af00">context</span> <span style="color:#f92672">=</span> <span style="color:#75af00">canvas</span><span style="color:#111">.</span><span style="color:#75af00">getContext</span><span style="color:#111">(</span><span style="color:#d88200">&#39;2d&#39;</span><span style="color:#111">);</span>
+</span></span><span style="display:flex;"><span><span style="color:#75af00">context</span><span style="color:#111">.</span><span style="color:#75af00">fillStyle</span> <span style="color:#f92672">=</span> <span style="color:#d88200">&#34;#F00&#34;</span><span style="color:#111">;</span>
+</span></span><span style="display:flex;"><span><span style="color:#75af00">context</span><span style="color:#111">.</span><span style="color:#75af00">fillRect</span><span style="color:#111">(</span><span style="color:#ae81ff">30</span><span style="color:#111">,</span><span style="color:#ae81ff">30</span><span style="color:#111">,</span><span style="color:#ae81ff">30</span><span style="color:#111">,</span><span style="color:#ae81ff">30</span><span style="color:#111">);</span></span></span></code></pre></td></tr></table>
+</div>
+</div></p>
+<p>On line 1 (which is line 15 of 
+<a href="../../for_students/01-14-02.js" class="box-html" data-tag="eg-red-square">01-14-02.js</a>
+, we find the canvas element (that we have given the id &ldquo;canvas1&rdquo; when we made it in <a href="../../for_students/01-14-02.html" class="box-html" data-tag="eg-red-square">01-14-02.html</a>). We need to find the element to draw in it.</p>
+<p>On line 2, we pull the <code>context</code> object from the element - this is the object that actually takes care of drawing.</p>
+<p>On line 3, we set the color that we are going to draw (the <code>fillStyle</code>). If you don&rsquo;t remember why <code>#F00</code> is red, please review 
+     <a href="../../docs/13/#color">Graphics101: Some Foundations&nbsp;(color)</a>.</p>
+<p>On line 4, we actually draw the filled rectangle. The first 30,30 means put the top left corner 30 units to the right and 30 units down from the top of the element, and make the square be 30 units wide and 30 units high. In both SVG and Canvas,
+Y is measured downwards - this is different than you might be
+used to from math classes. We&rsquo;ll come back to talk about this later.</p>
+<p>The <code>fillRect</code> function draws the rectangle &ldquo;immediately&rdquo; - it colors the pixels in the element. No rectangle is actually remembered - once the function is done, all that&rsquo;s left are the pixels. The browser will not show you things immediately (we need to return to the event loop so it can do a &ldquo;swap buffers&rdquo;). It might seem obvious, but <code>fillRect</code> draws with the &ldquo;current color&rdquo; (that we had set with the <code>fillStyle</code> variable).</p>
+<p>SVG is a very different kind of API. The graphics objects (like the rectangle) are actual objects on the web page (in the DOM - document object model, which you should remember from eariler pages). The rectangle will be an object just like the spans of text, buttons and sliders we saw.</p>
+<p>The SVG example works very differently than the Canvas one. This is slightly simplified (you can see the actual code in 
+<a href="../../for_students/01-14-02.js" class="box-html" data-tag="eg-red-square">01-14-02.js</a>
+ which has comments that explain the missing details).</p>
+<div class="highlight"><div style="color:#272822;background-color:#fafafa;-moz-tab-size:4;-o-tab-size:4;tab-size:4;">
+<table style="border-spacing:0;padding:0;margin:0;border:0;"><tr><td style="vertical-align:top;padding:0;margin:0;border:0;">
+<pre tabindex="0" style="color:#272822;background-color:#fafafa;-moz-tab-size:4;-o-tab-size:4;tab-size:4;"><code><span style="white-space:pre;-webkit-user-select:none;user-select:none;margin-right:0.4em;padding:0 0.4em 0 0.4em;color:#7f7f7f">1
+</span><span style="white-space:pre;-webkit-user-select:none;user-select:none;margin-right:0.4em;padding:0 0.4em 0 0.4em;color:#7f7f7f">2
+</span><span style="white-space:pre;-webkit-user-select:none;user-select:none;margin-right:0.4em;padding:0 0.4em 0 0.4em;color:#7f7f7f">3
+</span><span style="white-space:pre;-webkit-user-select:none;user-select:none;margin-right:0.4em;padding:0 0.4em 0 0.4em;color:#7f7f7f">4
+</span><span style="white-space:pre;-webkit-user-select:none;user-select:none;margin-right:0.4em;padding:0 0.4em 0 0.4em;color:#7f7f7f">5
+</span><span style="white-space:pre;-webkit-user-select:none;user-select:none;margin-right:0.4em;padding:0 0.4em 0 0.4em;color:#7f7f7f">6
+</span><span style="white-space:pre;-webkit-user-select:none;user-select:none;margin-right:0.4em;padding:0 0.4em 0 0.4em;color:#7f7f7f">7
+</span><span style="white-space:pre;-webkit-user-select:none;user-select:none;margin-right:0.4em;padding:0 0.4em 0 0.4em;color:#7f7f7f">8
+</span></code></pre></td>
+<td style="vertical-align:top;padding:0;margin:0;border:0;;width:100%">
+<pre tabindex="0" style="color:#272822;background-color:#fafafa;-moz-tab-size:4;-o-tab-size:4;tab-size:4;"><code class="language-javascript" data-lang="javascript"><span style="display:flex;"><span><span style="color:#00a8c8">let</span> <span style="color:#75af00">svg</span> <span style="color:#f92672">=</span> <span style="color:#111">document</span><span style="color:#111">.</span><span style="color:#75af00">getElementById</span><span style="color:#111">(</span><span style="color:#d88200">&#34;svg1&#34;</span><span style="color:#111">);</span>
+</span></span><span style="display:flex;"><span><span style="color:#00a8c8">let</span> <span style="color:#75af00">square</span> <span style="color:#f92672">=</span> <span style="color:#111">document</span><span style="color:#111">.</span><span style="color:#75af00">createElementNS</span><span style="color:#111">(</span><span style="color:#d88200">&#39;rect&#39;</span><span style="color:#111">);</span>
+</span></span><span style="display:flex;"><span><span style="color:#75af00">square</span><span style="color:#111">.</span><span style="color:#75af00">setAttribute</span><span style="color:#111">(</span><span style="color:#d88200">&#34;x&#34;</span><span style="color:#111">,</span> <span style="color:#d88200">&#34;30&#34;</span><span style="color:#111">);</span>
+</span></span><span style="display:flex;"><span><span style="color:#75af00">square</span><span style="color:#111">.</span><span style="color:#75af00">setAttribute</span><span style="color:#111">(</span><span style="color:#d88200">&#34;y&#34;</span><span style="color:#111">,</span> <span style="color:#d88200">&#34;30&#34;</span><span style="color:#111">);</span>
+</span></span><span style="display:flex;"><span><span style="color:#75af00">square</span><span style="color:#111">.</span><span style="color:#75af00">setAttribute</span><span style="color:#111">(</span><span style="color:#d88200">&#34;width&#34;</span><span style="color:#111">,</span> <span style="color:#d88200">&#34;30&#34;</span><span style="color:#111">);</span>
+</span></span><span style="display:flex;"><span><span style="color:#75af00">square</span><span style="color:#111">.</span><span style="color:#75af00">setAttribute</span><span style="color:#111">(</span><span style="color:#d88200">&#34;height&#34;</span><span style="color:#111">,</span> <span style="color:#d88200">&#34;30&#34;</span><span style="color:#111">);</span>
+</span></span><span style="display:flex;"><span><span style="color:#75af00">square</span><span style="color:#111">.</span><span style="color:#75af00">setAttribute</span><span style="color:#111">(</span><span style="color:#d88200">&#34;fill&#34;</span><span style="color:#111">,</span> <span style="color:#d88200">&#34;#F00&#34;</span><span style="color:#111">);</span>
+</span></span><span style="display:flex;"><span><span style="color:#75af00">svg</span><span style="color:#111">.</span><span style="color:#75af00">appendChild</span><span style="color:#111">(</span><span style="color:#75af00">square</span><span style="color:#111">);</span></span></span></code></pre></td></tr></table>
+</div>
+</div>
+<p>Just like with canvas, we start by getting the element we&rsquo;re drawing in (with id <code>svg</code>) on line 1 (which is line 43 of 
+<a href="../../for_students/01-14-02.js" class="box-html" data-tag="eg-red-square">01-14-02.js</a>
+). Line 2 is where things get very different: note that we make an element in the DOM - just like we would make a button or piece of text or any other HTML element. The rectangle is a <code>rect</code> element - part of the HTML page, just like any other element. Once we&rsquo;ve created this element, it stays around. We can set its properties (its position, size and color), and we can add it as part of the SVG element (on line 8).</p>
+<p>Note the contrast: with SVG, we made a rectangle object that stays around (since SVG is a <em>retained</em> API - we retain the objects). With Canvas, once we draw and color the pixels, the rectangle only exists to the extent that the pixels are colored.</p>
+<p>For this simple example, there isn&rsquo;t much difference.</p>
+<p>When you look at the actual code in 
+<a href="../../for_students/01-14-02.js" class="box-html" data-tag="eg-red-square">01-14-02.js</a>
+, you&rsquo;ll notice that when we make the <code>rect</code> element, we need an extra parameter that tells the web browser that <code>rect</code> is a kind of SVG element.</p>
+<p>Programming SVG by using the standard browser element manipulations is verbose and inconvenient. In practice, we often use another API to create an easier to use layer. In this workbook, I am doing everything directly to emphasize the SVG elements are DOM elements just as other things on the HTML page.</p>
+<h2 id="moving-squares">Moving Squares</h2>
+<p>Here&rsquo;s a more interesting example that shows the difference between Canvas and SVG&hellip;</p>
+<p>
+
+<div id="box-01-14-03" style="border: 2px solid black; padding: 0px 5px 0px 5px; margin: 0;border-radius: 5px;">
+    <span class="boxframename">01-14-03</span>&nbsp;
+    <input type="checkbox" id="check-01-14-03">
+    &nbsp;<span class="boxframekind tooltip-trigger">view<span class="tooltip-box" style="text-align:left">
+Kinds of boxes:<br>
+<span style="color: yellow;"><b>view</b> - look at the box and experiment with it</span><br/>
+<span ><b>examine</b> - look at the code for the box</span><br/>
+<span ><b>edit</b> - change the box's content</span><br/>
+<span ><b>rubric</b> - several steps are suggested in the rubric</span>
+</span></span>&nbsp;&nbsp;
+        <a href=../../for_students/01-14-03.html class="boxtitlelink">01-14-03.html</a>
+        &nbsp;&nbsp;<a href="../../for_students/01-14-03.js" class="boxtitlelink">01-14-03.js</a>
+    <iframe
+        title="eg-moving-squares"
+        src="../../for_students/01-14-03.html"
+        class="includebox includebox-standard"
+        width="100%"
+        height="100%"
+        scrolling="no"
+        frameborder="0"
+        id="box-iframe-01-14-03"
+    ></iframe>
+</div></p>
+<p>Again, look at the code (since this is box 3 of page 1, it&rsquo;s 
+<a href="../../for_students/01-14-03.js" class="box-html" data-tag="eg-moving-squares">01-14-03.js</a>
+). You should recognize the <em>animation loop</em> using <code>requestAnimationFrame</code> from the previous workbook.</p>
+<p>For each frame, we update the position of the rectangle (variable <code>newX</code> is set by reading the clock). But how we cause the square to appear in the new place is completely different.</p>
+<p>For SVG, we simply need to change the position of the square we had created earlier.</p>
+<p>With Canvas, there is no &ldquo;earlier square&rdquo; (since it was immediately turned to pixels). To draw a square in a new place, we need to draw a new square. But before that, we need to get rid of any old stuff (by clearing the picture using <code>clearRect</code>). Then we draw a new blue square.</p>
+<p>This example hopefully highlights the difference between the <em>immediate</em> mode
+API (Canvas) and the <em>retained</em> mode API (SVG).
+In retained mode, the primitives (in this case the square) are
+represented as data. To move them, we change the data structure.
+In immediate mode, the primitives are drawn - they are only represented
+in the code. To animate things, we need to erase the picture and re-draw
+the picture.</p>
+<p>In some ways, immediate mode is easier: we draw what we want, when we
+want. We can use whatever data structures we want to represent things.
+In other ways, retained mode is easier: we can create objects, and then
+alter them as needed.</p>
+<h2 id="understanding-svg">Understanding SVG</h2>
+
+<p>We will come back to look at SVG more later in the semester. The rest of this workbook focuses on Canvas, with a little SVG thrown in for contrast. If you&rsquo;re curious, you could start with <a href="https://cs559.github.io/559Tutorials/svg/svg1/" target="_blank">CS559 SVG Tutorial Part 1: Getting Started with SVG</a> and <a href="https://cs559.github.io/559Tutorials/svg/svg2/" target="_blank">CS559 SVG Tutorial Part 2: Coordinate Systems</a>, to learn more about SVG. In future modules, you&rsquo;ll actually write some SVG yourself and will read those tutorials.</p>
+<p>But for now, I want to emphasize the basic idea of SVG. Each graphics object
+(like the square) is an HTML element in the DOM; they the same as
+any other web element (paragraphs, buttons, scripts, &hellip;).
+Adding the rectangle to the SVG element is just like adding a button
+to a paragraph.</p>
+<p>Many of the things we can do with &ldquo;normal&rdquo; HTML elements (like text or buttons) can be done with the SVG graphics elements (like rectangles).
+We can do the same basic things: assign them an id, give them classes,
+use style sheets, etc. We can even create them right in the HTML using
+tags. They generate events just like many other kinds of HTML elements.
+Try moving the mouse over the rectangle on the right, or clicking the red rectangle. Then
+look into the JavaScript to see that this works just like any other event.</p>
+<p>In <a href="../../for_students/01-14-04.html" class="box-html" data-tag="eg-svg">01-14-04.html</a>, I&rsquo;ve made the initial picture right in the HTML file. Note how I color the rectangles using a style sheet (although the style sheet is right inside the HTML file). Understand why some rectangles are blue. Notice how I respond to the events on the rectangles (the rightmost one gets enter and leave events - the leftmost one gets click events).</p>
+
+<div id="box-01-14-04" style="border: 2px solid black; padding: 0px 5px 0px 5px; margin: 0;border-radius: 5px;">
+    <span class="boxframename">01-14-04</span>&nbsp;
+    <input type="checkbox" id="check-01-14-04">
+    &nbsp;<span class="boxframekind tooltip-trigger">view<span class="tooltip-box" style="text-align:left">
+Kinds of boxes:<br>
+<span style="color: yellow;"><b>view</b> - look at the box and experiment with it</span><br/>
+<span ><b>examine</b> - look at the code for the box</span><br/>
+<span ><b>edit</b> - change the box's content</span><br/>
+<span ><b>rubric</b> - several steps are suggested in the rubric</span>
+</span></span>&nbsp;&nbsp;
+        <a href=../../for_students/01-14-04.html class="boxtitlelink">01-14-04.html</a>
+    <iframe
+        title="eg-svg"
+        src="../../for_students/01-14-04.html"
+        class="includebox includebox-standard"
+        width="100%"
+        height="100%"
+        scrolling="no"
+        frameborder="0"
+        id="box-iframe-01-14-04"
+    ></iframe>
+</div>
+<p>We will come back to SVG, but from this box, note how we can create SVG elements right in our HTML, refer to them from JavaScript, and attach events to them.</p>
+<h2 id="summary-two-apis">Summary: Two APIs</h2>
+<p>On this page, you got to see two different ways to do graphics
+on web pages. One using <em>Canvas</em> (an immediate mode API), and the
+other using <em>SVG</em> (a retained mode API).</p>
+<p>We will learn to draw something more interesting than a rectangle
+using Canvas in the next pages.</p>
+<a href="../../docs/15/" class="Next__Page">Next: Page &nbsp;15&nbsp;-&nbsp;Drawing with Canvas</a>
+
+		</div>
+	</article>
+</main>
+
+                </div>
+                    <div class="sidebar">
+<h2 class="Side_Title">Workbook 1: Web Graphics and Class Basics</h2>
+<p class="Side__Note">Pages:</p>
+<ul class="Side__List">
+    <li class="Side__Item Side__Unselected"><a href="../../">Index (Introduction)</a></li>
+        <li class="Side__Item Side__Unselected"> <a href="../../docs/01/">1: Localstore: How Workbooks (and Webpages) Save Information </a></li>
+        <li class="Side__Item Side__Unselected"> <a href="../../docs/02/">2: How Workbooks Work </a></li>
+        <li class="Side__Item Side__Unselected"> <a href="../../docs/03/">3: HTML and CS559 </a></li>
+        <li class="Side__Item Side__Unselected"> <a href="../../docs/04/">4: HTML Basics </a></li>
+        <li class="Side__Item Side__Unselected"> <a href="../../docs/05/">5: Javascript </a></li>
+        <li class="Side__Item Side__Unselected"> <a href="../../docs/06/">6: HTML and JavaScript </a></li>
+        <li class="Side__Item Side__Unselected"> <a href="../../docs/07/">7: Doing things to HTML </a></li>
+        <li class="Side__Item Side__Unselected"> <a href="../../docs/08/">8: Displays and Frame Rate </a></li>
+        <li class="Side__Item Side__Unselected"> <a href="../../docs/09/">9: Animation Loops </a></li>
+        <li class="Side__Item Side__Unselected"> <a href="../../docs/10/">10: Animation Loops: Timing </a></li>
+        <li class="Side__Item Side__Unselected"> <a href="../../docs/11/">11: Try it Yourself </a></li>
+        <li class="Side__Item Side__Unselected"> <a href="../../docs/12/">12: Advanced Items </a></li>
+        <li class="Side__Item Side__Unselected"> <a href="../../docs/13/">13: Graphics101: Some Foundations </a></li>
+        <li class="Side__Item Side__Selected"> 14: Web Graphics APIs </li>
+        <li class="Side__Item Side__Unselected"> <a href="../../docs/15/">15: Drawing with Canvas </a></li>
+        <li class="Side__Item Side__Unselected"> <a href="../../docs/16/">16: Pens and Paths </a></li>
+        <li class="Side__Item Side__Unselected"> <a href="../../docs/17/">17: Polygons: Inside and Out </a></li>
+        <li class="Side__Item Side__Unselected"> <a href="../../docs/18/">18: Where did I draw </a></li>
+        <li class="Side__Item Side__Unselected"> <a href="../../docs/19/">19: Canvas Drawing: Your Turn </a></li>
+        <li class="Side__Item Side__Unselected"> <a href="../../docs/20/">20: Animation and Interaction with SVG and Canvas </a></li>
+        <li class="Side__Item Side__Unselected"> <a href="../../docs/21/">21: Interactive 2D Scenes </a></li>
+        <li class="Side__Item Side__Unselected"> <a href="../../docs/22/">22: Try Canvas Programming </a></li>
+        <li class="Side__Item Side__Unselected"> <a href="../../docs/23/">23: Fireworks </a></li>
+        <li class="Side__Item Side__Unselected"> <a href="../../docs/24/">24: Student&#39;s Choice: Do Something Creative! </a></li>
+        <li class="Side__Item Side__Unselected"> <a href="../../docs/25/">25: Last Page (rubric) </a></li>
+        <li class="Side__Item Side__Unselected"><a href="../../storepanels/">Local Storage Interface</a></li>
+</ul>
+</div>
+</div>
+<script>
+        const WORKBOOK_CONFIG = {
+            localstorename: "wbsp26",  
+            workbookId: "wbsp26_01",  
+            pageId:     "p14",            
+            savefilename: "wb_localstore_save.json",
+            savefilepath: "\/wb_localstore_save.json",sheetsURL: "https:\/\/script.google.com\/a\/macros\/wisc.edu\/s\/AKfycbzHki6o6swxZjbpZ4sYVMT5fqEjsPJtQJG440ouFr-pRy-q9Il4loO3Y9sP4tUsfFxSYg\/exec",
+            bookname2char: "01",
+            pageType: "uint64",
+        };
+</script><script src="../../js/localstore.js"></script><script src="../../js/check-protocol.js"></script>
+    </body>
+</html>

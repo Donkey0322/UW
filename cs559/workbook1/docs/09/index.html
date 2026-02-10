@@ -1,0 +1,506 @@
+<!DOCTYPE html>
+<html>
+    
+<!-- CS559 Workbook Pages - page content &copy; 2026, Michael Gleicher -->
+<!-- This page is part of a Workbook developed for the 
+    CS559 Computer Graphics Class at the University of Wisconsin
+    https://graphics.cs.wisc.edu/Courses/559-sp2026/ -->
+    <head>
+        <meta charset="UTF-8">
+        <link rel="stylesheet" href="../../css/workbook.css">
+        <script src="../../js/resizeIFrames.js"></script>
+    </head>
+    <body>
+        <div class="container container--outer"><div class="maincolumn">
+<main class="main" role="main">
+	<article class="post">
+		<header class="post__header"><h1 class="post__title">Page 9: Animation Loops</h1>
+		</header>
+		<div class="content post__content clearfix"><p>On this page, we continue our exploration of event-based programming in the web browser. For graphics, this will be particularly important since it is how we will create animation (making things move). But for now, we aren&rsquo;t doing graphics, so we&rsquo;ll use simpler examples to learn. The important concept isn&rsquo;t what we&rsquo;re animating: it is how we are doing animation within the event-based paradigm. We&rsquo;ll animate more interesting things later (even in this workbook).</p>
+<p>On the last page, we saw how we program the browser in an <strong>event-based</strong> fashion. Our programs are run in response to &ldquo;events&rdquo; that happens. Even the initial code is running in response to the page being loaded.</p>
+<p>A simplified version: the browser doesn&rsquo;t do anything in parallel. It runs an <strong>event loop</strong> where it gets the next event from the queue of things to do, runs the program associated with that event, which returns control to the event loop (that gets the next event from the queue, and so on).</p>
+<p>But there is a second part of this event model: the web browser need to be responsive in case other events happen. Because there is no parallelism, the browser cannot respond to events while it is running the program to respond to some other event. If a program takes a long time, the browser won&rsquo;t be able to respond to other events.</p>
+<p>Here is a simple example. When the user presses the button, the program waits for five seconds before signalling the user. Notice how the entire page freezes. When you move the cursor out of the button, the button doesn&rsquo;t change back to the &ldquo;unhovered state.&rdquo; This is obviously bad. The <code>handleblock</code> function is attached to the button, and the text next to the button is the <code>blocktest</code> span.</p>
+<div>
+    <button id="block" onclick="handleblock()">Block</button>&nbsp;<span id="blocktest">Delayed Counter</span>
+</div>
+<div class="inline-js-div">
+    <div class="highlight"><div style="color:#272822;background-color:#fafafa;-moz-tab-size:4;-o-tab-size:4;tab-size:4;">
+<table style="border-spacing:0;padding:0;margin:0;border:0;"><tr><td style="vertical-align:top;padding:0;margin:0;border:0;">
+<pre tabindex="0" style="color:#272822;background-color:#fafafa;-moz-tab-size:4;-o-tab-size:4;tab-size:4;"><code><span style="white-space:pre;-webkit-user-select:none;user-select:none;margin-right:0.4em;padding:0 0.4em 0 0.4em;color:#7f7f7f"> 1
+</span><span style="white-space:pre;-webkit-user-select:none;user-select:none;margin-right:0.4em;padding:0 0.4em 0 0.4em;color:#7f7f7f"> 2
+</span><span style="white-space:pre;-webkit-user-select:none;user-select:none;margin-right:0.4em;padding:0 0.4em 0 0.4em;color:#7f7f7f"> 3
+</span><span style="white-space:pre;-webkit-user-select:none;user-select:none;margin-right:0.4em;padding:0 0.4em 0 0.4em;color:#7f7f7f"> 4
+</span><span style="white-space:pre;-webkit-user-select:none;user-select:none;margin-right:0.4em;padding:0 0.4em 0 0.4em;color:#7f7f7f"> 5
+</span><span style="white-space:pre;-webkit-user-select:none;user-select:none;margin-right:0.4em;padding:0 0.4em 0 0.4em;color:#7f7f7f"> 6
+</span><span style="white-space:pre;-webkit-user-select:none;user-select:none;margin-right:0.4em;padding:0 0.4em 0 0.4em;color:#7f7f7f"> 7
+</span><span style="white-space:pre;-webkit-user-select:none;user-select:none;margin-right:0.4em;padding:0 0.4em 0 0.4em;color:#7f7f7f"> 8
+</span><span style="white-space:pre;-webkit-user-select:none;user-select:none;margin-right:0.4em;padding:0 0.4em 0 0.4em;color:#7f7f7f"> 9
+</span><span style="white-space:pre;-webkit-user-select:none;user-select:none;margin-right:0.4em;padding:0 0.4em 0 0.4em;color:#7f7f7f">10
+</span><span style="white-space:pre;-webkit-user-select:none;user-select:none;margin-right:0.4em;padding:0 0.4em 0 0.4em;color:#7f7f7f">11
+</span></code></pre></td>
+<td style="vertical-align:top;padding:0;margin:0;border:0;;width:100%">
+<pre tabindex="0" style="color:#272822;background-color:#fafafa;-moz-tab-size:4;-o-tab-size:4;tab-size:4;"><code class="language-javascript" data-lang="javascript"><span style="display:flex;"><span><span style="color:#00a8c8">let</span> <span style="color:#75af00">count</span><span style="color:#f92672">=</span><span style="color:#ae81ff">0</span><span style="color:#111">;</span>
+</span></span><span style="display:flex;"><span><span style="color:#00a8c8">function</span> <span style="color:#75af00">handleblock</span><span style="color:#111">()</span> <span style="color:#111">{</span>
+</span></span><span style="display:flex;"><span>    <span style="color:#75af00">count</span><span style="color:#f92672">++</span><span style="color:#111">;</span>
+</span></span><span style="display:flex;"><span>    <span style="color:#75af00">blocktest</span><span style="color:#111">.</span><span style="color:#75af00">innerHTML</span> <span style="color:#f92672">=</span> <span style="color:#d88200">&#34;Waiting...&#34;</span><span style="color:#111">;</span>
+</span></span><span style="display:flex;"><span>    <span style="color:#00a8c8">const</span> <span style="color:#75af00">start</span> <span style="color:#f92672">=</span> <span style="color:#75af00">performance</span><span style="color:#111">.</span><span style="color:#75af00">now</span><span style="color:#111">();</span>   <span style="color:#75715e">// time in milliseconds
+</span></span></span><span style="display:flex;"><span>    <span style="color:#00a8c8">let</span> <span style="color:#75af00">current</span> <span style="color:#f92672">=</span> <span style="color:#ae81ff">0</span><span style="color:#111">;</span>
+</span></span><span style="display:flex;"><span>    <span style="color:#00a8c8">while</span><span style="color:#111">(</span><span style="color:#75af00">current</span> <span style="color:#f92672">&lt;</span> <span style="color:#75af00">start</span><span style="color:#f92672">+</span><span style="color:#ae81ff">5000</span><span style="color:#111">)</span> <span style="color:#111">{</span>
+</span></span><span style="display:flex;"><span>        <span style="color:#75af00">current</span> <span style="color:#f92672">=</span> <span style="color:#75af00">performance</span><span style="color:#111">.</span><span style="color:#75af00">now</span><span style="color:#111">();</span>
+</span></span><span style="display:flex;"><span>    <span style="color:#111">}</span>
+</span></span><span style="display:flex;"><span>    <span style="color:#75af00">blocktest</span><span style="color:#111">.</span><span style="color:#75af00">innerHTML</span> <span style="color:#f92672">=</span> <span style="color:#d88200">`button pushed </span><span style="color:#d88200">${</span><span style="color:#75af00">count</span><span style="color:#d88200">}</span><span style="color:#d88200"> times`</span><span style="color:#111">;</span>
+</span></span><span style="display:flex;"><span><span style="color:#111">}</span></span></span></code></pre></td></tr></table>
+</div>
+</div>
+</div>
+<script>
+
+let count=0;
+function handleblock() {
+    count++;
+    blocktest.innerHTML = "Waiting...";
+    const start = performance.now();   // time in milliseconds
+    let current = 0;
+    while(current < start+5000) {
+        current = performance.now();
+    }
+    blocktest.innerHTML = `button pushed ${count} times`;
+}
+
+</script>
+<p>Also&hellip; notice that you never see the &ldquo;Waiting&rdquo; line. Because our program has control, the web browser can&rsquo;t process changes to the page. So while our program is busy looping, the changes we made to the web page are not visible to the user. The user only sees the changes when our program returns control to the browser. But in this case, we change the contents of the web page before the user ever sees it.</p>
+<h2 id="time-in-event-based-programming">Time in event-based programming</h2>
+<p>In event based programming, our programs cannot keep control for a long period of time. Instead, we need to break the work into small pieces. After each event, the program does a small amount of work and returns control to the web browser.</p>
+<p>But, what if the program needs to do more work than it can do in a short amount of time? It can <strong>schedule</strong> an event - put something into the browser&rsquo;s queue that will cause the program to be called again in the future. There are various mechanisms in JavaScript for doing this. For now, we&rsquo;ll focus on using <strong>callbacks.</strong></p>
+<p>A simple callback is a timer. A timer sets an &ldquo;alarm&rdquo; that goes off some amount of time in the future and then calls a function. To re-write our program that responds to a button after the delay, we still have a function that responds to the click event of the button. However, this program doesn&rsquo;t spend five seconds waiting around. Instead, it sets a timer to have another function called after two seconds.</p>
+<div>
+    <button id="timer" onclick="handletimer()">Timer</button>&nbsp;<span id="timertest">Delayed Counter</span>
+</div>
+<div class="inline-js-div">
+    <div class="highlight"><div style="color:#272822;background-color:#fafafa;-moz-tab-size:4;-o-tab-size:4;tab-size:4;">
+<table style="border-spacing:0;padding:0;margin:0;border:0;"><tr><td style="vertical-align:top;padding:0;margin:0;border:0;">
+<pre tabindex="0" style="color:#272822;background-color:#fafafa;-moz-tab-size:4;-o-tab-size:4;tab-size:4;"><code><span style="white-space:pre;-webkit-user-select:none;user-select:none;margin-right:0.4em;padding:0 0.4em 0 0.4em;color:#7f7f7f">1
+</span><span style="white-space:pre;-webkit-user-select:none;user-select:none;margin-right:0.4em;padding:0 0.4em 0 0.4em;color:#7f7f7f">2
+</span><span style="white-space:pre;-webkit-user-select:none;user-select:none;margin-right:0.4em;padding:0 0.4em 0 0.4em;color:#7f7f7f">3
+</span><span style="white-space:pre;-webkit-user-select:none;user-select:none;margin-right:0.4em;padding:0 0.4em 0 0.4em;color:#7f7f7f">4
+</span><span style="white-space:pre;-webkit-user-select:none;user-select:none;margin-right:0.4em;padding:0 0.4em 0 0.4em;color:#7f7f7f">5
+</span><span style="white-space:pre;-webkit-user-select:none;user-select:none;margin-right:0.4em;padding:0 0.4em 0 0.4em;color:#7f7f7f">6
+</span><span style="white-space:pre;-webkit-user-select:none;user-select:none;margin-right:0.4em;padding:0 0.4em 0 0.4em;color:#7f7f7f">7
+</span><span style="white-space:pre;-webkit-user-select:none;user-select:none;margin-right:0.4em;padding:0 0.4em 0 0.4em;color:#7f7f7f">8
+</span></code></pre></td>
+<td style="vertical-align:top;padding:0;margin:0;border:0;;width:100%">
+<pre tabindex="0" style="color:#272822;background-color:#fafafa;-moz-tab-size:4;-o-tab-size:4;tab-size:4;"><code class="language-javascript" data-lang="javascript"><span style="display:flex;"><span><span style="color:#00a8c8">let</span> <span style="color:#75af00">count2</span><span style="color:#f92672">=</span><span style="color:#ae81ff">0</span><span style="color:#111">;</span>
+</span></span><span style="display:flex;"><span><span style="color:#00a8c8">function</span> <span style="color:#75af00">handletimer</span><span style="color:#111">()</span> <span style="color:#111">{</span>
+</span></span><span style="display:flex;"><span>    <span style="color:#75af00">count2</span><span style="color:#f92672">++</span><span style="color:#111">;</span>
+</span></span><span style="display:flex;"><span>    <span style="color:#75af00">timertest</span><span style="color:#111">.</span><span style="color:#75af00">innerHTML</span> <span style="color:#f92672">=</span> <span style="color:#d88200">&#34;Waiting...&#34;</span><span style="color:#111">;</span>
+</span></span><span style="display:flex;"><span>    <span style="color:#75af00">setTimeout</span><span style="color:#111">(</span><span style="color:#00a8c8">function</span> <span style="color:#111">()</span> <span style="color:#111">{</span>
+</span></span><span style="display:flex;"><span>        <span style="color:#75af00">timertest</span><span style="color:#111">.</span><span style="color:#75af00">innerHTML</span> <span style="color:#f92672">=</span> <span style="color:#d88200">`button pushed </span><span style="color:#d88200">${</span><span style="color:#75af00">count2</span><span style="color:#d88200">}</span><span style="color:#d88200"> times`</span><span style="color:#111">;</span>
+</span></span><span style="display:flex;"><span>    <span style="color:#111">},</span> <span style="color:#ae81ff">5000</span><span style="color:#111">);</span>
+</span></span><span style="display:flex;"><span><span style="color:#111">}</span></span></span></code></pre></td></tr></table>
+</div>
+</div>
+</div>
+<script>
+
+let count2=0;
+function handletimer() {
+    count2++;
+    timertest.innerHTML = "Waiting...";
+    setTimeout(function () {
+        timertest.innerHTML = `button pushed ${count2} times`;
+    }, 5000);
+}
+
+</script>
+<p>Notice how I defined a function on line 5 to be executed when the timer goes off. This is an &ldquo;anonymous&rdquo; function - I didn&rsquo;t give it a name. I could have written it as:</p>
+<div class="highlight"><pre tabindex="0" style="color:#272822;background-color:#fafafa;-moz-tab-size:4;-o-tab-size:4;tab-size:4;"><code class="language-javascript" data-lang="javascript"><span style="display:flex;"><span style="white-space:pre;-webkit-user-select:none;user-select:none;margin-right:0.4em;padding:0 0.4em 0 0.4em;color:#7f7f7f"> 1</span><span>
+</span></span><span style="display:flex;"><span style="white-space:pre;-webkit-user-select:none;user-select:none;margin-right:0.4em;padding:0 0.4em 0 0.4em;color:#7f7f7f"> 2</span><span><span style="color:#00a8c8">let</span> <span style="color:#75af00">count2</span><span style="color:#f92672">=</span><span style="color:#ae81ff">0</span><span style="color:#111">;</span>
+</span></span><span style="display:flex;"><span style="white-space:pre;-webkit-user-select:none;user-select:none;margin-right:0.4em;padding:0 0.4em 0 0.4em;color:#7f7f7f"> 3</span><span><span style="color:#00a8c8">function</span> <span style="color:#75af00">handletimer</span><span style="color:#111">()</span> <span style="color:#111">{</span>
+</span></span><span style="display:flex;"><span style="white-space:pre;-webkit-user-select:none;user-select:none;margin-right:0.4em;padding:0 0.4em 0 0.4em;color:#7f7f7f"> 4</span><span>    <span style="color:#75af00">count2</span><span style="color:#f92672">++</span><span style="color:#111">;</span>
+</span></span><span style="display:flex;"><span style="white-space:pre;-webkit-user-select:none;user-select:none;margin-right:0.4em;padding:0 0.4em 0 0.4em;color:#7f7f7f"> 5</span><span>    <span style="color:#75af00">timertest</span><span style="color:#111">.</span><span style="color:#75af00">innerHTML</span> <span style="color:#f92672">=</span> <span style="color:#d88200">&#34;Waiting...&#34;</span><span style="color:#111">;</span>
+</span></span><span style="display:flex;"><span style="white-space:pre;-webkit-user-select:none;user-select:none;margin-right:0.4em;padding:0 0.4em 0 0.4em;color:#7f7f7f"> 6</span><span>    <span style="color:#00a8c8">function</span> <span style="color:#75af00">handleTimer</span><span style="color:#111">()</span> <span style="color:#111">{}</span>
+</span></span><span style="display:flex;"><span style="white-space:pre;-webkit-user-select:none;user-select:none;margin-right:0.4em;padding:0 0.4em 0 0.4em;color:#7f7f7f"> 7</span><span>        <span style="color:#75af00">timertest</span><span style="color:#111">.</span><span style="color:#75af00">innerHTML</span> <span style="color:#f92672">=</span> <span style="color:#d88200">`button pushed </span><span style="color:#d88200">${</span><span style="color:#75af00">count2</span><span style="color:#d88200">}</span><span style="color:#d88200"> times`</span><span style="color:#111">;</span>
+</span></span><span style="display:flex;"><span style="white-space:pre;-webkit-user-select:none;user-select:none;margin-right:0.4em;padding:0 0.4em 0 0.4em;color:#7f7f7f"> 8</span><span>    <span style="color:#111">}</span>
+</span></span><span style="display:flex;"><span style="white-space:pre;-webkit-user-select:none;user-select:none;margin-right:0.4em;padding:0 0.4em 0 0.4em;color:#7f7f7f"> 9</span><span>    <span style="color:#75af00">setTimeout</span><span style="color:#111">(</span><span style="color:#75af00">handleTimer</span><span style="color:#111">,</span> <span style="color:#ae81ff">2000</span><span style="color:#111">);</span>
+</span></span><span style="display:flex;"><span style="white-space:pre;-webkit-user-select:none;user-select:none;margin-right:0.4em;padding:0 0.4em 0 0.4em;color:#7f7f7f">10</span><span><span style="color:#111">}</span>
+</span></span></code></pre></div>
+<p>The important thing: we didn&rsquo;t do a long running computation. Our program quickly returned control to the event loop. We scheduled &ldquo;more work&rdquo; for the future. This meant that the browser was able to show the &ldquo;Waiting&hellip;&rdquo; message, and that other events could be processed.</p>
+<p>Of course, this also means that the browser could have another click event during the waiting period, so we might want to have our program handle that case&hellip;</p>
+<div>
+    <button id="bettertimer" onclick="handlebettertimer()">Better Timer</button>&nbsp;<span id="bettertimetest">Delayed Counter</span>
+</div>
+<div class="inline-js-div">
+    <div class="highlight"><div style="color:#272822;background-color:#fafafa;-moz-tab-size:4;-o-tab-size:4;tab-size:4;">
+<table style="border-spacing:0;padding:0;margin:0;border:0;"><tr><td style="vertical-align:top;padding:0;margin:0;border:0;">
+<pre tabindex="0" style="color:#272822;background-color:#fafafa;-moz-tab-size:4;-o-tab-size:4;tab-size:4;"><code><span style="white-space:pre;-webkit-user-select:none;user-select:none;margin-right:0.4em;padding:0 0.4em 0 0.4em;color:#7f7f7f"> 1
+</span><span style="white-space:pre;-webkit-user-select:none;user-select:none;margin-right:0.4em;padding:0 0.4em 0 0.4em;color:#7f7f7f"> 2
+</span><span style="white-space:pre;-webkit-user-select:none;user-select:none;margin-right:0.4em;padding:0 0.4em 0 0.4em;color:#7f7f7f"> 3
+</span><span style="white-space:pre;-webkit-user-select:none;user-select:none;margin-right:0.4em;padding:0 0.4em 0 0.4em;color:#7f7f7f"> 4
+</span><span style="white-space:pre;-webkit-user-select:none;user-select:none;margin-right:0.4em;padding:0 0.4em 0 0.4em;color:#7f7f7f"> 5
+</span><span style="white-space:pre;-webkit-user-select:none;user-select:none;margin-right:0.4em;padding:0 0.4em 0 0.4em;color:#7f7f7f"> 6
+</span><span style="white-space:pre;-webkit-user-select:none;user-select:none;margin-right:0.4em;padding:0 0.4em 0 0.4em;color:#7f7f7f"> 7
+</span><span style="white-space:pre;-webkit-user-select:none;user-select:none;margin-right:0.4em;padding:0 0.4em 0 0.4em;color:#7f7f7f"> 8
+</span><span style="white-space:pre;-webkit-user-select:none;user-select:none;margin-right:0.4em;padding:0 0.4em 0 0.4em;color:#7f7f7f"> 9
+</span><span style="white-space:pre;-webkit-user-select:none;user-select:none;margin-right:0.4em;padding:0 0.4em 0 0.4em;color:#7f7f7f">10
+</span><span style="white-space:pre;-webkit-user-select:none;user-select:none;margin-right:0.4em;padding:0 0.4em 0 0.4em;color:#7f7f7f">11
+</span><span style="white-space:pre;-webkit-user-select:none;user-select:none;margin-right:0.4em;padding:0 0.4em 0 0.4em;color:#7f7f7f">12
+</span><span style="white-space:pre;-webkit-user-select:none;user-select:none;margin-right:0.4em;padding:0 0.4em 0 0.4em;color:#7f7f7f">13
+</span><span style="white-space:pre;-webkit-user-select:none;user-select:none;margin-right:0.4em;padding:0 0.4em 0 0.4em;color:#7f7f7f">14
+</span><span style="white-space:pre;-webkit-user-select:none;user-select:none;margin-right:0.4em;padding:0 0.4em 0 0.4em;color:#7f7f7f">15
+</span></code></pre></td>
+<td style="vertical-align:top;padding:0;margin:0;border:0;;width:100%">
+<pre tabindex="0" style="color:#272822;background-color:#fafafa;-moz-tab-size:4;-o-tab-size:4;tab-size:4;"><code class="language-javascript" data-lang="javascript"><span style="display:flex;"><span><span style="color:#00a8c8">let</span> <span style="color:#75af00">count3</span><span style="color:#f92672">=</span><span style="color:#ae81ff">0</span><span style="color:#111">;</span>
+</span></span><span style="display:flex;"><span><span style="color:#00a8c8">let</span> <span style="color:#75af00">busy</span><span style="color:#f92672">=</span><span style="color:#00a8c8">false</span><span style="color:#111">;</span>
+</span></span><span style="display:flex;"><span><span style="color:#00a8c8">function</span> <span style="color:#75af00">handlebettertimer</span><span style="color:#111">()</span> <span style="color:#111">{</span>
+</span></span><span style="display:flex;"><span>    <span style="color:#00a8c8">if</span> <span style="color:#111">(</span><span style="color:#75af00">busy</span><span style="color:#111">)</span> <span style="color:#111">{</span>
+</span></span><span style="display:flex;"><span>        <span style="color:#75af00">bettertimetest</span><span style="color:#111">.</span><span style="color:#75af00">innerHTML</span> <span style="color:#f92672">=</span> <span style="color:#d88200">&#34;Sorry, I am Busy&#34;</span><span style="color:#111">;</span>
+</span></span><span style="display:flex;"><span>    <span style="color:#111">}</span> <span style="color:#00a8c8">else</span> <span style="color:#111">{</span>
+</span></span><span style="display:flex;"><span>        <span style="color:#75af00">count3</span><span style="color:#f92672">++</span><span style="color:#111">;</span>
+</span></span><span style="display:flex;"><span>        <span style="color:#75af00">busy</span><span style="color:#f92672">=</span><span style="color:#00a8c8">true</span><span style="color:#111">;</span>
+</span></span><span style="display:flex;"><span>        <span style="color:#75af00">bettertimetest</span><span style="color:#111">.</span><span style="color:#75af00">innerHTML</span> <span style="color:#f92672">=</span> <span style="color:#d88200">&#34;Waiting...&#34;</span><span style="color:#111">;</span>
+</span></span><span style="display:flex;"><span>        <span style="color:#75af00">setTimeout</span><span style="color:#111">(</span><span style="color:#00a8c8">function</span> <span style="color:#111">()</span> <span style="color:#111">{</span>
+</span></span><span style="display:flex;"><span>            <span style="color:#75af00">busy</span><span style="color:#f92672">=</span><span style="color:#00a8c8">false</span><span style="color:#111">;</span>
+</span></span><span style="display:flex;"><span>            <span style="color:#75af00">bettertimetest</span><span style="color:#111">.</span><span style="color:#75af00">innerHTML</span> <span style="color:#f92672">=</span> <span style="color:#d88200">`button pushed </span><span style="color:#d88200">${</span><span style="color:#75af00">count3</span><span style="color:#d88200">}</span><span style="color:#d88200"> times`</span><span style="color:#111">;</span>
+</span></span><span style="display:flex;"><span>        <span style="color:#111">},</span> <span style="color:#ae81ff">5000</span><span style="color:#111">);</span>
+</span></span><span style="display:flex;"><span>    <span style="color:#111">}</span>
+</span></span><span style="display:flex;"><span><span style="color:#111">}</span></span></span></code></pre></td></tr></table>
+</div>
+</div>
+</div>
+<script>
+
+let count3=0;
+let busy=false;
+function handlebettertimer() {
+    if (busy) {
+        bettertimetest.innerHTML = "Sorry, I am Busy";
+    } else {
+        count3++;
+        busy=true;
+        bettertimetest.innerHTML = "Waiting...";
+        setTimeout(function () {
+            busy=false;
+            bettertimetest.innerHTML = `button pushed ${count3} times`;
+        }, 5000);
+    }
+}
+
+</script>
+<h2 id="animation-as-soon-as-possible">Animation: As soon as possible</h2>
+<p>If we want to make a stream of changes (for example, in order to make something move across the screen), we repeatedly set a timer and each time move things forward a little bit. The function effectively calls itself - or schedules itself to be called again in the future.</p>
+<input type="range" min="0" max="100" id="timerslider">
+<div class="inline-js-div">
+    <div class="highlight"><div style="color:#272822;background-color:#fafafa;-moz-tab-size:4;-o-tab-size:4;tab-size:4;">
+<table style="border-spacing:0;padding:0;margin:0;border:0;"><tr><td style="vertical-align:top;padding:0;margin:0;border:0;">
+<pre tabindex="0" style="color:#272822;background-color:#fafafa;-moz-tab-size:4;-o-tab-size:4;tab-size:4;"><code><span style="white-space:pre;-webkit-user-select:none;user-select:none;margin-right:0.4em;padding:0 0.4em 0 0.4em;color:#7f7f7f">1
+</span><span style="white-space:pre;-webkit-user-select:none;user-select:none;margin-right:0.4em;padding:0 0.4em 0 0.4em;color:#7f7f7f">2
+</span><span style="white-space:pre;-webkit-user-select:none;user-select:none;margin-right:0.4em;padding:0 0.4em 0 0.4em;color:#7f7f7f">3
+</span><span style="white-space:pre;-webkit-user-select:none;user-select:none;margin-right:0.4em;padding:0 0.4em 0 0.4em;color:#7f7f7f">4
+</span><span style="white-space:pre;-webkit-user-select:none;user-select:none;margin-right:0.4em;padding:0 0.4em 0 0.4em;color:#7f7f7f">5
+</span><span style="white-space:pre;-webkit-user-select:none;user-select:none;margin-right:0.4em;padding:0 0.4em 0 0.4em;color:#7f7f7f">6
+</span></code></pre></td>
+<td style="vertical-align:top;padding:0;margin:0;border:0;;width:100%">
+<pre tabindex="0" style="color:#272822;background-color:#fafafa;-moz-tab-size:4;-o-tab-size:4;tab-size:4;"><code class="language-javascript" data-lang="javascript"><span style="display:flex;"><span><span style="color:#00a8c8">function</span> <span style="color:#75af00">advanceSlider</span><span style="color:#111">()</span> <span style="color:#111">{</span>
+</span></span><span style="display:flex;"><span>    <span style="color:#00a8c8">let</span> <span style="color:#75af00">newValue</span> <span style="color:#f92672">=</span> <span style="color:#111">(</span><span style="color:#111">Number</span><span style="color:#111">(</span><span style="color:#75af00">timerslider</span><span style="color:#111">.</span><span style="color:#75af00">value</span><span style="color:#111">)</span><span style="color:#f92672">+</span><span style="color:#ae81ff">1</span><span style="color:#111">)</span> <span style="color:#f92672">%</span> <span style="color:#ae81ff">100</span><span style="color:#111">;</span>
+</span></span><span style="display:flex;"><span>    <span style="color:#75af00">timerslider</span><span style="color:#111">.</span><span style="color:#75af00">value</span> <span style="color:#f92672">=</span> <span style="color:#75af00">newValue</span><span style="color:#111">;</span>
+</span></span><span style="display:flex;"><span>    <span style="color:#111">window</span><span style="color:#111">.</span><span style="color:#75af00">setTimeout</span><span style="color:#111">(</span><span style="color:#75af00">advanceSlider</span><span style="color:#111">,</span><span style="color:#ae81ff">0</span><span style="color:#111">);</span>
+</span></span><span style="display:flex;"><span><span style="color:#111">}</span>
+</span></span><span style="display:flex;"><span><span style="color:#75af00">advanceSlider</span><span style="color:#111">();</span></span></span></code></pre></td></tr></table>
+</div>
+</div>
+</div>
+<script>
+
+function advanceSlider() {
+    let newValue = (Number(timerslider.value)+1) % 100;
+    timerslider.value = newValue;
+    window.setTimeout(advanceSlider,0);
+}
+advanceSlider();
+
+</script>
+<p>This code, while short is important to understand - since it is the way we will make &ldquo;animation loops&rdquo;. The key line is 4 - notice how the function schedules itself to be called again &ldquo;as soon as possible&rdquo; in the future (with a delay of zero). This is similar to (but not exactly the same as) recursion: the function does cause itself to get called again. However, it returns control to the event loop. The event loop can process other events in the queue first. Line 111 puts an event in the queue that will cause the function to be called in the future.</p>
+<p>Line 6 is important. Lines 1-5 define a function, which effectively implements an infinite loop by scheduling itself to be called. But we need to call the function the first time, on line 6, to start the loop.</p>
+<p>There is also a small JavaScript annoyance to notice on line 2. The value of the slider is actually a string, not a number. JavaScript&rsquo;s aggressive coercion rules would cause &ldquo;1&rdquo;+1 to be &ldquo;11&rdquo;, not 2. We need to explicitly need to convert to a number for addition (on line 2). On line 3, Javascript is smart enough to know to convert back to a string.</p>
+<p>But the important point: in event based programming, we do big (or at least time consuming) things (like make a slider move continuously over time) by breaking it up into small pieces. Rather than writing loops, we have functions that schedule themselves to be called again in the future..</p>
+<p>The animation &ldquo;loop&rdquo; isn&rsquo;t written as a loop.</p>
+<h2 id="not-as-fast-as-possible">Not as fast as possible&hellip;</h2>
+<p>In the previous example, we have a delay of zero: we scheduled the event for &ldquo;as soon as possible.&rdquo; The new event (to call back) is placed on the queue immediately. If there isn&rsquo;t much work in the browser&rsquo;s event queue, things will return quickly.</p>
+<p>However, for doing graphics, we don&rsquo;t need to do things that fast. As we discussed on <a href="../../docs/08/">Page &nbsp;8&nbsp; (Displays and Frame Rate)</a>, the display only updates a fixed number of times per second. We don&rsquo;t need to make an extra drawing that the user will never see. Rather than scheduling our next drawing event for &ldquo;as soon as possible&rdquo; we can schedule it for &ldquo;after the next screen update.&rdquo; Because of the way buffering works, this is the only way we can be sure the user sees the things that have already been drawn.</p>
+<p>The web browser implements this in a function called <code>requestAnimationFrame</code>. This function is very similar to <code>setTimeout</code>, except that rather than waiting a fixed amount of time before putting an event into the queue, it waits until after the next screen refresh (or at least until the buffer is written to to be sent to the screen). To read about the details of <code>requestAnimationFrame</code> see the <a href="https://developer.mozilla.org/en-US/docs/Web/API/window/requestAnimationFrame" target="_blank">Official RequestAnimationFrame Docs</a>. We&rsquo;ll discuss the connection between the buffering concepts on <a href="../../docs/08/">Page &nbsp;8&nbsp; (Displays and Frame Rate)</a> later.</p>
+<p>The code is very similar, but there will be a difference:</p>
+<div class="side-by-side" style="display:flex">
+<div>
+<input type="range" min="0" max="100" id="slt"><br/>
+<div class="inline-js-div">
+    <div class="highlight"><div style="color:#272822;background-color:#fafafa;-moz-tab-size:4;-o-tab-size:4;tab-size:4;">
+<table style="border-spacing:0;padding:0;margin:0;border:0;"><tr><td style="vertical-align:top;padding:0;margin:0;border:0;">
+<pre tabindex="0" style="color:#272822;background-color:#fafafa;-moz-tab-size:4;-o-tab-size:4;tab-size:4;"><code><span style="white-space:pre;-webkit-user-select:none;user-select:none;margin-right:0.4em;padding:0 0.4em 0 0.4em;color:#7f7f7f">1
+</span><span style="white-space:pre;-webkit-user-select:none;user-select:none;margin-right:0.4em;padding:0 0.4em 0 0.4em;color:#7f7f7f">2
+</span><span style="white-space:pre;-webkit-user-select:none;user-select:none;margin-right:0.4em;padding:0 0.4em 0 0.4em;color:#7f7f7f">3
+</span><span style="white-space:pre;-webkit-user-select:none;user-select:none;margin-right:0.4em;padding:0 0.4em 0 0.4em;color:#7f7f7f">4
+</span><span style="white-space:pre;-webkit-user-select:none;user-select:none;margin-right:0.4em;padding:0 0.4em 0 0.4em;color:#7f7f7f">5
+</span><span style="white-space:pre;-webkit-user-select:none;user-select:none;margin-right:0.4em;padding:0 0.4em 0 0.4em;color:#7f7f7f">6
+</span></code></pre></td>
+<td style="vertical-align:top;padding:0;margin:0;border:0;;width:100%">
+<pre tabindex="0" style="color:#272822;background-color:#fafafa;-moz-tab-size:4;-o-tab-size:4;tab-size:4;"><code class="language-javascript" data-lang="javascript"><span style="display:flex;"><span><span style="color:#00a8c8">function</span> <span style="color:#75af00">advanceT0</span><span style="color:#111">()</span> <span style="color:#111">{</span>
+</span></span><span style="display:flex;"><span>  <span style="color:#00a8c8">let</span> <span style="color:#75af00">v</span> <span style="color:#f92672">=</span> <span style="color:#111">(</span><span style="color:#111">Number</span><span style="color:#111">(</span><span style="color:#75af00">slt</span><span style="color:#111">.</span><span style="color:#75af00">value</span><span style="color:#111">)</span><span style="color:#f92672">+</span><span style="color:#ae81ff">1</span><span style="color:#111">)</span> <span style="color:#f92672">%</span> <span style="color:#ae81ff">100</span><span style="color:#111">;</span>
+</span></span><span style="display:flex;"><span>  <span style="color:#75af00">slt</span><span style="color:#111">.</span><span style="color:#75af00">value</span> <span style="color:#f92672">=</span> <span style="color:#75af00">v</span><span style="color:#111">;</span>
+</span></span><span style="display:flex;"><span>  <span style="color:#75af00">setTimeout</span><span style="color:#111">(</span><span style="color:#75af00">advanceT0</span><span style="color:#111">,</span><span style="color:#ae81ff">0</span><span style="color:#111">);</span>
+</span></span><span style="display:flex;"><span><span style="color:#111">}</span>
+</span></span><span style="display:flex;"><span><span style="color:#75af00">advanceT0</span><span style="color:#111">();</span></span></span></code></pre></td></tr></table>
+</div>
+</div>
+</div>
+<script>
+
+function advanceT0() {
+  let v = (Number(slt.value)+1) % 100;
+  slt.value = v;
+  setTimeout(advanceT0,0);
+}
+advanceT0();
+
+</script>
+</div>
+<div>
+<input type="range" min="0" max="100" id="slr"><br/>
+<div class="inline-js-div">
+    <div class="highlight"><div style="color:#272822;background-color:#fafafa;-moz-tab-size:4;-o-tab-size:4;tab-size:4;">
+<table style="border-spacing:0;padding:0;margin:0;border:0;"><tr><td style="vertical-align:top;padding:0;margin:0;border:0;">
+<pre tabindex="0" style="color:#272822;background-color:#fafafa;-moz-tab-size:4;-o-tab-size:4;tab-size:4;"><code><span style="white-space:pre;-webkit-user-select:none;user-select:none;margin-right:0.4em;padding:0 0.4em 0 0.4em;color:#7f7f7f">1
+</span><span style="white-space:pre;-webkit-user-select:none;user-select:none;margin-right:0.4em;padding:0 0.4em 0 0.4em;color:#7f7f7f">2
+</span><span style="white-space:pre;-webkit-user-select:none;user-select:none;margin-right:0.4em;padding:0 0.4em 0 0.4em;color:#7f7f7f">3
+</span><span style="white-space:pre;-webkit-user-select:none;user-select:none;margin-right:0.4em;padding:0 0.4em 0 0.4em;color:#7f7f7f">4
+</span><span style="white-space:pre;-webkit-user-select:none;user-select:none;margin-right:0.4em;padding:0 0.4em 0 0.4em;color:#7f7f7f">5
+</span><span style="white-space:pre;-webkit-user-select:none;user-select:none;margin-right:0.4em;padding:0 0.4em 0 0.4em;color:#7f7f7f">6
+</span></code></pre></td>
+<td style="vertical-align:top;padding:0;margin:0;border:0;;width:100%">
+<pre tabindex="0" style="color:#272822;background-color:#fafafa;-moz-tab-size:4;-o-tab-size:4;tab-size:4;"><code class="language-javascript" data-lang="javascript"><span style="display:flex;"><span><span style="color:#00a8c8">function</span> <span style="color:#75af00">advanceRAF</span><span style="color:#111">()</span> <span style="color:#111">{</span>
+</span></span><span style="display:flex;"><span>  <span style="color:#00a8c8">let</span> <span style="color:#75af00">v</span> <span style="color:#f92672">=</span> <span style="color:#111">(</span><span style="color:#111">Number</span><span style="color:#111">(</span><span style="color:#75af00">slr</span><span style="color:#111">.</span><span style="color:#75af00">value</span><span style="color:#111">)</span><span style="color:#f92672">+</span><span style="color:#ae81ff">1</span><span style="color:#111">)</span> <span style="color:#f92672">%</span> <span style="color:#ae81ff">100</span><span style="color:#111">;</span>
+</span></span><span style="display:flex;"><span>  <span style="color:#75af00">slr</span><span style="color:#111">.</span><span style="color:#75af00">value</span> <span style="color:#f92672">=</span> <span style="color:#75af00">v</span><span style="color:#111">;</span>
+</span></span><span style="display:flex;"><span>  <span style="color:#75af00">requestAnimationFrame</span><span style="color:#111">(</span><span style="color:#75af00">advanceRAF</span><span style="color:#111">);</span>
+</span></span><span style="display:flex;"><span><span style="color:#111">}</span>
+</span></span><span style="display:flex;"><span><span style="color:#75af00">advanceRAF</span><span style="color:#111">();</span></span></span></code></pre></td></tr></table>
+</div>
+</div>
+</div>
+<script>
+
+function advanceRAF() {
+  let v = (Number(slr.value)+1) % 100;
+  slr.value = v;
+  requestAnimationFrame(advanceRAF);
+}
+advanceRAF();
+
+</script>
+</div>
+</div>
+<p>Depending on your computer, you will see the sliders moving at different rates. On the left, the slider is moving &ldquo;as fast as possible&rdquo; - which means it might move multiple times between each screen refresh - there are changes that you won&rsquo;t see. On the right, we use <code>requestAnimationFrame</code> so you will see every step. On my computer, this is slower.</p>
+<p>Also, the rate at which the right slider (<code>requestAnimationFrame</code>) moves depends on the frame rate of the display. As I mentioned on <a href="../../docs/08/">Displays and Frame Rate</a>, my computer has 2 different displays: one that is 60fps and one that is 120fps. I have no idea how fast it moves on your computer.</p>
+<p>This simple example illustrates two important points when doing web graphics:</p>
+<ol>
+<li>We need to use <code>requestAnimationFrame</code> so that we don&rsquo;t draw &ldquo;too fast&rdquo;</li>
+<li>If we care about how fast things move on screen, we need to measure actual time.</li>
+</ol>
+<p>We&rsquo;ll do this a lot when we start actually writing graphics programs, so we&rsquo;ll explore it a bit now. The examples will be simple (like the sliders), but make sure you understand how it works.</p>
+<h2 id="a-toy-example">A Toy Example</h2>
+<p>This box has a simple example of RequestAnimationFrame.</p>
+<p>
+
+<div id="box-01-09-01" style="border: 2px solid black; padding: 0px 5px 0px 5px; margin: 0;border-radius: 5px;">
+    <span class="boxframename">01-09-01</span>&nbsp;
+    <input type="checkbox" id="check-01-09-01">
+    &nbsp;<span class="boxframekind tooltip-trigger">view<span class="tooltip-box" style="text-align:left">
+Kinds of boxes:<br>
+<span style="color: yellow;"><b>view</b> - look at the box and experiment with it</span><br/>
+<span ><b>examine</b> - look at the code for the box</span><br/>
+<span ><b>edit</b> - change the box's content</span><br/>
+<span ><b>rubric</b> - several steps are suggested in the rubric</span>
+</span></span>&nbsp;&nbsp;
+        <a href=../../for_students/01-09-01.html class="boxtitlelink">01-09-01.html</a>
+        &nbsp;&nbsp;<a href="../../for_students/01-09-01.js" class="boxtitlelink">01-09-01.js</a>
+    <iframe
+        title="eg-animation"
+        src="../../for_students/01-09-01.html"
+        class="includebox includebox-standard"
+        width="100%"
+        height="100%"
+        scrolling="no"
+        frameborder="0"
+        id="box-iframe-01-09-01"
+    ></iframe>
+</div></p>
+<p>If you read the code (and you should) you&rsquo;ll see that when the button is clicked, the first line is changed and a timer is set to call the function <code>future1</code> in the future. When <code>future1</code> is called, it changes line 2, and schedules an event to call <code>future2</code> in the future. And this repeats a 3rd time.</p>
+<h2 id="parallelism">Parallelism</h2>
+<p>Let&rsquo;s return to the slider example. Here I will extend it to make multiple sliders move at once.</p>
+<p>
+
+<div id="box-01-09-02" style="border: 2px solid black; padding: 0px 5px 0px 5px; margin: 0;border-radius: 5px;">
+    <span class="boxframename">01-09-02</span>&nbsp;
+    <input type="checkbox" id="check-01-09-02">
+    &nbsp;<span class="boxframekind tooltip-trigger">view<span class="tooltip-box" style="text-align:left">
+Kinds of boxes:<br>
+<span style="color: yellow;"><b>view</b> - look at the box and experiment with it</span><br/>
+<span ><b>examine</b> - look at the code for the box</span><br/>
+<span ><b>edit</b> - change the box's content</span><br/>
+<span ><b>rubric</b> - several steps are suggested in the rubric</span>
+</span></span>&nbsp;&nbsp;
+        <a href=../../for_students/01-09-02.html class="boxtitlelink">01-09-02.html</a>
+    <iframe
+        title="eg-parallelism"
+        src="../../for_students/01-09-02.html"
+        class="includebox includebox-standard"
+        width="100%"
+        height="100%"
+        scrolling="no"
+        frameborder="0"
+        id="box-iframe-01-09-02"
+    ></iframe>
+</div></p>
+<p>Of course, we could put the sliders all in the loop from the previous box. But, let&rsquo;s pretend each slider was some more complicated thing, so we wanted to keep the code separate and independent. In the ideal world, we could have the code for each slider run in parallel. However, in the web browser, we have to use the event-driven loop model. Each independent loop does a small bit of work, and schedules itself to run again.</p>
+<p>Make sure you are understanding what is happening in <a href="../../for_students/01-09-02.html" class="box-html" data-tag="eg-parallelism">01-09-02.html</a>. Including the way that I used separate modules (even though they are in the same file), so I could re-use the function names.</p>
+<p>This &ldquo;psuedo-parallelism&rdquo; is really a key aspect of browser based programming: we write our code to do work in small chunks, and when it does, it &ldquo;returns&rdquo; to the browser main loop. That way the &ldquo;browser main loop&rdquo; can make sure that all of the different things can run in &ldquo;parallel&rdquo; - even though the really are not really running in parallel, they are taking turns.  (Geeky point: at least in the old days, each web page was really a single thread. Modern web browsers might actually parallelize things in some cases.)</p>
+<h2 id="programming-practice">Programming Practice</h2>
+<p>This is a good opportunity to discuss some programming concepts. Event programming means we write little functions to do things (since each little function does a little bit).</p>
+<p>Here is a re-write of the previous example. Except that rather than write 3 functions, we&rsquo;ll write a loop that creates the three functions we need. This example has two sets of sliders: one that is written correctly (the top one), and a second version of the code that has a bug in it (the lower set of three sliders). You need to fix the bug.</p>
+<p>
+
+
+
+
+
+<div id="box-01-09-03" style="border: 2px solid black; padding: 0px 5px 0px 5px; margin: 0;border-radius: 5px;">
+    <span class="boxframename">01-09-03</span>&nbsp;
+    <input type="checkbox" id="check-01-09-03">
+    &nbsp;<span class="boxframekind tooltip-trigger">rubric<span class="tooltip-box" style="text-align:left">
+Kinds of boxes:<br>
+<span ><b>view</b> - look at the box and experiment with it</span><br/>
+<span ><b>examine</b> - look at the code for the box</span><br/>
+<span ><b>edit</b> - change the box's content</span><br/>
+<span style="color: yellow;"><b>rubric</b> - several steps are suggested in the rubric</span>
+</span></span>&nbsp;&nbsp;
+        <a href=../../for_students/01-09-03.html class="boxtitlelink">01-09-03.html</a>
+    <iframe
+        title="ex-parallelism"
+        src="../../for_students/01-09-03.html"
+        class="includebox includebox-standard"
+        width="100%"
+        height="100%"
+        scrolling="no"
+        frameborder="0"
+        id="box-iframe-01-09-03"
+    ></iframe>
+    <div class="box-rubric-container">
+        <table class="frame-rubric-table">
+            <thead><tr>
+                <td></td>
+                <td><span class="boxframekind tooltip-trigger">Kind<span class="tooltip-box" style="text-align:left">
+Kind of rubric items:<br/>
+<b>standard</b> - expected from all students<br/>
+<b>advanced</b> - used to get a better grade<br/>
+<b>creative</b> - an opportunity to do something creative<br/>
+<b>optional</b> - not required, but encouraged
+</span>
+</span></span></td>
+                <td>Description</td>
+            </tr></thead>
+        <tbody><tr>
+                <td><input type="checkbox" class="sitekey" id="check-01-09-03-0"></td>
+                <td>regular</td>
+                <td>Fix bug so that all the sliders work</td>
+            </tr></tbody>
+        </table>
+    </div>
+</div></p>
+<p>Read the code for <a href="../../for_students/01-09-03.html" class="box-html" data-tag="ex-parallelism">01-09-03.html</a>.</p>
+<p>This code uses <strong>closures</strong> which are an important programming concept. They are, admittedly, tricky. If you have never seen closures before, it will take some practice before you understand them. However, once you do understand them, they are extremely useful. Try to understand how the loop for the top sliders works. Try to understand why the second loop does not - even though they are very similar.</p>
+<p>To help you learn about closures, there is a <a href="https://mediaspace.wisc.edu/media/Lecture%2002%3A%2001_28_2021%20Bonus%20video%3A%20Closures/1_6e7qmca0" target="_blank">Closure Tutorial Video</a>, and an optional <a href="https://github.com/CS559/FunctionalTutorial" target="_blank">Functional Programming Tutorial (repo)</a> which is a small workbook that covers the important concepts..</p>
+<p>There are a lot of comments in the code for <a href="../../for_students/01-09-03.html" class="box-html" data-tag="ex-parallelism">01-09-03.html</a>. Take the time to try to understand this code.</p>
+<p>While programming techniques, like closures, are not necessarily &ldquo;graphics&rdquo; - learning them is part of the class. You can expect exam questions about closures.</p>
+<h2 id="even-more-infinite-loop-examples">Even more infinite loop examples</h2>
+
+<p>The box <a href="../../for_students/01-09-04.html" class="box-html" data-tag="eg-infinite">01-09-04.html</a> has some more complex versions of that infinite loop from the previous box.
+Be sure to look at the code to understand how it works! These kinds of things (looking at input elements within animation loops) will happen all of the time when we start doing graphics programming.</p>
+
+<div id="box-01-09-04" style="border: 2px solid black; padding: 0px 5px 0px 5px; margin: 0;border-radius: 5px;">
+    <span class="boxframename">01-09-04</span>&nbsp;
+    <input type="checkbox" id="check-01-09-04">
+    &nbsp;<span class="boxframekind tooltip-trigger">view<span class="tooltip-box" style="text-align:left">
+Kinds of boxes:<br>
+<span style="color: yellow;"><b>view</b> - look at the box and experiment with it</span><br/>
+<span ><b>examine</b> - look at the code for the box</span><br/>
+<span ><b>edit</b> - change the box's content</span><br/>
+<span ><b>rubric</b> - several steps are suggested in the rubric</span>
+</span></span>&nbsp;&nbsp;
+        <a href=../../for_students/01-09-04.html class="boxtitlelink">01-09-04.html</a>
+    <iframe
+        title="eg-infinite"
+        src="../../for_students/01-09-04.html"
+        class="includebox includebox-standard"
+        width="100%"
+        height="100%"
+        scrolling="no"
+        frameborder="0"
+        id="box-iframe-01-09-04"
+    ></iframe>
+</div>
+<h2 id="event-loops-and-animation-loops">Event Loops and Animation Loops</h2>
+<p>On this page we saw how the browser&rsquo;s mechanism for event loops causes us to need to write animation loops in a special way. Make sure you understand this, before moving onto <a href="../../docs/10/" class="Next__Page">Next: Page &nbsp;10&nbsp;-&nbsp;Animation Loops: Timing</a> where we will discuss controlling timing.</p>
+<p>And remember, there was a box on this page that required you to actually edit a program and check off a rubric item. (it was <a href="../../docs/09/#box-01-09-03">01-09-03</a>)</p>
+<a href="../../docs/10/" class="Next__Page">Next: Page &nbsp;10&nbsp;-&nbsp;Animation Loops: Timing</a>
+
+		</div>
+	</article>
+</main>
+
+                </div>
+                    <div class="sidebar">
+<h2 class="Side_Title">Workbook 1: Web Graphics and Class Basics</h2>
+<p class="Side__Note">Pages:</p>
+<ul class="Side__List">
+    <li class="Side__Item Side__Unselected"><a href="../../">Index (Introduction)</a></li>
+        <li class="Side__Item Side__Unselected"> <a href="../../docs/01/">1: Localstore: How Workbooks (and Webpages) Save Information </a></li>
+        <li class="Side__Item Side__Unselected"> <a href="../../docs/02/">2: How Workbooks Work </a></li>
+        <li class="Side__Item Side__Unselected"> <a href="../../docs/03/">3: HTML and CS559 </a></li>
+        <li class="Side__Item Side__Unselected"> <a href="../../docs/04/">4: HTML Basics </a></li>
+        <li class="Side__Item Side__Unselected"> <a href="../../docs/05/">5: Javascript </a></li>
+        <li class="Side__Item Side__Unselected"> <a href="../../docs/06/">6: HTML and JavaScript </a></li>
+        <li class="Side__Item Side__Unselected"> <a href="../../docs/07/">7: Doing things to HTML </a></li>
+        <li class="Side__Item Side__Unselected"> <a href="../../docs/08/">8: Displays and Frame Rate </a></li>
+        <li class="Side__Item Side__Selected"> 9: Animation Loops </li>
+        <li class="Side__Item Side__Unselected"> <a href="../../docs/10/">10: Animation Loops: Timing </a></li>
+        <li class="Side__Item Side__Unselected"> <a href="../../docs/11/">11: Try it Yourself </a></li>
+        <li class="Side__Item Side__Unselected"> <a href="../../docs/12/">12: Advanced Items </a></li>
+        <li class="Side__Item Side__Unselected"> <a href="../../docs/13/">13: Graphics101: Some Foundations </a></li>
+        <li class="Side__Item Side__Unselected"> <a href="../../docs/14/">14: Web Graphics APIs </a></li>
+        <li class="Side__Item Side__Unselected"> <a href="../../docs/15/">15: Drawing with Canvas </a></li>
+        <li class="Side__Item Side__Unselected"> <a href="../../docs/16/">16: Pens and Paths </a></li>
+        <li class="Side__Item Side__Unselected"> <a href="../../docs/17/">17: Polygons: Inside and Out </a></li>
+        <li class="Side__Item Side__Unselected"> <a href="../../docs/18/">18: Where did I draw </a></li>
+        <li class="Side__Item Side__Unselected"> <a href="../../docs/19/">19: Canvas Drawing: Your Turn </a></li>
+        <li class="Side__Item Side__Unselected"> <a href="../../docs/20/">20: Animation and Interaction with SVG and Canvas </a></li>
+        <li class="Side__Item Side__Unselected"> <a href="../../docs/21/">21: Interactive 2D Scenes </a></li>
+        <li class="Side__Item Side__Unselected"> <a href="../../docs/22/">22: Try Canvas Programming </a></li>
+        <li class="Side__Item Side__Unselected"> <a href="../../docs/23/">23: Fireworks </a></li>
+        <li class="Side__Item Side__Unselected"> <a href="../../docs/24/">24: Student&#39;s Choice: Do Something Creative! </a></li>
+        <li class="Side__Item Side__Unselected"> <a href="../../docs/25/">25: Last Page (rubric) </a></li>
+        <li class="Side__Item Side__Unselected"><a href="../../storepanels/">Local Storage Interface</a></li>
+</ul>
+</div>
+</div>
+<script>
+        const WORKBOOK_CONFIG = {
+            localstorename: "wbsp26",  
+            workbookId: "wbsp26_01",  
+            pageId:     "p09",            
+            savefilename: "wb_localstore_save.json",
+            savefilepath: "\/wb_localstore_save.json",sheetsURL: "https:\/\/script.google.com\/a\/macros\/wisc.edu\/s\/AKfycbzHki6o6swxZjbpZ4sYVMT5fqEjsPJtQJG440ouFr-pRy-q9Il4loO3Y9sP4tUsfFxSYg\/exec",
+            bookname2char: "01",
+            pageType: "uint64",
+        };
+</script><script src="../../js/localstore.js"></script><script src="../../js/check-protocol.js"></script>
+    </body>
+</html>

@@ -1,0 +1,249 @@
+<!DOCTYPE html>
+<html>
+    
+<!-- CS559 Workbook Pages - page content &copy; 2026, Michael Gleicher -->
+<!-- This page is part of a Workbook developed for the 
+    CS559 Computer Graphics Class at the University of Wisconsin
+    https://graphics.cs.wisc.edu/Courses/559-sp2026/ -->
+    <head>
+        <meta charset="UTF-8">
+        <link rel="stylesheet" href="../../css/workbook.css">
+        <script src="../../js/resizeIFrames.js"></script>
+    </head>
+    <body>
+        <div class="container container--outer"><div class="maincolumn">
+<main class="main" role="main">
+	<article class="post">
+		<header class="post__header"><h1 class="post__title">Page 23: Fireworks</h1>
+		</header>
+		<div class="content post__content clearfix"><p>This exercise is more challenging, but has advanced items. You should only try for advanced items after completing the rest of the workbook.</p>
+<p>You can see examples of past assignments at <a href="https://pages.graphics.cs.wisc.edu/559-sp23/gallery/wb02/#box-02-08-01---fireworks" target="_blank">2023 Fireworks Gallery</a> <a href="https://pages.graphics.cs.wisc.edu/559-sp22/gallery/gallery02/#box-8-1" target="_blank">2022 Fireworks Gallery</a> <a href="https://pages.graphics.cs.wisc.edu/559-sp21/gallery/wb02/#box-7-2" target="_blank">2021 Fireworks Gallery</a>.</p>
+<h2 id="exercise-2-fireworks">Exercise 2: Fireworks</h2>
+<p>
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+</p>
+<p>Put all your code into 
+<a href="../../for_students/01-23-01.js" class="box-html" data-tag="ex-fireworks">01-23-01.js</a>
+. You can edit <a href="../../for_students/01-23-01.html" class="box-html" data-tag="ex-fireworks">01-23-01.html</a> if you want to, but you shouldn&rsquo;t need to. You should use the canvas API to draw, not SVG.</p>
+<p>Your job is to make something that looks like fireworks.</p>
+<ol>
+<li>When the user clicks the mouse in the canvas (rectangle), a circle (a firework) starts at the bottom edge of the screen and travels to the mouse position.</li>
+<li>When the firework (circle) gets to the position of the click, it explodes. That is, it changes to a bunch of small squares that start moving outward from that position. They move until they get to the edge of the screen (or they can &ldquo;fade out&rdquo; - see the advanced features below) after a while.</li>
+<li>You need to be able to have multiple fireworks happening at the same time (the user should be able to click to shoot a new one before the first one is done).</li>
+<li>You should have the fireworks be different colors. The explosions should each be a different color (it&rsquo;s OK if the upwards particles all have the same color).</li>
+</ol>
+<p>You can start simple and add extra, more complex advanced features (to get an &ldquo;advanced&rdquo; grade):</p>
+<ul>
+<li>Have the explosion pieces fade out over time. They disappear before they get to the edge of the screen (unless they started close to the edge).</li>
+<li>Have the circles start at random locations on the ground (but make sure they &ldquo;explode&rdquo; at the mouse positions)</li>
+<li>Add random fireworks in addition to the ones created by user clicks.</li>
+<li>Make the fireworks follow projectile motion (have downward acceleration due to gravity) - this means that the fireworks move in parabolic arcs, not straight lines. (If you want to do this, you&rsquo;ll need to remember your high school physics).</li>
+</ul>
+<p>You can see some examples on the galleries page at at <a href="https://pages.graphics.cs.wisc.edu/559-sp23/gallery/wb02/#box-02-08-01---fireworks" target="_blank">2023 Fireworks Gallery</a> <a href="https://pages.graphics.cs.wisc.edu/559-sp22/gallery/gallery02/#box-8-1" target="_blank">2022 Fireworks Gallery</a> <a href="https://pages.graphics.cs.wisc.edu/559-sp21/gallery/wb02/#box-7-2" target="_blank">2021 Fireworks Gallery</a>.</p>
+
+
+<div class="">
+<details class="myexpand" >
+    <summary class="myexpand-head">Hints</summary>
+    <div class="markdown-inner myexpand-content">
+      <ul>
+<li>The rubric breaks the assignment into small steps. This can help you plan. Do each step before moving on to the next.</li>
+<li>Read the code on <a href="../../docs/21/">Page  21  (Interactive 2D Scenes)</a> for ideas.</li>
+<li>Your firework objects will probably want to store their target destination so they can check when they arrive.</li>
+<li>You may need to check if the object has past its goal - in case it doesn&rsquo;t hit it exactly.</li>
+<li>Your small (explosion pieces) may want to keep track of time so they can disappear or fade over time.</li>
+<li>Don&rsquo;t try to do the advanced features until you get the basics working.</li>
+</ul>
+
+    </div>
+</details>
+</div>
+
+<div id="box-01-23-01" style="border: 2px solid black; padding: 0px 5px 0px 5px; margin: 0;border-radius: 5px;">
+    <span class="boxframename">01-23-01</span>&nbsp;
+    <input type="checkbox" id="check-01-23-01">
+    &nbsp;<span class="boxframekind tooltip-trigger">rubric<span class="tooltip-box" style="text-align:left">
+Kinds of boxes:<br>
+<span ><b>view</b> - look at the box and experiment with it</span><br/>
+<span ><b>examine</b> - look at the code for the box</span><br/>
+<span ><b>edit</b> - change the box's content</span><br/>
+<span style="color: yellow;"><b>rubric</b> - several steps are suggested in the rubric</span>
+</span></span>&nbsp;&nbsp;
+        <a href=../../for_students/01-23-01.html class="boxtitlelink">01-23-01.html</a>
+        &nbsp;&nbsp;<a href="../../for_students/01-23-01.js" class="boxtitlelink">01-23-01.js</a>
+    <iframe
+        title="ex-fireworks"
+        src="../../for_students/01-23-01.html"
+        class="includebox includebox-standard"
+        width="100%"
+        height="100%"
+        scrolling="no"
+        frameborder="0"
+        id="box-iframe-01-23-01"
+    ></iframe>
+    <div class="box-rubric-container">
+        <table class="frame-rubric-table">
+            <thead><tr>
+                <td></td>
+                <td><span class="boxframekind tooltip-trigger">Kind<span class="tooltip-box" style="text-align:left">
+Kind of rubric items:<br/>
+<b>standard</b> - expected from all students<br/>
+<b>advanced</b> - used to get a better grade<br/>
+<b>creative</b> - an opportunity to do something creative<br/>
+<b>optional</b> - not required, but encouraged
+</span>
+</span></span></td>
+                <td>Description</td>
+            </tr></thead>
+        <tbody><tr>
+                <td><input type="checkbox" class="sitekey" id="check-01-23-01-0"></td>
+                <td>regular</td>
+                <td>user clicks mouse, firework shoots from the bottom towards mouse</td>
+            </tr><tr>
+                <td><input type="checkbox" class="sitekey" id="check-01-23-01-1"></td>
+                <td>regular</td>
+                <td>firework moves to mouse position over time</td>
+            </tr><tr>
+                <td><input type="checkbox" class="sitekey" id="check-01-23-01-2"></td>
+                <td>regular</td>
+                <td>firework disappears (explodes) when it gets to position</td>
+            </tr><tr>
+                <td><input type="checkbox" class="sitekey" id="check-01-23-01-3"></td>
+                <td>regular</td>
+                <td>small moving pieces appear where big one explodes</td>
+            </tr><tr>
+                <td><input type="checkbox" class="sitekey" id="check-01-23-01-4"></td>
+                <td>regular</td>
+                <td>pieces move outward from explosion</td>
+            </tr><tr>
+                <td><input type="checkbox" class="sitekey" id="check-01-23-01-5"></td>
+                <td>regular</td>
+                <td>multiple fireworks at once (if user clicks quickly)</td>
+            </tr><tr>
+                <td><input type="checkbox" class="sitekey" id="check-01-23-01-6"></td>
+                <td>regular</td>
+                <td>fireworks are different colors</td>
+            </tr><tr>
+                <td><input type="checkbox" class="sitekey" id="check-01-23-01-7"></td>
+                <td>advanced</td>
+                <td>explosions fade out (or disappear) after a distance</td>
+            </tr><tr>
+                <td><input type="checkbox" class="sitekey" id="check-01-23-01-8"></td>
+                <td>advanced</td>
+                <td>fireworks start from random locations at bottom</td>
+            </tr><tr>
+                <td><input type="checkbox" class="sitekey" id="check-01-23-01-9"></td>
+                <td>advanced</td>
+                <td>random fireworks in addition to user clicks</td>
+            </tr><tr>
+                <td><input type="checkbox" class="sitekey" id="check-01-23-01-10"></td>
+                <td>advanced</td>
+                <td>projectile motion</td>
+            </tr><tr>
+                <td><input type="checkbox" class="sitekey" id="check-01-23-01-11"></td>
+                <td>creative</td>
+                <td>Creative Fireworks</td>
+            </tr></tbody>
+        </table>
+    </div>
+</div>
+<a href="../../docs/24/" class="Next__Page">Next: Page &nbsp;24&nbsp;-&nbsp;Student&#39;s Choice: Do Something Creative!</a>
+
+		</div>
+	</article>
+</main>
+
+                </div>
+                    <div class="sidebar">
+<h2 class="Side_Title">Workbook 1: Web Graphics and Class Basics</h2>
+<p class="Side__Note">Pages:</p>
+<ul class="Side__List">
+    <li class="Side__Item Side__Unselected"><a href="../../">Index (Introduction)</a></li>
+        <li class="Side__Item Side__Unselected"> <a href="../../docs/01/">1: Localstore: How Workbooks (and Webpages) Save Information </a></li>
+        <li class="Side__Item Side__Unselected"> <a href="../../docs/02/">2: How Workbooks Work </a></li>
+        <li class="Side__Item Side__Unselected"> <a href="../../docs/03/">3: HTML and CS559 </a></li>
+        <li class="Side__Item Side__Unselected"> <a href="../../docs/04/">4: HTML Basics </a></li>
+        <li class="Side__Item Side__Unselected"> <a href="../../docs/05/">5: Javascript </a></li>
+        <li class="Side__Item Side__Unselected"> <a href="../../docs/06/">6: HTML and JavaScript </a></li>
+        <li class="Side__Item Side__Unselected"> <a href="../../docs/07/">7: Doing things to HTML </a></li>
+        <li class="Side__Item Side__Unselected"> <a href="../../docs/08/">8: Displays and Frame Rate </a></li>
+        <li class="Side__Item Side__Unselected"> <a href="../../docs/09/">9: Animation Loops </a></li>
+        <li class="Side__Item Side__Unselected"> <a href="../../docs/10/">10: Animation Loops: Timing </a></li>
+        <li class="Side__Item Side__Unselected"> <a href="../../docs/11/">11: Try it Yourself </a></li>
+        <li class="Side__Item Side__Unselected"> <a href="../../docs/12/">12: Advanced Items </a></li>
+        <li class="Side__Item Side__Unselected"> <a href="../../docs/13/">13: Graphics101: Some Foundations </a></li>
+        <li class="Side__Item Side__Unselected"> <a href="../../docs/14/">14: Web Graphics APIs </a></li>
+        <li class="Side__Item Side__Unselected"> <a href="../../docs/15/">15: Drawing with Canvas </a></li>
+        <li class="Side__Item Side__Unselected"> <a href="../../docs/16/">16: Pens and Paths </a></li>
+        <li class="Side__Item Side__Unselected"> <a href="../../docs/17/">17: Polygons: Inside and Out </a></li>
+        <li class="Side__Item Side__Unselected"> <a href="../../docs/18/">18: Where did I draw </a></li>
+        <li class="Side__Item Side__Unselected"> <a href="../../docs/19/">19: Canvas Drawing: Your Turn </a></li>
+        <li class="Side__Item Side__Unselected"> <a href="../../docs/20/">20: Animation and Interaction with SVG and Canvas </a></li>
+        <li class="Side__Item Side__Unselected"> <a href="../../docs/21/">21: Interactive 2D Scenes </a></li>
+        <li class="Side__Item Side__Unselected"> <a href="../../docs/22/">22: Try Canvas Programming </a></li>
+        <li class="Side__Item Side__Selected"> 23: Fireworks </li>
+        <li class="Side__Item Side__Unselected"> <a href="../../docs/24/">24: Student&#39;s Choice: Do Something Creative! </a></li>
+        <li class="Side__Item Side__Unselected"> <a href="../../docs/25/">25: Last Page (rubric) </a></li>
+        <li class="Side__Item Side__Unselected"><a href="../../storepanels/">Local Storage Interface</a></li>
+</ul>
+</div>
+</div>
+<script>
+        const WORKBOOK_CONFIG = {
+            localstorename: "wbsp26",  
+            workbookId: "wbsp26_01",  
+            pageId:     "p23",            
+            savefilename: "wb_localstore_save.json",
+            savefilepath: "\/wb_localstore_save.json",sheetsURL: "https:\/\/script.google.com\/a\/macros\/wisc.edu\/s\/AKfycbzHki6o6swxZjbpZ4sYVMT5fqEjsPJtQJG440ouFr-pRy-q9Il4loO3Y9sP4tUsfFxSYg\/exec",
+            bookname2char: "01",
+            pageType: "uint64",
+        };
+</script><script src="../../js/localstore.js"></script><script src="../../js/check-protocol.js"></script>
+    </body>
+</html>

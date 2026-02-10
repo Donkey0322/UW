@@ -1,0 +1,295 @@
+<!DOCTYPE html>
+<html>
+    
+<!-- CS559 Workbook Pages - page content &copy; 2026, Michael Gleicher -->
+<!-- This page is part of a Workbook developed for the 
+    CS559 Computer Graphics Class at the University of Wisconsin
+    https://graphics.cs.wisc.edu/Courses/559-sp2026/ -->
+    <head>
+        <meta charset="UTF-8">
+        <link rel="stylesheet" href="../../css/workbook.css">
+        <script src="../../js/resizeIFrames.js"></script>
+    </head>
+    <body>
+        <div class="container container--outer"><div class="maincolumn">
+<main class="main" role="main">
+	<article class="post">
+		<header class="post__header"><h1 class="post__title">Page 10: Animation Loops: Timing</h1>
+		</header>
+		<div class="content post__content clearfix"><h2 id="animation-loop-and-event-loop-review">Animation Loop and Event Loop Review</h2>
+<p>The browser needs to respond to the user, so it runs an <em>event loop:</em> it keeps a queue of events, and processes each one in turn. For each event the browser can run piece of a program. Code runs in response to an event happening.
+This is important in the web browser, because we want the browser to do
+other things, rather than just waiting around for the user to do something.
+Therefore, most web programming is event-based.</p>
+<p>If we tried to make a long-running loop, we would have to check for events. Instead, web programs do work in small pieces and return control to the browser event loop. If they have more work to do, they schedule an event.</p>
+<p><code>RequestAnimationFrame</code> requests an &ldquo;event&rdquo; for the next
+screen redraw - it&rsquo;s basically saying &ldquo;call this function in a few milliseconds, after the user has seen everything that has been drawn already&rdquo;.
+The exact rate is not constant (it&rsquo;s when the browser thinks it is time to repaint).</p>
+<p>While <code>requestAnimationFrame</code> allows us to avoid having events that are &ldquo;too fast&rdquo; for redraw, it doesn&rsquo;t provide control over how fast these events happen. If we want control over timing: to make things move at a specific rate (that is not tied to the computer) or if we want to adjust if the computer can&rsquo;t keep up, we need to explicitly consider time.</p>
+<p>Consider this trivial example (from the previous page):
+<input type="range" min="0" max="120" id="slr"><br/>
+<div class="inline-js-div">
+    <div class="highlight"><div style="color:#272822;background-color:#fafafa;-moz-tab-size:4;-o-tab-size:4;tab-size:4;">
+<table style="border-spacing:0;padding:0;margin:0;border:0;"><tr><td style="vertical-align:top;padding:0;margin:0;border:0;">
+<pre tabindex="0" style="color:#272822;background-color:#fafafa;-moz-tab-size:4;-o-tab-size:4;tab-size:4;"><code><span style="white-space:pre;-webkit-user-select:none;user-select:none;margin-right:0.4em;padding:0 0.4em 0 0.4em;color:#7f7f7f">1
+</span><span style="white-space:pre;-webkit-user-select:none;user-select:none;margin-right:0.4em;padding:0 0.4em 0 0.4em;color:#7f7f7f">2
+</span><span style="white-space:pre;-webkit-user-select:none;user-select:none;margin-right:0.4em;padding:0 0.4em 0 0.4em;color:#7f7f7f">3
+</span><span style="white-space:pre;-webkit-user-select:none;user-select:none;margin-right:0.4em;padding:0 0.4em 0 0.4em;color:#7f7f7f">4
+</span><span style="white-space:pre;-webkit-user-select:none;user-select:none;margin-right:0.4em;padding:0 0.4em 0 0.4em;color:#7f7f7f">5
+</span><span style="white-space:pre;-webkit-user-select:none;user-select:none;margin-right:0.4em;padding:0 0.4em 0 0.4em;color:#7f7f7f">6
+</span></code></pre></td>
+<td style="vertical-align:top;padding:0;margin:0;border:0;;width:100%">
+<pre tabindex="0" style="color:#272822;background-color:#fafafa;-moz-tab-size:4;-o-tab-size:4;tab-size:4;"><code class="language-javascript" data-lang="javascript"><span style="display:flex;"><span><span style="color:#00a8c8">function</span> <span style="color:#75af00">advanceRAF</span><span style="color:#111">()</span> <span style="color:#111">{</span>
+</span></span><span style="display:flex;"><span>  <span style="color:#00a8c8">let</span> <span style="color:#75af00">v</span> <span style="color:#f92672">=</span> <span style="color:#111">(</span><span style="color:#111">Number</span><span style="color:#111">(</span><span style="color:#75af00">slr</span><span style="color:#111">.</span><span style="color:#75af00">value</span><span style="color:#111">)</span><span style="color:#f92672">+</span><span style="color:#ae81ff">1</span><span style="color:#111">)</span> <span style="color:#f92672">%</span> <span style="color:#ae81ff">120</span><span style="color:#111">;</span>
+</span></span><span style="display:flex;"><span>  <span style="color:#75af00">slr</span><span style="color:#111">.</span><span style="color:#75af00">value</span> <span style="color:#f92672">=</span> <span style="color:#75af00">v</span><span style="color:#111">;</span>
+</span></span><span style="display:flex;"><span>  <span style="color:#75af00">requestAnimationFrame</span><span style="color:#111">(</span><span style="color:#75af00">advanceRAF</span><span style="color:#111">);</span>
+</span></span><span style="display:flex;"><span><span style="color:#111">}</span>
+</span></span><span style="display:flex;"><span><span style="color:#75af00">advanceRAF</span><span style="color:#111">();</span></span></span></code></pre></td></tr></table>
+</div>
+</div>
+</div>
+<script>
+
+function advanceRAF() {
+  let v = (Number(slr.value)+1) % 120;
+  slr.value = v;
+  requestAnimationFrame(advanceRAF);
+}
+advanceRAF();
+
+</script></p>
+<p>Problems:</p>
+<ol>
+<li>On my monitor with a 60fps refresh rate, it will take 2 seconds for the slider to go from end to end. On my laptop screen, it will take 1 second. I have no idea how long it will take on your computer.</li>
+<li>If the computer slows down (for example, the browser is processing so many events that it can&rsquo;t keep up with the 120 hz update), it might take longer than 1 or 2 seconds to go through the loop. The slider will slow down as the computer slows down. The frame rate might not be even.</li>
+</ol>
+<p>To fix this, we need to measure time between iterations of the loop. For the slider, we will move the slider forward based on how much time has elapsed. We&rsquo;ll use real &ldquo;clock time&rdquo;, rather than the (unpredictable and unreliable) inter-frame time.</p>
+<h2 id="keeping-time">Keeping Time</h2>
+<p>So far, we&rsquo;ve been using <code>RequestAnimationFrame</code> to create a &ldquo;loop&rdquo; - which goes as fast as it can.
+What if we want control over how fast things go?</p>
+<p>Above, we said that <code>RequestAnimationFrame</code> generates an event some time in the future. The expected timing depends on the computer - not the program. The actual timing might be longer if the computer is slow, or busy doing other things). The key thing is we cannot count on <code>RequestAnimationFrame</code> calling us at a constant rate, or at a known rate. If we want things to move evenly, or we want things to take a certain amount of time, we need to be more careful.</p>
+<p>The basic idea is that we look at the actual time (by checking the clock) to see how much time has elapsed. In old code, we would check the actual clock time using <code>performance.now()</code> - which returns the clock time. You may see this in old workbook code. Since almost everything that uses <code>RequestAnimationFrame</code> needed to access the time, it now passes a time value as an argument to the function that gets called.</p>
+<p>Technically, all of the examples so far have a type error, because the function passed to <code>RequestAnimationFrame</code> should take an argument. So rather than something like this:</p>
+<div class="highlight"><div style="color:#272822;background-color:#fafafa;-moz-tab-size:4;-o-tab-size:4;tab-size:4;">
+<table style="border-spacing:0;padding:0;margin:0;border:0;"><tr><td style="vertical-align:top;padding:0;margin:0;border:0;">
+<pre tabindex="0" style="color:#272822;background-color:#fafafa;-moz-tab-size:4;-o-tab-size:4;tab-size:4;"><code><span style="white-space:pre;-webkit-user-select:none;user-select:none;margin-right:0.4em;padding:0 0.4em 0 0.4em;color:#7f7f7f">1
+</span></code></pre></td>
+<td style="vertical-align:top;padding:0;margin:0;border:0;;width:100%">
+<pre tabindex="0" style="color:#272822;background-color:#fafafa;-moz-tab-size:4;-o-tab-size:4;tab-size:4;"><code class="language-javascript" data-lang="javascript"><span style="display:flex;"><span><span style="color:#111">window</span><span style="color:#111">.</span><span style="color:#75af00">requestAnimationFrame</span><span style="color:#111">(</span> <span style="color:#00a8c8">function</span><span style="color:#111">()</span> <span style="color:#111">{</span> <span style="color:#75715e">/* do something */</span><span style="color:#111">}</span> <span style="color:#111">);</span></span></span></code></pre></td></tr></table>
+</div>
+</div>
+it should be
+<div class="highlight"><div style="color:#272822;background-color:#fafafa;-moz-tab-size:4;-o-tab-size:4;tab-size:4;">
+<table style="border-spacing:0;padding:0;margin:0;border:0;"><tr><td style="vertical-align:top;padding:0;margin:0;border:0;">
+<pre tabindex="0" style="color:#272822;background-color:#fafafa;-moz-tab-size:4;-o-tab-size:4;tab-size:4;"><code><span style="white-space:pre;-webkit-user-select:none;user-select:none;margin-right:0.4em;padding:0 0.4em 0 0.4em;color:#7f7f7f">1
+</span></code></pre></td>
+<td style="vertical-align:top;padding:0;margin:0;border:0;;width:100%">
+<pre tabindex="0" style="color:#272822;background-color:#fafafa;-moz-tab-size:4;-o-tab-size:4;tab-size:4;"><code class="language-javascript" data-lang="javascript"><span style="display:flex;"><span><span style="color:#111">window</span><span style="color:#111">.</span><span style="color:#75af00">requestAnimationFrame</span><span style="color:#111">(</span> <span style="color:#00a8c8">function</span><span style="color:#111">(</span><span style="color:#75af00">time</span><span style="color:#111">)</span> <span style="color:#111">{</span> <span style="color:#75715e">/* do something */</span><span style="color:#111">}</span> <span style="color:#111">);</span></span></span></code></pre></td></tr></table>
+</div>
+</div>
+
+
+<div class="expandbox">
+<details class="myexpand" >
+    <summary class="myexpand-head">Aside: Timing in requestAnimationFrame</summary>
+    <div class="markdown-inner myexpand-content">
+      <p>The prefered way to use the time is to use the parameter passed to the <code>requestAnimationFrame</code> callback. The alternative is to explicitly check what time it is. There are (at least) two different functions you can use to get the time with millisecond accuracy: <code>Date.now</code> and <code>performance.now</code>.</p>
+<p>There are differences: <code>performance.now</code> gives a floating point number, which might give more resolution than milliseconds; <code>Date.now</code> is tied to the system clock, so might change if the system clock is updated. <code>Date.now</code> is tied to the actual time, whereas <code>performance.now</code> is relative to when the page was loaded.</p>
+<p>In the original versions of the workbooks, we preferred <code>performance.now</code> beacause it made the use of &ldquo;clock time&rdquo; explicit. There are subtle technical advantages to using the parameter to <code>requestAnimationFrame</code> and it is simpler, so we prefer that now.</p>
+
+    </div>
+</details>
+</div>
+<p>There are many ways to make use of the time stamp. The most common pattern is to remember the previous time stamp and see how much time has elapsed, and &ldquo;advance&rdquo; things by an appropriate amount.</p>
+<p>Here is a simple example. We would like to have the speed of the motion of the slider be such that it takes 1 second for the slider to cover its distance. This is implemented in three different ways:</p>
+<ol>
+<li>We assume that each iteration take 16ms and hope for the best. If the computer slows down, or gets busy or runs at a different rate, you get a different result.</li>
+<li>We look at how long it has been since the last step, and move the slider accordingly.</li>
+<li>We look at the total time the program has been running, and base the position on that (so it wraps around every second)</li>
+</ol>
+<p>There is actually another catch: because the slider actually moves in steps, we end up with rounding errors. The default sliders have 100 steps. If we assume 1/60th of a second, this means each step should move the slider 1/60th of the overall distance, or 1.6 - which gets rounded up to 2. If you have a 60hz browser (like my laptop) things appear to go too fast. If you have a 30hz computer (3.3 gets rounded down to 3), things go too slow.</p>
+<p>So, even though all of these sliders should move the length of the slider in 1 second, they will all appear different. In fact, the top 2 will look different on different computers!</p>
+<p>
+
+<div id="box-01-10-01" style="border: 2px solid black; padding: 0px 5px 0px 5px; margin: 0;border-radius: 5px;">
+    <span class="boxframename">01-10-01</span>&nbsp;
+    <input type="checkbox" id="check-01-10-01">
+    &nbsp;<span class="boxframekind tooltip-trigger">view<span class="tooltip-box" style="text-align:left">
+Kinds of boxes:<br>
+<span style="color: yellow;"><b>view</b> - look at the box and experiment with it</span><br/>
+<span ><b>examine</b> - look at the code for the box</span><br/>
+<span ><b>edit</b> - change the box's content</span><br/>
+<span ><b>rubric</b> - several steps are suggested in the rubric</span>
+</span></span>&nbsp;&nbsp;
+        <a href=../../for_students/01-10-01.html class="boxtitlelink">01-10-01.html</a>
+    <iframe
+        title="eg-time"
+        src="../../for_students/01-10-01.html"
+        class="includebox includebox-standard"
+        width="100%"
+        height="100%"
+        scrolling="no"
+        frameborder="0"
+        id="box-iframe-01-10-01"
+    ></iframe>
+</div></p>
+<p>So, what do you do? You must be careful with time. Do not assume the frame rate is constant (do not use strategy #1). Keep track of time, and move things accordingly. There is a reason why the &ldquo;compute deltas&rdquo; strategy (strategy #2, sliders 2,5,6) is advantageous. We&rsquo;ll see it in the next box.</p>
+<p>But make sure you understand the code in <a href="../../for_students/01-10-01.html" class="box-html" data-tag="eg-time">01-10-01.html</a>. You will write lots of code like this over the course of the semester.</p>
+<h2 id="why-time-deltas">Why time deltas?</h2>
+<p>Here is an example of why you might want to use the &ldquo;time delta&rdquo; strategy rather than just using a &ldquo;global time.&rdquo; Here we mix box 3 and 4 to add a stop button. Notice what happens when you turn things off and back on - because the global time kept going when things were stopped, the slider &ldquo;jumps&rdquo; to a new position!</p>
+<p>
+
+
+
+
+
+<div id="box-01-10-02" style="border: 2px solid black; padding: 0px 5px 0px 5px; margin: 0;border-radius: 5px;">
+    <span class="boxframename">01-10-02</span>&nbsp;
+    <input type="checkbox" id="check-01-10-02">
+    &nbsp;<span class="boxframekind tooltip-trigger">rubric<span class="tooltip-box" style="text-align:left">
+Kinds of boxes:<br>
+<span ><b>view</b> - look at the box and experiment with it</span><br/>
+<span ><b>examine</b> - look at the code for the box</span><br/>
+<span ><b>edit</b> - change the box's content</span><br/>
+<span style="color: yellow;"><b>rubric</b> - several steps are suggested in the rubric</span>
+</span></span>&nbsp;&nbsp;
+        <a href=../../for_students/01-10-02.html class="boxtitlelink">01-10-02.html</a>
+    <iframe
+        title="ex-time"
+        src="../../for_students/01-10-02.html"
+        class="includebox includebox-standard"
+        width="100%"
+        height="100%"
+        scrolling="no"
+        frameborder="0"
+        id="box-iframe-01-10-02"
+    ></iframe>
+    <div class="box-rubric-container">
+        <table class="frame-rubric-table">
+            <thead><tr>
+                <td></td>
+                <td><span class="boxframekind tooltip-trigger">Kind<span class="tooltip-box" style="text-align:left">
+Kind of rubric items:<br/>
+<b>standard</b> - expected from all students<br/>
+<b>advanced</b> - used to get a better grade<br/>
+<b>creative</b> - an opportunity to do something creative<br/>
+<b>optional</b> - not required, but encouraged
+</span>
+</span></span></td>
+                <td>Description</td>
+            </tr></thead>
+        <tbody><tr>
+                <td><input type="checkbox" class="sitekey" id="check-01-10-02-0"></td>
+                <td>regular</td>
+                <td>change slider speed to half</td>
+            </tr></tbody>
+        </table>
+    </div>
+</div></p>
+<p>Of course, you could do something to avoid the jumps even with the global clock (for example, by appropriately resetting the start time).</p>
+<p>Again, make sure you understand this code (in <a href="../../for_students/01-10-02.html" class="box-html" data-tag="ex-time">01-10-02.html</a>). Later in the workbook, we will use strategies like this to make graphics move.</p>
+<p>Also, notice that the loops run even if the sliders aren&rsquo;t being updated. In the real world, this may be a bad idea, since it is wasteful.</p>
+<p>To make sure you&rsquo;re still paying attention, and you understand what&rsquo;s going on, modify the JavaScript code in <a href="../../for_students/01-10-02.html" class="box-html" data-tag="ex-time">01-10-02.html</a> so that both the sliders move at half their current speed. Hint: you should only have to edit lines 27 and 51.</p>
+<h2 id="intentionally-annoying">Intentionally Annoying&hellip;</h2>
+<p>This example makes text blink, because sliders were getting boring.</p>
+<p>From a technique perspective, the important point is the idea of controlling for timing (as discussed above).
+Because <code>window.requestAnimationFrame</code> doesn&rsquo;t provide a constant rate,
+we need to check the actual &ldquo;clock&rdquo; time to see if enough time has passed.</p>
+<p>
+
+<div id="box-01-10-03" style="border: 2px solid black; padding: 0px 5px 0px 5px; margin: 0;border-radius: 5px;">
+    <span class="boxframename">01-10-03</span>&nbsp;
+    <input type="checkbox" id="check-01-10-03">
+    &nbsp;<span class="boxframekind tooltip-trigger">view<span class="tooltip-box" style="text-align:left">
+Kinds of boxes:<br>
+<span style="color: yellow;"><b>view</b> - look at the box and experiment with it</span><br/>
+<span ><b>examine</b> - look at the code for the box</span><br/>
+<span ><b>edit</b> - change the box's content</span><br/>
+<span ><b>rubric</b> - several steps are suggested in the rubric</span>
+</span></span>&nbsp;&nbsp;
+        <a href=../../for_students/01-10-03.html class="boxtitlelink">01-10-03.html</a>
+        &nbsp;&nbsp;<a href="../../for_students/01-10-03.js" class="boxtitlelink">01-10-03.js</a>
+    <iframe
+        title="eg-blink"
+        src="../../for_students/01-10-03.html"
+        class="includebox includebox-standard"
+        width="100%"
+        height="100%"
+        scrolling="no"
+        frameborder="0"
+        id="box-iframe-01-10-03"
+    ></iframe>
+</div></p>
+<p>The box 
+<a href="../../for_students/01-10-03.js" class="box-html" data-tag="eg-blink">01-10-03.js</a>
+ is an important example to read.
+It makes use of closures and other functional programming tricks.
+And it uses the &ldquo;clock time&rdquo; to control speed, independently of how fast
+<code>window.requestAnimationFrame</code> triggers events. These are the kinds of
+techniques you will use a lot when we do graphics programming.
+But, you won&rsquo;t have to wait that long. You&rsquo;ll get some things to try
+on the <a href="../../docs/11/" class="Next__Page">Next Page</a>.</p>
+<h2 id="how-does-this-connect-to-buffering">How does this connect to buffering?</h2>
+<p>On <a href="../../docs/08/">Page &nbsp;8&nbsp; (Displays and Frame Rate)</a> we talked about the concept of buffering. Now that we&rsquo;ve seen how the web browser handles timing, we can connect the programs we write to the concepts.</p>
+<p>The actual mechanics of the browser use a more complicated buffering mechanism (there is a third buffer). But here is an explanation that is good enough&hellip;</p>
+<ol>
+<li>When we make a change to the web page, it happens in the back buffer. In fact, some of those changes only happen when the event loop has control and can turn changes to the document (DOM) to changes in the image that is shown.</li>
+<li>The event loop takes care of the &ldquo;swap&rdquo; (making the back buffer visible). Technically, it doesn&rsquo;t swap: it &ldquo;composites&rdquo; the back buffer onto the front buffer. This allows it to &ldquo;add&rdquo; images together (rather than erasing everything every time). Important point: if the event loop doesn&rsquo;t have control, it cannot make the contents of the back buffer visible.</li>
+<li><code>requestAnimationFrame</code> schedules an event for after the next &ldquo;swap&rdquo; event happens.</li>
+</ol>
+<h2 id="onward">Onward&hellip;</h2>
+<p>Enough about how we make things move. Let&rsquo;s move on to letting you try it yourself&hellip;</p>
+<a href="../../docs/11/" class="Next__Page">Next: Page &nbsp;11&nbsp;-&nbsp;Try it Yourself</a>
+
+		</div>
+	</article>
+</main>
+
+                </div>
+                    <div class="sidebar">
+<h2 class="Side_Title">Workbook 1: Web Graphics and Class Basics</h2>
+<p class="Side__Note">Pages:</p>
+<ul class="Side__List">
+    <li class="Side__Item Side__Unselected"><a href="../../">Index (Introduction)</a></li>
+        <li class="Side__Item Side__Unselected"> <a href="../../docs/01/">1: Localstore: How Workbooks (and Webpages) Save Information </a></li>
+        <li class="Side__Item Side__Unselected"> <a href="../../docs/02/">2: How Workbooks Work </a></li>
+        <li class="Side__Item Side__Unselected"> <a href="../../docs/03/">3: HTML and CS559 </a></li>
+        <li class="Side__Item Side__Unselected"> <a href="../../docs/04/">4: HTML Basics </a></li>
+        <li class="Side__Item Side__Unselected"> <a href="../../docs/05/">5: Javascript </a></li>
+        <li class="Side__Item Side__Unselected"> <a href="../../docs/06/">6: HTML and JavaScript </a></li>
+        <li class="Side__Item Side__Unselected"> <a href="../../docs/07/">7: Doing things to HTML </a></li>
+        <li class="Side__Item Side__Unselected"> <a href="../../docs/08/">8: Displays and Frame Rate </a></li>
+        <li class="Side__Item Side__Unselected"> <a href="../../docs/09/">9: Animation Loops </a></li>
+        <li class="Side__Item Side__Selected"> 10: Animation Loops: Timing </li>
+        <li class="Side__Item Side__Unselected"> <a href="../../docs/11/">11: Try it Yourself </a></li>
+        <li class="Side__Item Side__Unselected"> <a href="../../docs/12/">12: Advanced Items </a></li>
+        <li class="Side__Item Side__Unselected"> <a href="../../docs/13/">13: Graphics101: Some Foundations </a></li>
+        <li class="Side__Item Side__Unselected"> <a href="../../docs/14/">14: Web Graphics APIs </a></li>
+        <li class="Side__Item Side__Unselected"> <a href="../../docs/15/">15: Drawing with Canvas </a></li>
+        <li class="Side__Item Side__Unselected"> <a href="../../docs/16/">16: Pens and Paths </a></li>
+        <li class="Side__Item Side__Unselected"> <a href="../../docs/17/">17: Polygons: Inside and Out </a></li>
+        <li class="Side__Item Side__Unselected"> <a href="../../docs/18/">18: Where did I draw </a></li>
+        <li class="Side__Item Side__Unselected"> <a href="../../docs/19/">19: Canvas Drawing: Your Turn </a></li>
+        <li class="Side__Item Side__Unselected"> <a href="../../docs/20/">20: Animation and Interaction with SVG and Canvas </a></li>
+        <li class="Side__Item Side__Unselected"> <a href="../../docs/21/">21: Interactive 2D Scenes </a></li>
+        <li class="Side__Item Side__Unselected"> <a href="../../docs/22/">22: Try Canvas Programming </a></li>
+        <li class="Side__Item Side__Unselected"> <a href="../../docs/23/">23: Fireworks </a></li>
+        <li class="Side__Item Side__Unselected"> <a href="../../docs/24/">24: Student&#39;s Choice: Do Something Creative! </a></li>
+        <li class="Side__Item Side__Unselected"> <a href="../../docs/25/">25: Last Page (rubric) </a></li>
+        <li class="Side__Item Side__Unselected"><a href="../../storepanels/">Local Storage Interface</a></li>
+</ul>
+</div>
+</div>
+<script>
+        const WORKBOOK_CONFIG = {
+            localstorename: "wbsp26",  
+            workbookId: "wbsp26_01",  
+            pageId:     "p10",            
+            savefilename: "wb_localstore_save.json",
+            savefilepath: "\/wb_localstore_save.json",sheetsURL: "https:\/\/script.google.com\/a\/macros\/wisc.edu\/s\/AKfycbzHki6o6swxZjbpZ4sYVMT5fqEjsPJtQJG440ouFr-pRy-q9Il4loO3Y9sP4tUsfFxSYg\/exec",
+            bookname2char: "01",
+            pageType: "uint64",
+        };
+</script><script src="../../js/localstore.js"></script><script src="../../js/check-protocol.js"></script>
+    </body>
+</html>

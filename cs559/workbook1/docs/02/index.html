@@ -1,0 +1,256 @@
+<!DOCTYPE html>
+<html>
+    
+<!-- CS559 Workbook Pages - page content &copy; 2026, Michael Gleicher -->
+<!-- This page is part of a Workbook developed for the 
+    CS559 Computer Graphics Class at the University of Wisconsin
+    https://graphics.cs.wisc.edu/Courses/559-sp2026/ -->
+    <head>
+        <meta charset="UTF-8">
+        <link rel="stylesheet" href="../../css/workbook.css">
+        <script src="../../js/resizeIFrames.js"></script>
+    </head>
+    <body>
+        <div class="container container--outer"><div class="maincolumn">
+<main class="main" role="main">
+	<article class="post">
+		<header class="post__header"><h1 class="post__title">Page 2: How Workbooks Work</h1>
+		</header>
+		<div class="content post__content clearfix"><p>This page will explain a bit about how the workbooks are organized so you will have a better sense of what to do.</p>
+<p>As you&rsquo;ve probably already figured out, a Workbook is a miniature web site that is a mixture of assignments, tutorials, demonstrations, and reading material. Most of the work in class is within these workbooks. We&rsquo;ll have a workbook for each module.</p>
+<p>If you&rsquo;re seeing this page, you&rsquo;ve been able to start a web server on your own computer to serve the workbook pages, and have gotten through at least a few pages.</p>
+<p>The workbook process (you&rsquo;ve already done steps 1-3):</p>
+<ol>
+<li>You use the special GitHub classroom link to make yourself a respository on GitHub that is your own personal copy of the workbook.</li>
+<li>You clone this repository to your computer.</li>
+<li>You open the workbook in <span class="tooltip-trigger">
+    Visual Studio Code
+    <span class="tooltip-box">
+        We recommend Visual Studio Code. If you are experienced enough to have a different opinion, that&rsquo;s OK.
+    </span>
+</span>
+ and start <span class="tooltip-trigger">
+    Live Server
+    <span class="tooltip-box">
+        We strongly recommend Live Server.
+    </span>
+</span>
+. (or<span class="tooltip-trigger">
+    something else
+    <span class="tooltip-box">
+        If you use a different web server, you need to make sure you are consistent in the domain it uses so that the <code>localstore</code> works to save your form elements.)
+    </span>
+</span>
+)</li>
+<li>You do the &ldquo;work&rdquo; of the workbook. That means reading, experimenting with demonstrations, filling in web form elements (type-in boxes, checkboxes, etc.), and completing &ldquo;boxes&rdquo; by editing files in the <code>for_students</code> directory.</li>
+<li>Periodically, while doing the work (#4), you should &ldquo;checkpoint&rdquo; it. For the web forms, you should write out the JSON file and Submit the checkpoint (see <a href="../../docs/01/">Page &nbsp;1&nbsp; (Localstore: How Workbooks (and Webpages) Save Information)</a> for details). For the changes to files, you should use GIT to commit and push the repository back to GitHub.</li>
+<li>When you are done, you go to the <a href="../../docs/25/">Page &nbsp;25&nbsp; (Last Page (rubric))</a> where you are instructed on how to finalize the workbook and submit it. This is similar to making a checkpoint. There&rsquo;s a check</li>
+</ol>
+<h2 id="working-on-workbooks">Working on Workbooks</h2>
+<p>Workbooks consist of a series of pages. There is always an &ldquo;index&rdquo; page. This is where you start. Then there is a series of &ldquo;regular&rdquo; pages for you to read. These will be numbered, and they will be linked together (so each one will lead to the next). You can see the list of pages in the &ldquo;navigation&rdquo; sidebar (which should be in the upper right corner). These pages will be in the <code>docs</code> directory of the workbook. You are welcome to look at the html for these files, but you generally don&rsquo;t have to.</p>
+<p>The workbook pages will contain &ldquo;boxes&rdquo;. These boxes contain examples that you should look at. Some of them you will just need to read (you will read code in order to learn how it works). Often, you will be asked to change the contents of these boxes. The contents of the boxes will be in the <code>for_students</code> directory. You should avoid changing files that are outside of the <code>for_students</code> directory. If you change a file (in the <code>for_students</code> directory) you need to commit these changes and push them back to GitHub for us to see the changes (see the <a href="https://cs559.github.io/559Tutorials/tools-and-setup/git559/" target="_blank">Git and GitHub in CS559</a> page if you don&rsquo;t understand commit and push).</p>
+<p>Sometimes, we will ask you to add files to a workbook. When you add a file, put it into the <code>for_students</code> directory (or a subdirectory of it). Don&rsquo;t forget to use <code>git add</code> to add the file to the repository so you can commit and push it to GitHub. You will need to add files for this workbook for one of the boxes.</p>
+<p>You should work through the pages and their boxes in order.</p>
+<p>And when you&rsquo;re done, don&rsquo;t forget to commit your work and push it back to the GitHub repo that GitHub classroom made for you!</p>
+<h2 id="repository-organization">Repository Organization</h2>
+<p>All workbooks have the same structure.</p>
+<ul>
+<li>The repository directory (root) is where you should start the web server. Use this directory for &ldquo;Open Folder&rdquo; in Visual Studio Code.</li>
+<li>The <code>index.html</code> file in the root is the main starting point. It&rsquo;s where you should start your web browser.</li>
+<li>The <code>docs</code> directory has the pages of the workbook. Students shouldn&rsquo;t need to edit these files. Students can look at things in this directory, but shouldn&rsquo;t need to. These pages access other, easier to read pages in the <code>for_students</code> directory.</li>
+<li>The <code>for_students</code> directory is the place where the files students work on go. Students should avoid editing files outside of this directory, and should only add files in this directory. The <code>docs</code> pages will provide pointers and instructions.</li>
+<li>The <code>libs</code> directory contains libraries that the various programs use. Students shouldn&rsquo;t need to change anything in this directory, but might need to look at it to learn how to use it from their programs (which will go into <code>for_students</code>).</li>
+<li>The <code>css</code> and <code>js</code> folders have files used to make the workbook pages work - nothing students need to look at.</li>
+</ul>
+<h2 id="boxes">Boxes</h2>
+<p>The actual web page you are looking at is the file <code>index.html</code> in the <code> 02</code> directory inside of the <code>docs</code> directory in the workbook. You might want to try to find the file to see where it is. The reason for the funny naming is that this page was automatically generated using a static web site generator (it&rsquo;s <a href="https://gohugo.io/" target="_blank">Hugo</a> if you&rsquo;re curious). After this page, it won&rsquo;t matter since you will rarely have to look in the <code>docs</code> directory.</p>
+<p>The <code>docs</code> directory has the workbook pages that you read. When you actually need to look at the <code>html</code> all of the text gets in the way - you want to get rid to a simple web page that you can work on. For this reason, we make super-simple web pages for the actual things you will work on and then &ldquo;embed&rdquo; them within these more complex pages. Here is an example:</p>
+<p>
+
+
+
+
+
+<div id="box-01-02-01" style="border: 2px solid black; padding: 0px 5px 0px 5px; margin: 0;border-radius: 5px;">
+    <span class="boxframename">01-02-01</span>&nbsp;
+    <input type="checkbox" id="check-01-02-01">
+    &nbsp;<span class="boxframekind tooltip-trigger">rubric<span class="tooltip-box" style="text-align:left">
+Kinds of boxes:<br>
+<span ><b>view</b> - look at the box and experiment with it</span><br/>
+<span ><b>examine</b> - look at the code for the box</span><br/>
+<span ><b>edit</b> - change the box's content</span><br/>
+<span style="color: yellow;"><b>rubric</b> - several steps are suggested in the rubric</span>
+</span></span>&nbsp;&nbsp;
+        <a href=../../for_students/01-02-01.html class="boxtitlelink">01-02-01.html</a>
+    <iframe
+        title="ex-simple"
+        src="../../for_students/01-02-01.html"
+        class="includebox includebox-standard"
+        width="100%"
+        height="100%"
+        scrolling="no"
+        frameborder="0"
+        id="box-iframe-01-02-01"
+    ></iframe>
+    <div class="box-rubric-container">
+        <table class="frame-rubric-table">
+            <thead><tr>
+                <td></td>
+                <td><span class="boxframekind tooltip-trigger">Kind<span class="tooltip-box" style="text-align:left">
+Kind of rubric items:<br/>
+<b>standard</b> - expected from all students<br/>
+<b>advanced</b> - used to get a better grade<br/>
+<b>creative</b> - an opportunity to do something creative<br/>
+<b>optional</b> - not required, but encouraged
+</span>
+</span></span></td>
+                <td>Description</td>
+            </tr></thead>
+        <tbody><tr>
+                <td><input type="checkbox" class="sitekey" id="check-01-02-01-0"></td>
+                <td>regular</td>
+                <td>change web page text</td>
+            </tr></tbody>
+        </table>
+    </div>
+</div></p>
+<p>What you see is a box with some very simple HTML in it. It&rsquo;s a small web page we&rsquo;ve made and then placed on this bigger web page (<code> 02/index.html</code>). You can open it by itself directly with this link: <a href="../../for_students/01-02-01.html" class="box-html" data-tag="ex-simple">01-02-01.html</a>.</p>
+<p>We call these little web pages that are inside boxes on bigger web pages &ldquo;boxes&rdquo; on workbooks. Boxes are where you do your work. All boxes are named with 3 numbers: the workbook, the page, and the box on the page. So this first box is <a href="../../for_students/01-02-01.html" class="box-html" data-tag="ex-simple">01-02-01.html</a> - the first workbook, the page number, the number of the box on the page.</p>
+<p>The boxes, and other files that you will want to look at are in the <code>for_students</code> directory. If you look in the workbook, you&rsquo;ll see that directory. If you look in that directory you see the file <a href="../../for_students/01-02-01.html" class="box-html" data-tag="ex-simple">01-02-01.html</a>.</p>
+<p>If you want a quick way to find the file, use the &ldquo;Go To File&rdquo; command in Visual Studio Code (it&rsquo;s CMD-P on a Mac).</p>
+<p>Note that you can&rsquo;t see the HTML for the contents of the box if you use the &ldquo;view source&rdquo; command in your web browser (it&rsquo;s CTRL-U for Firefox and Chrome on windows) while viewing the web page with the instructional text. Viewing the source will show you this web page (what you are reading outside the box). What you&rsquo;ll see on this web page is an <code>iframe</code> (which is the web element that embeds another web page). If you look you&rsquo;ll also see some funny looking JavaScript code that resizes the iframe (so that Firefox and Chrome behave the same way). This is another reason why we don&rsquo;t recommend looking at the sources to the <code>docs</code> pages. You can open the box web page directly, in which case view source looks just fine. This will be important later for when you want to debug your work - since you want to look at one box at a time.</p>
+<p>In addition to the web page, the box as a few other &ldquo;features&rdquo; that are important:</p>
+<ul>
+<li>The name of the box (in bold)</li>
+<li>A checkbox - so you can mark that you&rsquo;ve completed the box</li>
+<li>The type of the box - which says what you should do with it. This one says rubric - which means there are specific things listed.</li>
+<li>A list (of links) to the files used in the box. The <code>html</code> link can be particularly useful as it opens the page in a tab by itself so you can focus on it (for example, to view source or run the debugger).</li>
+<li>The box content (the web page itself)</li>
+<li>Below the black box with the web page is a box with a rubric. This is a list of things that you need to do in the box. Each one has a checkbox so you can check it off when you finished it. Note: there might be things to do in the box (described in the text) that are not rubric elements.</li>
+</ul>
+<p>Speaking of work, now we actually try to have you do something. To confirm that you are able to find the right file to edit, please:</p>
+<ul>
+<li>Change the line that says &ldquo;The student should change this line&rdquo; to &ldquo;NAME has changed this line&rdquo; (where NAME is your name).</li>
+<li>Also change the NetID line to have your actual University NetID rather than &ldquo;Change This&rdquo;.
+This isn&rsquo;t rocket science, but it&rsquo;s the thing you do with workbooks: edit the files in the <code>for_students</code> directory.</li>
+</ul>
+<p>You should know that there is work to do in the box from the rubric. Some boxes may be of type <code>view</code> (which means we want you to look at what is in them, and maybe experiment with them if they are interactive). Other boxes might be of type <code>examine</code> if we want you to look at the code for the box. <code>Edit</code> boxes are ones that we expect you to change based on the instructions in the text, while <code>rubric</code> boxes have specific instructions in the rubric below the box.</p>
+<p>After you change <code>01-02-01.html</code>, you may need to reload the page in order to see your changes. If you are using the Visual Studio Code Live Server (which we strongly recommend, see <a href="https://cs559.github.io/559Tutorials/tools-and-setup/vscode559/" target="_blank">Visual Studio Code (VSCode) for CS559</a>), this should be automatically reloaded for you.</p>
+<p>Congratulations! You&rsquo;ve completed your first workbook task. If you look at the site rubric on the last page of the workbook, you would have seen that you completed an item for changing box <code>01-02-01</code> - but only if you checked the checkbox. Similarly, if you check the checkbox for the box, you&rsquo;ll see the box is marked complete on the box list on the last page.</p>
+<h2 id="keeping-track-of-your-work">Keeping Track of Your Work</h2>
+<p>Notice that the checkboxes for boxes and rubric items are manual. They are a useful for you to keep track of what you have, and have not yet, done. You can check what has been checked off on the last page. These checks are part of <code>localstorage</code> - so they are part of the JSON that gets written to a file (so they can be restored if you save and re-load into a different browser).</p>
+<p>If you want to look at what has happened, you can go to the 
+     <a href="../../storepanels/#local-storage-interface">Local Storage Interface&nbsp;(Local Storage Interface)</a> (link is always on the sidebar). You can see the list of boxes and rubric items and it shows what has been checked off.</p>
+<p>The checks are also uploaded when you make a checkpoint or submission of your JSON. This means we know what you think you&rsquo;ve done. Usually, we&rsquo;ll look at your actual work in the boxes (not just whether you checked the check marks). But, sometimes, we might use this to see if you think you&rsquo;ve done it.</p>
+<p>Please check the checkboxes for what you do, and not for what you don&rsquo;t do. It will make things easier for everyone.</p>
+<h2 id="form-elements">Form Elements</h2>
+<p>We use the term <strong>box</strong> for something specific: an embedded web page that is an activity on a workbook page. This term is historical: when we first started making workbooks (in 2019), boxes were the only mechanism for putting things on the page. All demonstrations and questions were done this way.</p>
+<p>Now, boxes are easier to identify: they have the rounded rectangle with the information at top - and the rubric (if they have one) at the bottom.</p>
+<p>Workbook pages also can have form elements - these are &ldquo;type-in boxes&rdquo; (yes, I see that we have a name collision here). These are not boxes, but are still things you need to fill in.</p>
+<p>We will use boxes to ask you smaller questions. They are still required (so it is important that you make sure they are filled correctly and saved/checkpointed/submitted).</p>
+<p>The most essential (and special) boxes are the NetID, GitHub and Attribution boxes - these are all shown on the last page near the submission button. You cannot submit your workbook if these are not filled in (since we can&rsquo;t grade things without this information).</p>
+<p>Other boxes are required - you should fill them in, and take them seriously (since they are usually important). Unfortunately, we have no way to help you track what form elements you&rsquo;ve completed. (like checking off checkboxes for boxes and rubrics)</p>
+<p>We do not expect to use the form elements as a major part of grading. We would like you to checkpoint, save, and submit your localstore so we can see what you do on these boxes. The main parts of grading are the code boxes.</p>
+<h2 id="live-code-boxes">Live Code Boxes</h2>
+<p>In some case, we may have type-in boxes that actually show JavaScript code. For example&hellip;</p>
+<div id="div-canvas-1" class="inline-canvas-div" style="display: block;">
+    <canvas id="canvas-1" height="200" width="300"></canvas>
+    <div style="display: flex; align-items: flex-start;">
+        <textarea id="textarea-canvas-1" class="canvas-typein-box" rows="10" style="flex-grow: 1;">ctx.moveTo(100,50);
+ctx.lineTo(50,100);
+ctx.lineTo(150,100);
+ctx.closePath();
+ctx.stroke();
+ctx.fillStyle = &#34;#F00&#34;;
+ctx.fillRect(30,30,30,30);</textarea>
+        <div style="display: flex; flex-direction: column; align-items: center; margin-left: 10px;">
+            <button id="button-canvas-1" class="canvas-typein-restore">Restore</button>
+            <span id="indicator-canvas-1" style="margin-top: 5px; font-size: 1.2em;"></span>
+        </div>
+    </div>
+</div>
+<script>
+    const textarea = document.getElementById('textarea-canvas-1');
+    const indicator = document.getElementById('indicator-canvas-1');
+    const originalCode = "ctx.moveTo(100,50);\nctx.lineTo(50,100);\nctx.lineTo(150,100);\nctx.closePath();\nctx.stroke();\nctx.fillStyle = \"#F00\";\nctx.fillRect(30,30,30,30);";
+    function runCode() {
+        const canvas = document.getElementById('canvas-1');
+        const ctx = canvas.getContext('2d');
+        ctx.lineJoin = "round";
+        ctx.setTransform(1, 0, 0, 1, 0, 0);
+        ctx.clearRect(0, 0, canvas.width, canvas.height);
+        ctx.beginPath();
+        try {
+            eval(textarea.value);
+            indicator.innerText = "✅";
+            indicator.title = "Code ran successfully";
+        } catch (err) {
+            console.error(err);
+            indicator.innerText = "❌";
+            indicator.title = err.message;
+        }
+    }
+    textarea.addEventListener('input', runCode);
+    document.getElementById('button-canvas-1').addEventListener('click', () => {
+        textarea.value = originalCode;
+        runCode();
+    });
+    runCode();
+</script>
+<p>Note that you can edit this one (try changing the &ldquo;#F00&rdquo; to &ldquo;#0F0&rdquo; to make the square green). We&rsquo;ll explain this code (including the hex codes for colors) later in the workbook.</p>
+<p>We only use this for very simple demonstrations to let you tinker. We much prefer to put demos into boxes so you can edit the files in your IDE and use Git to track your changes. This is why for the real &ldquo;grading&rdquo; we will have you write programs as separate files.</p>
+<p>OK, enough about workbook mechanics. Let&rsquo;s talk about making web pages&hellip;</p>
+<a href="../../docs/03/" class="Next__Page">Next: Page &nbsp;3&nbsp;-&nbsp;HTML and CS559</a>
+
+		</div>
+	</article>
+</main>
+
+                </div>
+                    <div class="sidebar">
+<h2 class="Side_Title">Workbook 1: Web Graphics and Class Basics</h2>
+<p class="Side__Note">Pages:</p>
+<ul class="Side__List">
+    <li class="Side__Item Side__Unselected"><a href="../../">Index (Introduction)</a></li>
+        <li class="Side__Item Side__Unselected"> <a href="../../docs/01/">1: Localstore: How Workbooks (and Webpages) Save Information </a></li>
+        <li class="Side__Item Side__Selected"> 2: How Workbooks Work </li>
+        <li class="Side__Item Side__Unselected"> <a href="../../docs/03/">3: HTML and CS559 </a></li>
+        <li class="Side__Item Side__Unselected"> <a href="../../docs/04/">4: HTML Basics </a></li>
+        <li class="Side__Item Side__Unselected"> <a href="../../docs/05/">5: Javascript </a></li>
+        <li class="Side__Item Side__Unselected"> <a href="../../docs/06/">6: HTML and JavaScript </a></li>
+        <li class="Side__Item Side__Unselected"> <a href="../../docs/07/">7: Doing things to HTML </a></li>
+        <li class="Side__Item Side__Unselected"> <a href="../../docs/08/">8: Displays and Frame Rate </a></li>
+        <li class="Side__Item Side__Unselected"> <a href="../../docs/09/">9: Animation Loops </a></li>
+        <li class="Side__Item Side__Unselected"> <a href="../../docs/10/">10: Animation Loops: Timing </a></li>
+        <li class="Side__Item Side__Unselected"> <a href="../../docs/11/">11: Try it Yourself </a></li>
+        <li class="Side__Item Side__Unselected"> <a href="../../docs/12/">12: Advanced Items </a></li>
+        <li class="Side__Item Side__Unselected"> <a href="../../docs/13/">13: Graphics101: Some Foundations </a></li>
+        <li class="Side__Item Side__Unselected"> <a href="../../docs/14/">14: Web Graphics APIs </a></li>
+        <li class="Side__Item Side__Unselected"> <a href="../../docs/15/">15: Drawing with Canvas </a></li>
+        <li class="Side__Item Side__Unselected"> <a href="../../docs/16/">16: Pens and Paths </a></li>
+        <li class="Side__Item Side__Unselected"> <a href="../../docs/17/">17: Polygons: Inside and Out </a></li>
+        <li class="Side__Item Side__Unselected"> <a href="../../docs/18/">18: Where did I draw </a></li>
+        <li class="Side__Item Side__Unselected"> <a href="../../docs/19/">19: Canvas Drawing: Your Turn </a></li>
+        <li class="Side__Item Side__Unselected"> <a href="../../docs/20/">20: Animation and Interaction with SVG and Canvas </a></li>
+        <li class="Side__Item Side__Unselected"> <a href="../../docs/21/">21: Interactive 2D Scenes </a></li>
+        <li class="Side__Item Side__Unselected"> <a href="../../docs/22/">22: Try Canvas Programming </a></li>
+        <li class="Side__Item Side__Unselected"> <a href="../../docs/23/">23: Fireworks </a></li>
+        <li class="Side__Item Side__Unselected"> <a href="../../docs/24/">24: Student&#39;s Choice: Do Something Creative! </a></li>
+        <li class="Side__Item Side__Unselected"> <a href="../../docs/25/">25: Last Page (rubric) </a></li>
+        <li class="Side__Item Side__Unselected"><a href="../../storepanels/">Local Storage Interface</a></li>
+</ul>
+</div>
+</div>
+<script>
+        const WORKBOOK_CONFIG = {
+            localstorename: "wbsp26",  
+            workbookId: "wbsp26_01",  
+            pageId:     "p02",            
+            savefilename: "wb_localstore_save.json",
+            savefilepath: "\/wb_localstore_save.json",sheetsURL: "https:\/\/script.google.com\/a\/macros\/wisc.edu\/s\/AKfycbzHki6o6swxZjbpZ4sYVMT5fqEjsPJtQJG440ouFr-pRy-q9Il4loO3Y9sP4tUsfFxSYg\/exec",
+            bookname2char: "01",
+            pageType: "uint64",
+        };
+</script><script src="../../js/localstore.js"></script><script src="../../js/check-protocol.js"></script>
+    </body>
+</html>

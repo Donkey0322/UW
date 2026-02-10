@@ -1,0 +1,1772 @@
+<!DOCTYPE html>
+<html>
+    
+<!-- CS559 Workbook Pages - page content &copy; 2026, Michael Gleicher -->
+<!-- This page is part of a Workbook developed for the 
+    CS559 Computer Graphics Class at the University of Wisconsin
+    https://graphics.cs.wisc.edu/Courses/559-sp2026/ -->
+    <head>
+        <meta charset="UTF-8">
+        <link rel="stylesheet" href="../../css/workbook.css">
+        <script src="../../js/resizeIFrames.js"></script>
+    </head>
+    <body>
+        <div class="container container--outer"><div class="maincolumn">
+<main class="main" role="main">
+	<article class="post">
+		<header class="post__header"><h1 class="post__title">Page 17: Polygons: Inside and Out</h1>
+		</header>
+		<div class="content post__content clearfix">
+<p>Polygons are an important primitive for graphics. They may seem simple, but they aren&rsquo;t always. We&rsquo;ll start with some basic definitions (convex, concave, handedness (clockwise), simple, non-simple) and then learn about the tricky business of deterimining what is inside and outside so we can fill (color them in) correctly.</p>
+<p>Understanding polygon filling is useful because it allows us to use 2D graphics APIs to make complex shapes. I want you to understand why this is so useful.</p>
+<p>At the end of this page there are practice questions to help you check that you understand. If you want know the material you can skip to 
+<a href="#practice" class="anchorlink">Practice</a>
+.</p>
+<p>If you want to see lecture videos on this subject check out:</p>
+<p><div style="border: 1px solid #ccc; border-radius: 8px; padding: 10px; margin: 10px 0;">
+    <a href="https://mediaspace.wisc.edu/media/t/1_kae5saq0?st=2165">2023 Video Clip: Determining how to fill a shape (Even/Odd)</a> [36:05 - 41:57 (5.9 mins)]
+    <br>
+    Part of 2023 <a href="https://mediaspace.wisc.edu/media/t/1_kae5saq0">Lecture 4</a>
+    |
+    <a href="https://cs559.github.io/LectureNotesPDFs/2023/04-WebGraphics-post.pdf">Slides</a>
+</div>
+and
+<div style="border: 1px solid #ccc; border-radius: 8px; padding: 10px; margin: 10px 0;">
+    <a href="https://mediaspace.wisc.edu/media/t/1_kae5saq0?st=2517">2023 Video Clip: Winding (Non-zero) Method</a> [41:57 - 48:56 (7.0 mins)]
+    <br>
+    Part of 2023 <a href="https://mediaspace.wisc.edu/media/t/1_kae5saq0">Lecture 4</a>
+    |
+    <a href="https://cs559.github.io/LectureNotesPDFs/2023/04-WebGraphics-post.pdf">Slides</a>
+</div></p>
+<h2 id="the-basics">The Basics</h2>
+<p>A polygon is defined by a list of points, that we sometimes call its <em>vertices</em>. Lists are, by definition, ordered.</p>
+<p>A <strong>polyline</strong> is the shape that is defined by the lines connecting the vertices (in order). It is &ldquo;thin&rdquo; (like a line) - although when we draw it, we need to give it some thickness (even though mathematically it is infinitely thin). It has no area. It might be open or closed. A closed polyline connects from it&rsquo;s last point to its first point (generally, this is done by copying the first point at the end).</p>
+<p>A <strong>polygon</strong> is the shape that is bounded by a set of vertices. It must be closed (so it bounds some area). Generally, the last point connects to the first (but this can actually get complicated). Polygons are the &ldquo;area&rdquo; inside them - although that means we need to define what inside and outside means. This can be simple (for &ldquo;simple&rdquo; polygons) - but can get complicated, which is why we need this page to explain it.</p>
+<canvas id="canvas-1" height="200" width="200"></canvas><script type="module">
+{
+    const canvas = document.getElementById('canvas-1');
+    const ctx = canvas.getContext('2d');
+    ctx.beginPath();
+    ctx.lineJoin = "round";
+const yshift=15;
+ctx.moveTo(100,42+yshift);
+ctx.lineTo(150,129+yshift);
+ctx.lineTo(50,129+yshift);
+ctx.closePath();
+ctx.fillStyle = "#99f";
+ctx.fill();
+ctx.lineWidth = 3;
+ctx.strokeStyle = "black";
+ctx.stroke();
+}
+</script>
+<p>If you want to be technical about it, the blue area is the polygon, the black line (that goes around it) is the polyline.</p>
+<p>The term polygon usually refers to shapes made with straight lines between the vertices. If we allow curves between the points, we call it a curvalinear polygon, or a polycurve.</p>
+<canvas id="canvas-2" height="200" width="200"></canvas><script type="module">
+{
+    const canvas = document.getElementById('canvas-2');
+    const ctx = canvas.getContext('2d');
+    ctx.beginPath();
+    ctx.lineJoin = "round";
+const yshift=15;
+const dx=15;
+const dy=15;
+ctx.moveTo(100,42+yshift);
+ctx.bezierCurveTo(125-dx, 85+dy+yshift, 125+dx, 85-dy+yshift, 150,129+yshift);
+ctx.bezierCurveTo(100,129+15-15,100,129+15+15,50,129+yshift);
+ctx.bezierCurveTo( 75+dx, 85+dy+yshift, 75-dx, 85-dy+yshift,100,42+yshift);
+ctx.closePath();
+ctx.fillStyle = "#99f";
+ctx.fill();
+ctx.lineWidth = 3;
+ctx.strokeStyle = "black";
+ctx.stroke();
+}
+</script>
+<p>The 2D APIs we&rsquo;ll learn about (Canvas and SVG) are happy to allow you to connect the vertices with curves.</p>
+<p>The simplicity of triangles makes them quite useful - especially when we get to 3D. In fact, in many 3D systems, <em>everything</em> will be made of triangles. Triangles have the advantage that they are always in a plane (they are flat). In 2D, all their points are in the plane of 2D. In higher dimensions, the 3 points define a plane.</p>
+<p>It is important to note that triangles (as all polygons) have ordering. Remember that the points are a list, and therefore  <em>ordered</em>. We might not see the ordering after we draw the triangle, but the order of its points may matter sometimes (we&rsquo;ll see some examples below). Ordering will turn out to be important in 3D as well.</p>
+<p>For a triangle, we might have the vertices go clockwise or counter-clockwise.</p>
+<canvas id="canvas-3" height="200" width="400"></canvas><script type="module">import * as poly from "./poly.js";
+{
+    const canvas = document.getElementById('canvas-3');
+    const ctx = canvas.getContext('2d');
+    ctx.beginPath();
+    ctx.lineJoin = "round";
+poly.drawPolygon(ctx,[100,50, 150,150, 50,150]);
+poly.drawPolygon(ctx,[100,50, 50,150,  150,150], {"shiftX":200})
+}
+</script>
+<p>One last point to make with triangles: so far, we&rsquo;ve been assuming that the three points are distinct. If two of the points are in the same place, or if all three are co-linear, the triangle collapses to a line. It has no &ldquo;area&rdquo; inside of it. If all three points are in the same place, the triangle collapses to a point.</p>
+<h2 id="a-four-sided-polygon">A Four Sided Polygon</h2>
+<p>A four-sided polygon (or four <em>vertex</em> polygon) is sometimes called a <em>quadralateral</em>, or <em>quad</em> for short. It has a few more options for what can happen. Here are a few quads to talk about:</p>
+<canvas id="canvas-4" height="200" width="500"></canvas><script type="module">
+{
+    const canvas = document.getElementById('canvas-4');
+    const ctx = canvas.getContext('2d');
+    ctx.beginPath();
+    ctx.lineJoin = "round";
+ctx.lineJoin = "round";
+ctx.fillStyle = "#99f"; ctx.lineWidth = 3; ctx.strokeStyle = "black";
+ctx.moveTo(50,50);
+ctx.lineTo(150,50);
+ctx.lineTo(150,150);
+ctx.lineTo(50,150);
+ctx.closePath();
+ctx.fill();
+ctx.stroke();
+ctx.translate(150,0);
+const conc=25;
+ctx.fillStyle = "#9f9"; ctx.lineWidth = 3; ctx.strokeStyle = "black";
+ctx.strokeStyle = "black";
+ctx.beginPath();
+ctx.moveTo(50,50);
+ctx.lineTo(50+conc,150-conc);
+ctx.lineTo(150,150);
+ctx.lineTo(50,150);
+ctx.closePath();
+ctx.fill();
+ctx.stroke();
+ctx.translate(150,0);
+ctx.fillStyle = "#f99"; ctx.lineWidth = 3; ctx.strokeStyle = "black";
+ctx.beginPath();
+ctx.moveTo(50,50);
+ctx.lineTo(150,150);
+ctx.lineTo(150,50);
+ctx.lineTo(50,150);
+ctx.closePath();
+ctx.fill();
+ctx.stroke();
+}
+</script>
+<p>The left (blue) one is a square. The middle one (green) moves one of the points, and the right most one has the same point positions as the square but re-orders them.</p>
+<canvas id="canvas-5" height="200" width="500"></canvas><script type="module">import * as poly from "./poly.js";
+{
+    const canvas = document.getElementById('canvas-5');
+    const ctx = canvas.getContext('2d');
+    ctx.beginPath();
+    ctx.lineJoin = "round";
+poly.drawPolygon(ctx,[  50,  50, 150, 50, 150, 150,  50, 150]);
+const conc=25;
+poly.drawPolygon(ctx,[  50,  50, 50+conc, 150-conc, 150, 150,  50, 150], {"shiftX":150, fillColor:"#d1ffe3"})
+poly.drawPolygon(ctx,[  50,  50, 150, 150, 150, 50,  50, 150], {"shiftX":300, "fillColor":"#ffd1e3ff"})
+}
+</script>
+<p>A <em>convex</em> shape (like the square) is one that if you connext any two points inside the shape with a line, the line is within the polygon. A <em>concave</em> shape (like the green thing) is one that has an indentation (it is not convex). You can find a pair of points inside where the line connected them goes outside. The green polygon is concave. Notice how the red line starts and ends inside the polygon, but goes outside of the polygon.</p>
+<canvas id="canvas-6" height="200" width="200"></canvas><script type="module">
+{
+    const canvas = document.getElementById('canvas-6');
+    const ctx = canvas.getContext('2d');
+    ctx.beginPath();
+    ctx.lineJoin = "round";
+const conc=25;
+ctx.fillStyle = "#9f9"; ctx.lineWidth = 3; ctx.strokeStyle = "black";
+ctx.beginPath();
+ctx.moveTo(50,50);
+ctx.lineTo(50+conc,150-conc);
+ctx.lineTo(150,150);
+ctx.lineTo(50,150);
+ctx.closePath();
+ctx.fill();
+ctx.stroke();
+ctx.beginPath();
+ctx.linewidth = 5;
+ctx.strokeStyle = "#A00";
+ctx.moveTo(55,90);
+ctx.lineTo(110,145);
+ctx.stroke();
+}
+</script>
+<p>An important concept in geometry is the <em>Convex Hull</em>. The Convex Hull of a set of points (in 2D) is the smallest convex polygon that encloses that set of points. You can find it by wrapping a string around the points (or by algorithms you can learn in a different class). So, the green polygon it is the triangle that surrounds all of the points. We&rsquo;ll see more examples in a bit&hellip;</p>
+<canvas id="canvas-7" height="200" width="200"></canvas><script type="module">
+{
+    const canvas = document.getElementById('canvas-7');
+    const ctx = canvas.getContext('2d');
+    ctx.beginPath();
+    ctx.lineJoin = "round";
+ctx.lineJoin = "round";
+ctx.fillStyle="#CCF";
+ctx.moveTo(50,50);
+ctx.lineTo(150,150);
+ctx.lineTo(50,150);
+ctx.closePath();
+ctx.fill();
+const conc=25;
+ctx.beginPath();
+ctx.fillStyle = "#9f9";
+ctx.lineWidth = 3;
+ctx.strokeStyle = "black";
+ctx.moveTo(50,50);
+ctx.lineTo(50+conc,150-conc);
+ctx.lineTo(150,150);
+ctx.lineTo(50,150);
+ctx.closePath();
+ctx.fill();
+ctx.stroke();
+
+ctx.beginPath();
+ctx.strokeStyle="#88E";
+ctx.moveTo(50,50);
+ctx.lineTo(150,150);
+ctx.lineTo(50,150);
+ctx.closePath();
+ctx.stroke();
+}
+</script>
+<p>The red quad above looks like two triangles. In fact, we could draw it by drawing two separate triangles - however in order to do that, we would have to introduce a fifth point where the two lines cross. Notice on the right we now have two triangles (0,1,2) and (0,3,4).</p>
+<canvas id="canvas-8" height="200" width="350"></canvas><script type="module">import * as poly from "./poly.js";
+{
+    const canvas = document.getElementById('canvas-8');
+    const ctx = canvas.getContext('2d');
+    ctx.beginPath();
+    ctx.lineJoin = "round";
+poly.drawPolygon(ctx,[  50,  50, 150, 150, 150, 50,  50, 150], {"fillColor":"#ffd1e3ff"});
+poly.drawPolygon(ctx,[  100,100, 150, 150, 150, 50,  50,150, 50,50], {shiftX:150, "fillColor":"#ffd1e3ff"});
+}
+</script>
+<p>This four sided polygon is an example of a <strong>non-simple</strong> polygon. A <strong>simple</strong> polygon is one that is a single chain of points whose edges do not cross. Technically, there are a few other criteria - but these are the important ones for us.</p>
+<p>To show a disconnected polygon, I&rsquo;ll need to make hexagons. On the left is a simple hexagon. On the right, it might look like 2 triangles, but it really is a single, 6-sided polygon that is not simple.</p>
+<canvas id="canvas-9" height="200" width="400"></canvas><script type="module">import * as poly from "./poly.js";
+{
+    const canvas = document.getElementById('canvas-9');
+    const ctx = canvas.getContext('2d');
+    ctx.beginPath();
+    ctx.lineJoin = "round";
+poly.drawPolygon(ctx,poly.generateRegularPolygon());
+poly.drawPolygon(ctx,[ 25,125, 50,75, 75,125, "*", 110,125, 135,75, 160,125], {shiftX:175, "fillColor":"#ffd1e3ff"});
+}
+</script>
+<p>Notice that there is no edge between vertices 2 and 3 in the red polygon. We can do this in the canvas API with (simplified code - without the arrow and circles):</p>
+<div id="div-canvas-10" class="inline-canvas-div">
+    <div class="inline-canvas-title">
+    </div>
+    <canvas id="canvas-10" height="100" width="185"></canvas><div>
+        <div class="highlight"><div style="color:#272822;background-color:#fafafa;-moz-tab-size:4;-o-tab-size:4;tab-size:4;">
+<table style="border-spacing:0;padding:0;margin:0;border:0;"><tr><td style="vertical-align:top;padding:0;margin:0;border:0;">
+<pre tabindex="0" style="color:#272822;background-color:#fafafa;-moz-tab-size:4;-o-tab-size:4;tab-size:4;"><code><span style="white-space:pre;-webkit-user-select:none;user-select:none;margin-right:0.4em;padding:0 0.4em 0 0.4em;color:#7f7f7f">1
+</span><span style="white-space:pre;-webkit-user-select:none;user-select:none;margin-right:0.4em;padding:0 0.4em 0 0.4em;color:#7f7f7f">2
+</span><span style="white-space:pre;-webkit-user-select:none;user-select:none;margin-right:0.4em;padding:0 0.4em 0 0.4em;color:#7f7f7f">3
+</span><span style="white-space:pre;-webkit-user-select:none;user-select:none;margin-right:0.4em;padding:0 0.4em 0 0.4em;color:#7f7f7f">4
+</span><span style="white-space:pre;-webkit-user-select:none;user-select:none;margin-right:0.4em;padding:0 0.4em 0 0.4em;color:#7f7f7f">5
+</span><span style="white-space:pre;-webkit-user-select:none;user-select:none;margin-right:0.4em;padding:0 0.4em 0 0.4em;color:#7f7f7f">6
+</span><span style="white-space:pre;-webkit-user-select:none;user-select:none;margin-right:0.4em;padding:0 0.4em 0 0.4em;color:#7f7f7f">7
+</span></code></pre></td>
+<td style="vertical-align:top;padding:0;margin:0;border:0;;width:100%">
+<pre tabindex="0" style="color:#272822;background-color:#fafafa;-moz-tab-size:4;-o-tab-size:4;tab-size:4;"><code class="language-javascript" data-lang="javascript"><span style="display:flex;"><span><span style="color:#75af00">ctx</span><span style="color:#111">.</span><span style="color:#75af00">moveTo</span><span style="color:#111">(</span><span style="color:#ae81ff">25</span><span style="color:#111">,</span> <span style="color:#ae81ff">75</span><span style="color:#111">);</span>
+</span></span><span style="display:flex;"><span><span style="color:#75af00">ctx</span><span style="color:#111">.</span><span style="color:#75af00">lineTo</span><span style="color:#111">(</span><span style="color:#ae81ff">50</span><span style="color:#111">,</span> <span style="color:#ae81ff">25</span><span style="color:#111">);</span>
+</span></span><span style="display:flex;"><span><span style="color:#75af00">ctx</span><span style="color:#111">.</span><span style="color:#75af00">lineTo</span><span style="color:#111">(</span><span style="color:#ae81ff">75</span><span style="color:#111">,</span> <span style="color:#ae81ff">75</span><span style="color:#111">);</span>
+</span></span><span style="display:flex;"><span><span style="color:#75af00">ctx</span><span style="color:#111">.</span><span style="color:#75af00">moveTo</span><span style="color:#111">(</span><span style="color:#ae81ff">110</span><span style="color:#111">,</span> <span style="color:#ae81ff">75</span><span style="color:#111">);</span>
+</span></span><span style="display:flex;"><span><span style="color:#75af00">ctx</span><span style="color:#111">.</span><span style="color:#75af00">lineTo</span><span style="color:#111">(</span><span style="color:#ae81ff">135</span><span style="color:#111">,</span> <span style="color:#ae81ff">25</span><span style="color:#111">);</span>
+</span></span><span style="display:flex;"><span><span style="color:#75af00">ctx</span><span style="color:#111">.</span><span style="color:#75af00">lineTo</span><span style="color:#111">(</span><span style="color:#ae81ff">160</span><span style="color:#111">,</span> <span style="color:#ae81ff">75</span><span style="color:#111">);</span>
+</span></span><span style="display:flex;"><span><span style="color:#75af00">ctx</span><span style="color:#111">.</span><span style="color:#75af00">fill</span><span style="color:#111">();</span></span></span></code></pre></td></tr></table>
+</div>
+</div>
+    </div>
+</div><script type="module">
+{
+    const canvas = document.getElementById('canvas-10');
+    const ctx = canvas.getContext('2d');
+    ctx.beginPath();
+    ctx.lineJoin = "round";
+ctx.moveTo(25, 75);
+ctx.lineTo(50, 25);
+ctx.lineTo(75, 75);
+ctx.moveTo(110, 75);
+ctx.lineTo(135, 25);
+ctx.lineTo(160, 75);
+ctx.fill();
+}
+</script>
+<p>I am hoping your first question here is &ldquo;why?&rdquo; That will be answered in the next section. But first a note on &ldquo;how?&rdquo;:</p>
+<p>Notice that the &ldquo;path&rdquo; of the pen is discontinuous. There is a second <code>moveTo</code> command on line 7. This makes a disconnected path - which is how we make non-simple polygons.</p>
+<p>If we are filling polygons, we do not need to use <code>closePath</code> - there is an implication that the last point connects to the beginning. However, if we are drawing a stroke around the polygon, closing the path is important.</p>
+<p><code>closePath</code> works to close the current chain. It connects the last point to the most recent <code>moveTo</code>.</p>
+<div style="display:flex;gap:10px">
+<div id="div-canvas-11" class="inline-canvas-div">
+    <div class="inline-canvas-title">
+    </div>
+    <canvas id="canvas-11" height="100" width="185"></canvas><div>
+        <div class="highlight"><div style="color:#272822;background-color:#fafafa;-moz-tab-size:4;-o-tab-size:4;tab-size:4;">
+<table style="border-spacing:0;padding:0;margin:0;border:0;"><tr><td style="vertical-align:top;padding:0;margin:0;border:0;">
+<pre tabindex="0" style="color:#272822;background-color:#fafafa;-moz-tab-size:4;-o-tab-size:4;tab-size:4;"><code><span style="white-space:pre;-webkit-user-select:none;user-select:none;margin-right:0.4em;padding:0 0.4em 0 0.4em;color:#7f7f7f"> 1
+</span><span style="white-space:pre;-webkit-user-select:none;user-select:none;margin-right:0.4em;padding:0 0.4em 0 0.4em;color:#7f7f7f"> 2
+</span><span style="white-space:pre;-webkit-user-select:none;user-select:none;margin-right:0.4em;padding:0 0.4em 0 0.4em;color:#7f7f7f"> 3
+</span><span style="white-space:pre;-webkit-user-select:none;user-select:none;margin-right:0.4em;padding:0 0.4em 0 0.4em;color:#7f7f7f"> 4
+</span><span style="white-space:pre;-webkit-user-select:none;user-select:none;margin-right:0.4em;padding:0 0.4em 0 0.4em;color:#7f7f7f"> 5
+</span><span style="white-space:pre;-webkit-user-select:none;user-select:none;margin-right:0.4em;padding:0 0.4em 0 0.4em;color:#7f7f7f"> 6
+</span><span style="white-space:pre;-webkit-user-select:none;user-select:none;margin-right:0.4em;padding:0 0.4em 0 0.4em;color:#7f7f7f"> 7
+</span><span style="white-space:pre;-webkit-user-select:none;user-select:none;margin-right:0.4em;padding:0 0.4em 0 0.4em;color:#7f7f7f"> 8
+</span><span style="white-space:pre;-webkit-user-select:none;user-select:none;margin-right:0.4em;padding:0 0.4em 0 0.4em;color:#7f7f7f"> 9
+</span><span style="white-space:pre;-webkit-user-select:none;user-select:none;margin-right:0.4em;padding:0 0.4em 0 0.4em;color:#7f7f7f">10
+</span><span style="white-space:pre;-webkit-user-select:none;user-select:none;margin-right:0.4em;padding:0 0.4em 0 0.4em;color:#7f7f7f">11
+</span><span style="white-space:pre;-webkit-user-select:none;user-select:none;margin-right:0.4em;padding:0 0.4em 0 0.4em;color:#7f7f7f">12
+</span></code></pre></td>
+<td style="vertical-align:top;padding:0;margin:0;border:0;;width:100%">
+<pre tabindex="0" style="color:#272822;background-color:#fafafa;-moz-tab-size:4;-o-tab-size:4;tab-size:4;"><code class="language-javascript" data-lang="javascript"><span style="display:flex;"><span><span style="color:#75af00">ctx</span><span style="color:#111">.</span><span style="color:#75af00">fillStyle</span> <span style="color:#f92672">=</span> <span style="color:#d88200">&#34;#CCC&#34;</span><span style="color:#111">;</span>
+</span></span><span style="display:flex;"><span><span style="color:#75af00">ctx</span><span style="color:#111">.</span><span style="color:#75af00">lineWidth</span> <span style="color:#f92672">=</span> <span style="color:#ae81ff">3</span><span style="color:#111">;</span>
+</span></span><span style="display:flex;"><span><span style="color:#75af00">ctx</span><span style="color:#111">.</span><span style="color:#75af00">moveTo</span><span style="color:#111">(</span><span style="color:#ae81ff">25</span><span style="color:#111">,</span> <span style="color:#ae81ff">75</span><span style="color:#111">);</span>
+</span></span><span style="display:flex;"><span><span style="color:#75af00">ctx</span><span style="color:#111">.</span><span style="color:#75af00">lineTo</span><span style="color:#111">(</span><span style="color:#ae81ff">50</span><span style="color:#111">,</span> <span style="color:#ae81ff">25</span><span style="color:#111">);</span>
+</span></span><span style="display:flex;"><span><span style="color:#75af00">ctx</span><span style="color:#111">.</span><span style="color:#75af00">lineTo</span><span style="color:#111">(</span><span style="color:#ae81ff">75</span><span style="color:#111">,</span> <span style="color:#ae81ff">75</span><span style="color:#111">);</span>
+</span></span><span style="display:flex;"><span><span style="color:#75715e">// ctx.closePath();
+</span></span></span><span style="display:flex;"><span><span style="color:#75af00">ctx</span><span style="color:#111">.</span><span style="color:#75af00">moveTo</span><span style="color:#111">(</span><span style="color:#ae81ff">110</span><span style="color:#111">,</span> <span style="color:#ae81ff">75</span><span style="color:#111">);</span>
+</span></span><span style="display:flex;"><span><span style="color:#75af00">ctx</span><span style="color:#111">.</span><span style="color:#75af00">lineTo</span><span style="color:#111">(</span><span style="color:#ae81ff">135</span><span style="color:#111">,</span> <span style="color:#ae81ff">25</span><span style="color:#111">);</span>
+</span></span><span style="display:flex;"><span><span style="color:#75af00">ctx</span><span style="color:#111">.</span><span style="color:#75af00">lineTo</span><span style="color:#111">(</span><span style="color:#ae81ff">160</span><span style="color:#111">,</span> <span style="color:#ae81ff">75</span><span style="color:#111">);</span>
+</span></span><span style="display:flex;"><span><span style="color:#75af00">ctx</span><span style="color:#111">.</span><span style="color:#75af00">closePath</span><span style="color:#111">();</span>
+</span></span><span style="display:flex;"><span><span style="color:#75af00">ctx</span><span style="color:#111">.</span><span style="color:#75af00">fill</span><span style="color:#111">();</span>
+</span></span><span style="display:flex;"><span><span style="color:#75af00">ctx</span><span style="color:#111">.</span><span style="color:#75af00">stroke</span><span style="color:#111">();</span></span></span></code></pre></td></tr></table>
+</div>
+</div>
+    </div>
+</div><script type="module">
+{
+    const canvas = document.getElementById('canvas-11');
+    const ctx = canvas.getContext('2d');
+    ctx.beginPath();
+    ctx.lineJoin = "round";
+ctx.fillStyle = "#CCC";
+ctx.lineWidth = 3;
+ctx.moveTo(25, 75);
+ctx.lineTo(50, 25);
+ctx.lineTo(75, 75);
+// ctx.closePath();
+ctx.moveTo(110, 75);
+ctx.lineTo(135, 25);
+ctx.lineTo(160, 75);
+ctx.closePath();
+ctx.fill();
+ctx.stroke();
+}
+</script>
+<div id="div-canvas-12" class="inline-canvas-div">
+    <div class="inline-canvas-title">
+    </div>
+    <canvas id="canvas-12" height="100" width="185"></canvas><div>
+        <div class="highlight"><div style="color:#272822;background-color:#fafafa;-moz-tab-size:4;-o-tab-size:4;tab-size:4;">
+<table style="border-spacing:0;padding:0;margin:0;border:0;"><tr><td style="vertical-align:top;padding:0;margin:0;border:0;">
+<pre tabindex="0" style="color:#272822;background-color:#fafafa;-moz-tab-size:4;-o-tab-size:4;tab-size:4;"><code><span style="white-space:pre;-webkit-user-select:none;user-select:none;margin-right:0.4em;padding:0 0.4em 0 0.4em;color:#7f7f7f"> 1
+</span><span style="white-space:pre;-webkit-user-select:none;user-select:none;margin-right:0.4em;padding:0 0.4em 0 0.4em;color:#7f7f7f"> 2
+</span><span style="white-space:pre;-webkit-user-select:none;user-select:none;margin-right:0.4em;padding:0 0.4em 0 0.4em;color:#7f7f7f"> 3
+</span><span style="white-space:pre;-webkit-user-select:none;user-select:none;margin-right:0.4em;padding:0 0.4em 0 0.4em;color:#7f7f7f"> 4
+</span><span style="white-space:pre;-webkit-user-select:none;user-select:none;margin-right:0.4em;padding:0 0.4em 0 0.4em;color:#7f7f7f"> 5
+</span><span style="white-space:pre;-webkit-user-select:none;user-select:none;margin-right:0.4em;padding:0 0.4em 0 0.4em;color:#7f7f7f"> 6
+</span><span style="white-space:pre;-webkit-user-select:none;user-select:none;margin-right:0.4em;padding:0 0.4em 0 0.4em;color:#7f7f7f"> 7
+</span><span style="white-space:pre;-webkit-user-select:none;user-select:none;margin-right:0.4em;padding:0 0.4em 0 0.4em;color:#7f7f7f"> 8
+</span><span style="white-space:pre;-webkit-user-select:none;user-select:none;margin-right:0.4em;padding:0 0.4em 0 0.4em;color:#7f7f7f"> 9
+</span><span style="white-space:pre;-webkit-user-select:none;user-select:none;margin-right:0.4em;padding:0 0.4em 0 0.4em;color:#7f7f7f">10
+</span><span style="white-space:pre;-webkit-user-select:none;user-select:none;margin-right:0.4em;padding:0 0.4em 0 0.4em;color:#7f7f7f">11
+</span><span style="white-space:pre;-webkit-user-select:none;user-select:none;margin-right:0.4em;padding:0 0.4em 0 0.4em;color:#7f7f7f">12
+</span></code></pre></td>
+<td style="vertical-align:top;padding:0;margin:0;border:0;;width:100%">
+<pre tabindex="0" style="color:#272822;background-color:#fafafa;-moz-tab-size:4;-o-tab-size:4;tab-size:4;"><code class="language-javascript" data-lang="javascript"><span style="display:flex;"><span><span style="color:#75af00">ctx</span><span style="color:#111">.</span><span style="color:#75af00">fillStyle</span> <span style="color:#f92672">=</span> <span style="color:#d88200">&#34;#CCC&#34;</span><span style="color:#111">;</span>
+</span></span><span style="display:flex;"><span><span style="color:#75af00">ctx</span><span style="color:#111">.</span><span style="color:#75af00">lineWidth</span> <span style="color:#f92672">=</span> <span style="color:#ae81ff">3</span><span style="color:#111">;</span>
+</span></span><span style="display:flex;"><span><span style="color:#75af00">ctx</span><span style="color:#111">.</span><span style="color:#75af00">moveTo</span><span style="color:#111">(</span><span style="color:#ae81ff">25</span><span style="color:#111">,</span> <span style="color:#ae81ff">75</span><span style="color:#111">);</span>
+</span></span><span style="display:flex;"><span><span style="color:#75af00">ctx</span><span style="color:#111">.</span><span style="color:#75af00">lineTo</span><span style="color:#111">(</span><span style="color:#ae81ff">50</span><span style="color:#111">,</span> <span style="color:#ae81ff">25</span><span style="color:#111">);</span>
+</span></span><span style="display:flex;"><span><span style="color:#75af00">ctx</span><span style="color:#111">.</span><span style="color:#75af00">lineTo</span><span style="color:#111">(</span><span style="color:#ae81ff">75</span><span style="color:#111">,</span> <span style="color:#ae81ff">75</span><span style="color:#111">);</span>
+</span></span><span style="display:flex;"><span><span style="color:#75af00">ctx</span><span style="color:#111">.</span><span style="color:#75af00">closePath</span><span style="color:#111">();</span>
+</span></span><span style="display:flex;"><span><span style="color:#75af00">ctx</span><span style="color:#111">.</span><span style="color:#75af00">moveTo</span><span style="color:#111">(</span><span style="color:#ae81ff">110</span><span style="color:#111">,</span> <span style="color:#ae81ff">75</span><span style="color:#111">);</span>
+</span></span><span style="display:flex;"><span><span style="color:#75af00">ctx</span><span style="color:#111">.</span><span style="color:#75af00">lineTo</span><span style="color:#111">(</span><span style="color:#ae81ff">135</span><span style="color:#111">,</span> <span style="color:#ae81ff">25</span><span style="color:#111">);</span>
+</span></span><span style="display:flex;"><span><span style="color:#75af00">ctx</span><span style="color:#111">.</span><span style="color:#75af00">lineTo</span><span style="color:#111">(</span><span style="color:#ae81ff">160</span><span style="color:#111">,</span> <span style="color:#ae81ff">75</span><span style="color:#111">);</span>
+</span></span><span style="display:flex;"><span><span style="color:#75af00">ctx</span><span style="color:#111">.</span><span style="color:#75af00">closePath</span><span style="color:#111">();</span>
+</span></span><span style="display:flex;"><span><span style="color:#75af00">ctx</span><span style="color:#111">.</span><span style="color:#75af00">fill</span><span style="color:#111">();</span>
+</span></span><span style="display:flex;"><span><span style="color:#75af00">ctx</span><span style="color:#111">.</span><span style="color:#75af00">stroke</span><span style="color:#111">();</span></span></span></code></pre></td></tr></table>
+</div>
+</div>
+    </div>
+</div><script type="module">
+{
+    const canvas = document.getElementById('canvas-12');
+    const ctx = canvas.getContext('2d');
+    ctx.beginPath();
+    ctx.lineJoin = "round";
+ctx.fillStyle = "#CCC";
+ctx.lineWidth = 3;
+ctx.moveTo(25, 75);
+ctx.lineTo(50, 25);
+ctx.lineTo(75, 75);
+ctx.closePath();
+ctx.moveTo(110, 75);
+ctx.lineTo(135, 25);
+ctx.lineTo(160, 75);
+ctx.closePath();
+ctx.fill();
+ctx.stroke();
+}
+</script>
+</div>
+
+
+<div class="expandbox">
+<details class="myexpand" >
+    <summary class="myexpand-head">Aside: How does the AI define a simple polygon?</summary>
+    <div class="markdown-inner myexpand-content">
+      <p>I point this out - because it gets at the fact that there are technically more distinctions that don&rsquo;t really matter for us. The 2D APIs we will use can handle non-simple polygons.</p>
+<p>Prompt to Gemini: <em>what is the definition of a simple polygon?</em></p>
+<p>In geometry and computer graphics, a <strong>simple polygon</strong> is a flat shape consisting of straight line segments that form a closed loop and <strong>do not intersect themselves</strong>.</p>
+<p>To be strictly defined as &ldquo;simple,&rdquo; the polygon must meet these criteria:</p>
+<ol>
+<li><strong>Enclosure:</strong> The segments form a single closed boundary.</li>
+<li><strong>No Crossing:</strong> Edges do not cross or touch each other, except at the vertices where consecutive segments meet.</li>
+<li><strong>Vertex Sharing:</strong> Exactly two edges meet at every vertex.</li>
+<li><strong>No Holes:</strong> The shape encloses a single, contiguous interior region.</li>
+</ol>
+<p><strong>Why it matters in CS/Graphics</strong></p>
+<p>The distinction is critical because many standard algorithms—such as <strong>triangulation</strong>, <strong>scan-line filling</strong>, or <strong>point-in-polygon tests</strong>—rely on the assumption that the polygon is simple.</p>
+<p>If a polygon intersects itself (like a pentagram or a bowtie shape), it is called a <strong>complex</strong> or <strong>self-intersecting polygon</strong>. These often break standard rendering algorithms or require more complex rules (like the <em>Even-Odd rule</em> or <em>Non-Zero Winding rule</em>) to determine what counts as the &ldquo;interior.&rdquo;</p>
+<p>Source: <a href="https://en.wikipedia.org/wiki/Simple_polygon">https://en.wikipedia.org/wiki/Simple_polygon</a></p>
+
+    </div>
+</details>
+</div>
+<h2 id="the-joy-of-non-simple-polygons">The Joy of Non-Simple Polygons</h2>
+<p>Let&rsquo;s say I wanted to make a triangle with a hole in it&hellip; A real hole (so you can see what was drawn before it - behind it, if you will).</p>
+<div id="div-canvas-13" class="inline-canvas-div">
+    <div class="inline-canvas-title">
+    </div>
+    <canvas id="canvas-13" height="200" width="200"></canvas><div>
+        <div class="highlight"><div style="color:#272822;background-color:#fafafa;-moz-tab-size:4;-o-tab-size:4;tab-size:4;">
+<table style="border-spacing:0;padding:0;margin:0;border:0;"><tr><td style="vertical-align:top;padding:0;margin:0;border:0;">
+<pre tabindex="0" style="color:#272822;background-color:#fafafa;-moz-tab-size:4;-o-tab-size:4;tab-size:4;"><code><span style="white-space:pre;-webkit-user-select:none;user-select:none;margin-right:0.4em;padding:0 0.4em 0 0.4em;color:#7f7f7f"> 1
+</span><span style="white-space:pre;-webkit-user-select:none;user-select:none;margin-right:0.4em;padding:0 0.4em 0 0.4em;color:#7f7f7f"> 2
+</span><span style="white-space:pre;-webkit-user-select:none;user-select:none;margin-right:0.4em;padding:0 0.4em 0 0.4em;color:#7f7f7f"> 3
+</span><span style="white-space:pre;-webkit-user-select:none;user-select:none;margin-right:0.4em;padding:0 0.4em 0 0.4em;color:#7f7f7f"> 4
+</span><span style="white-space:pre;-webkit-user-select:none;user-select:none;margin-right:0.4em;padding:0 0.4em 0 0.4em;color:#7f7f7f"> 5
+</span><span style="white-space:pre;-webkit-user-select:none;user-select:none;margin-right:0.4em;padding:0 0.4em 0 0.4em;color:#7f7f7f"> 6
+</span><span style="white-space:pre;-webkit-user-select:none;user-select:none;margin-right:0.4em;padding:0 0.4em 0 0.4em;color:#7f7f7f"> 7
+</span><span style="white-space:pre;-webkit-user-select:none;user-select:none;margin-right:0.4em;padding:0 0.4em 0 0.4em;color:#7f7f7f"> 8
+</span><span style="white-space:pre;-webkit-user-select:none;user-select:none;margin-right:0.4em;padding:0 0.4em 0 0.4em;color:#7f7f7f"> 9
+</span><span style="white-space:pre;-webkit-user-select:none;user-select:none;margin-right:0.4em;padding:0 0.4em 0 0.4em;color:#7f7f7f">10
+</span><span style="white-space:pre;-webkit-user-select:none;user-select:none;margin-right:0.4em;padding:0 0.4em 0 0.4em;color:#7f7f7f">11
+</span><span style="white-space:pre;-webkit-user-select:none;user-select:none;margin-right:0.4em;padding:0 0.4em 0 0.4em;color:#7f7f7f">12
+</span></code></pre></td>
+<td style="vertical-align:top;padding:0;margin:0;border:0;;width:100%">
+<pre tabindex="0" style="color:#272822;background-color:#fafafa;-moz-tab-size:4;-o-tab-size:4;tab-size:4;"><code class="language-javascript" data-lang="javascript"><span style="display:flex;"><span><span style="color:#00a8c8">const</span> <span style="color:#75af00">p0</span> <span style="color:#f92672">=</span> <span style="color:#111">[</span><span style="color:#ae81ff">25</span><span style="color:#111">,</span><span style="color:#ae81ff">175</span><span style="color:#111">],</span>  <span style="color:#75af00">i0</span> <span style="color:#f92672">=</span> <span style="color:#111">[</span><span style="color:#ae81ff">65</span><span style="color:#111">,</span><span style="color:#ae81ff">150</span><span style="color:#111">];</span>
+</span></span><span style="display:flex;"><span><span style="color:#00a8c8">const</span> <span style="color:#75af00">p1</span> <span style="color:#f92672">=</span> <span style="color:#111">[</span><span style="color:#ae81ff">100</span><span style="color:#111">,</span><span style="color:#ae81ff">25</span><span style="color:#111">],</span>  <span style="color:#75af00">i1</span> <span style="color:#f92672">=</span> <span style="color:#111">[</span><span style="color:#ae81ff">100</span><span style="color:#111">,</span><span style="color:#ae81ff">81</span><span style="color:#111">];</span>
+</span></span><span style="display:flex;"><span><span style="color:#00a8c8">const</span> <span style="color:#75af00">p2</span> <span style="color:#f92672">=</span> <span style="color:#111">[</span><span style="color:#ae81ff">175</span><span style="color:#111">,</span><span style="color:#ae81ff">175</span><span style="color:#111">],</span> <span style="color:#75af00">i2</span> <span style="color:#f92672">=</span> <span style="color:#111">[</span><span style="color:#ae81ff">135</span><span style="color:#111">,</span><span style="color:#ae81ff">150</span><span style="color:#111">];</span>
+</span></span><span style="display:flex;"><span><span style="color:#75af00">ctx</span><span style="color:#111">.</span><span style="color:#75af00">moveTo</span><span style="color:#111">(...</span><span style="color:#75af00">p0</span><span style="color:#111">);</span>
+</span></span><span style="display:flex;"><span><span style="color:#75af00">ctx</span><span style="color:#111">.</span><span style="color:#75af00">lineTo</span><span style="color:#111">(...</span><span style="color:#75af00">p1</span><span style="color:#111">);</span>
+</span></span><span style="display:flex;"><span><span style="color:#75af00">ctx</span><span style="color:#111">.</span><span style="color:#75af00">lineTo</span><span style="color:#111">(...</span><span style="color:#75af00">p2</span><span style="color:#111">);</span>
+</span></span><span style="display:flex;"><span><span style="color:#75af00">ctx</span><span style="color:#111">.</span><span style="color:#75af00">moveTo</span><span style="color:#111">(...</span><span style="color:#75af00">i0</span><span style="color:#111">);</span>
+</span></span><span style="display:flex;"><span><span style="color:#75af00">ctx</span><span style="color:#111">.</span><span style="color:#75af00">lineTo</span><span style="color:#111">(...</span><span style="color:#75af00">i2</span><span style="color:#111">);</span>
+</span></span><span style="display:flex;"><span><span style="color:#75af00">ctx</span><span style="color:#111">.</span><span style="color:#75af00">lineTo</span><span style="color:#111">(...</span><span style="color:#75af00">i1</span><span style="color:#111">);</span>
+</span></span><span style="display:flex;"><span><span style="color:#75af00">ctx</span><span style="color:#111">.</span><span style="color:#75af00">fill</span><span style="color:#111">();</span>
+</span></span><span style="display:flex;"><span><span style="color:#75af00">ctx</span><span style="color:#111">.</span><span style="color:#75af00">stroke</span><span style="color:#111">();</span>
+</span></span><span style="display:flex;"><span><span style="color:#75af00">ctx</span><span style="color:#111">.</span><span style="color:#75af00">fill</span><span style="color:#111">();</span></span></span></code></pre></td></tr></table>
+</div>
+</div>
+    </div>
+</div><script type="module">
+{
+    const canvas = document.getElementById('canvas-13');
+    const ctx = canvas.getContext('2d');
+    ctx.beginPath();
+    ctx.lineJoin = "round";
+const p0 = [25,175],  i0 = [65,150];
+const p1 = [100,25],  i1 = [100,81];
+const p2 = [175,175], i2 = [135,150];
+ctx.moveTo(...p0);
+ctx.lineTo(...p1);
+ctx.lineTo(...p2);
+ctx.moveTo(...i0);
+ctx.lineTo(...i2);
+ctx.lineTo(...i1);
+ctx.fill();
+ctx.stroke();
+ctx.fill();}
+</script>
+
+
+<div class="expandbox">
+<details class="myexpand" >
+    <summary class="myexpand-head">The ... (spread) notation</summary>
+    <div class="markdown-inner myexpand-content">
+      <p>In the example, I used three dots. This is called &ldquo;spread notation&rdquo; in Javascript. When used in the parameters of a function call, it &ldquo;spreads&rdquo; an array out into individual arguments.</p>
+<p>So, <code>moveTo(...[25,175])</code> is the same as <code>moveTo(25,175)</code>.</p>
+
+    </div>
+</details>
+</div>
+<p>To convince you that it really is a hole (and not just a white triangle in the center&hellip;) Let me do that again with something in the background.</p>
+<div id="div-canvas-14" class="inline-canvas-div">
+    <div class="inline-canvas-title">
+    </div>
+    <canvas id="canvas-14" height="200" width="200"></canvas><div>
+        <div class="highlight"><div style="color:#272822;background-color:#fafafa;-moz-tab-size:4;-o-tab-size:4;tab-size:4;">
+<table style="border-spacing:0;padding:0;margin:0;border:0;"><tr><td style="vertical-align:top;padding:0;margin:0;border:0;">
+<pre tabindex="0" style="color:#272822;background-color:#fafafa;-moz-tab-size:4;-o-tab-size:4;tab-size:4;"><code><span style="white-space:pre;-webkit-user-select:none;user-select:none;margin-right:0.4em;padding:0 0.4em 0 0.4em;color:#7f7f7f"> 1
+</span><span style="white-space:pre;-webkit-user-select:none;user-select:none;margin-right:0.4em;padding:0 0.4em 0 0.4em;color:#7f7f7f"> 2
+</span><span style="white-space:pre;-webkit-user-select:none;user-select:none;margin-right:0.4em;padding:0 0.4em 0 0.4em;color:#7f7f7f"> 3
+</span><span style="white-space:pre;-webkit-user-select:none;user-select:none;margin-right:0.4em;padding:0 0.4em 0 0.4em;color:#7f7f7f"> 4
+</span><span style="white-space:pre;-webkit-user-select:none;user-select:none;margin-right:0.4em;padding:0 0.4em 0 0.4em;color:#7f7f7f"> 5
+</span><span style="white-space:pre;-webkit-user-select:none;user-select:none;margin-right:0.4em;padding:0 0.4em 0 0.4em;color:#7f7f7f"> 6
+</span><span style="white-space:pre;-webkit-user-select:none;user-select:none;margin-right:0.4em;padding:0 0.4em 0 0.4em;color:#7f7f7f"> 7
+</span><span style="white-space:pre;-webkit-user-select:none;user-select:none;margin-right:0.4em;padding:0 0.4em 0 0.4em;color:#7f7f7f"> 8
+</span><span style="white-space:pre;-webkit-user-select:none;user-select:none;margin-right:0.4em;padding:0 0.4em 0 0.4em;color:#7f7f7f"> 9
+</span><span style="white-space:pre;-webkit-user-select:none;user-select:none;margin-right:0.4em;padding:0 0.4em 0 0.4em;color:#7f7f7f">10
+</span><span style="white-space:pre;-webkit-user-select:none;user-select:none;margin-right:0.4em;padding:0 0.4em 0 0.4em;color:#7f7f7f">11
+</span><span style="white-space:pre;-webkit-user-select:none;user-select:none;margin-right:0.4em;padding:0 0.4em 0 0.4em;color:#7f7f7f">12
+</span><span style="white-space:pre;-webkit-user-select:none;user-select:none;margin-right:0.4em;padding:0 0.4em 0 0.4em;color:#7f7f7f">13
+</span><span style="white-space:pre;-webkit-user-select:none;user-select:none;margin-right:0.4em;padding:0 0.4em 0 0.4em;color:#7f7f7f">14
+</span><span style="white-space:pre;-webkit-user-select:none;user-select:none;margin-right:0.4em;padding:0 0.4em 0 0.4em;color:#7f7f7f">15
+</span><span style="white-space:pre;-webkit-user-select:none;user-select:none;margin-right:0.4em;padding:0 0.4em 0 0.4em;color:#7f7f7f">16
+</span><span style="white-space:pre;-webkit-user-select:none;user-select:none;margin-right:0.4em;padding:0 0.4em 0 0.4em;color:#7f7f7f">17
+</span><span style="white-space:pre;-webkit-user-select:none;user-select:none;margin-right:0.4em;padding:0 0.4em 0 0.4em;color:#7f7f7f">18
+</span><span style="white-space:pre;-webkit-user-select:none;user-select:none;margin-right:0.4em;padding:0 0.4em 0 0.4em;color:#7f7f7f">19
+</span><span style="white-space:pre;-webkit-user-select:none;user-select:none;margin-right:0.4em;padding:0 0.4em 0 0.4em;color:#7f7f7f">20
+</span></code></pre></td>
+<td style="vertical-align:top;padding:0;margin:0;border:0;;width:100%">
+<pre tabindex="0" style="color:#272822;background-color:#fafafa;-moz-tab-size:4;-o-tab-size:4;tab-size:4;"><code class="language-javascript" data-lang="javascript"><span style="display:flex;"><span><span style="color:#75af00">ctx</span><span style="color:#111">.</span><span style="color:#75af00">strokeStyle</span> <span style="color:#f92672">=</span> <span style="color:#d88200">&#34;blue&#34;</span><span style="color:#111">;</span> <span style="color:#75af00">ctx</span><span style="color:#111">.</span><span style="color:#75af00">lineWidth</span><span style="color:#f92672">=</span><span style="color:#ae81ff">1</span><span style="color:#111">;</span>
+</span></span><span style="display:flex;"><span><span style="color:#00a8c8">for</span><span style="color:#111">(</span><span style="color:#00a8c8">let</span> <span style="color:#75af00">y</span><span style="color:#f92672">=</span><span style="color:#ae81ff">10</span><span style="color:#111">;</span> <span style="color:#75af00">y</span><span style="color:#f92672">&lt;</span><span style="color:#ae81ff">200</span><span style="color:#111">;</span> <span style="color:#75af00">y</span><span style="color:#f92672">+=</span><span style="color:#ae81ff">10</span><span style="color:#111">)</span> <span style="color:#111">{</span>
+</span></span><span style="display:flex;"><span>    <span style="color:#75af00">ctx</span><span style="color:#111">.</span><span style="color:#75af00">moveTo</span><span style="color:#111">(</span><span style="color:#ae81ff">0</span><span style="color:#111">,</span><span style="color:#75af00">y</span><span style="color:#111">);</span> <span style="color:#75af00">ctx</span><span style="color:#111">.</span><span style="color:#75af00">lineTo</span><span style="color:#111">(</span><span style="color:#ae81ff">200</span><span style="color:#111">,</span><span style="color:#75af00">y</span><span style="color:#111">);</span>
+</span></span><span style="display:flex;"><span>    <span style="color:#75af00">ctx</span><span style="color:#111">.</span><span style="color:#75af00">moveTo</span><span style="color:#111">(</span><span style="color:#75af00">y</span><span style="color:#111">,</span><span style="color:#ae81ff">0</span><span style="color:#111">);</span> <span style="color:#75af00">ctx</span><span style="color:#111">.</span><span style="color:#75af00">lineTo</span><span style="color:#111">(</span><span style="color:#75af00">y</span><span style="color:#111">,</span><span style="color:#ae81ff">200</span><span style="color:#111">);</span>
+</span></span><span style="display:flex;"><span><span style="color:#111">}</span>
+</span></span><span style="display:flex;"><span><span style="color:#75af00">ctx</span><span style="color:#111">.</span><span style="color:#75af00">stroke</span><span style="color:#111">();</span>
+</span></span><span style="display:flex;"><span><span style="color:#75af00">ctx</span><span style="color:#111">.</span><span style="color:#75af00">beginPath</span><span style="color:#111">();</span>
+</span></span><span style="display:flex;"><span><span style="color:#75715e">// the triangle
+</span></span></span><span style="display:flex;"><span><span style="color:#00a8c8">const</span> <span style="color:#75af00">p0</span> <span style="color:#f92672">=</span> <span style="color:#111">[</span><span style="color:#ae81ff">25</span><span style="color:#111">,</span><span style="color:#ae81ff">175</span><span style="color:#111">],</span>  <span style="color:#75af00">i0</span> <span style="color:#f92672">=</span> <span style="color:#111">[</span><span style="color:#ae81ff">65</span><span style="color:#111">,</span><span style="color:#ae81ff">150</span><span style="color:#111">];</span>
+</span></span><span style="display:flex;"><span><span style="color:#00a8c8">const</span> <span style="color:#75af00">p1</span> <span style="color:#f92672">=</span> <span style="color:#111">[</span><span style="color:#ae81ff">100</span><span style="color:#111">,</span><span style="color:#ae81ff">25</span><span style="color:#111">],</span>  <span style="color:#75af00">i1</span> <span style="color:#f92672">=</span> <span style="color:#111">[</span><span style="color:#ae81ff">100</span><span style="color:#111">,</span><span style="color:#ae81ff">81</span><span style="color:#111">];</span>
+</span></span><span style="display:flex;"><span><span style="color:#00a8c8">const</span> <span style="color:#75af00">p2</span> <span style="color:#f92672">=</span> <span style="color:#111">[</span><span style="color:#ae81ff">175</span><span style="color:#111">,</span><span style="color:#ae81ff">175</span><span style="color:#111">],</span> <span style="color:#75af00">i2</span> <span style="color:#f92672">=</span> <span style="color:#111">[</span><span style="color:#ae81ff">135</span><span style="color:#111">,</span><span style="color:#ae81ff">150</span><span style="color:#111">];</span>
+</span></span><span style="display:flex;"><span><span style="color:#75af00">ctx</span><span style="color:#111">.</span><span style="color:#75af00">moveTo</span><span style="color:#111">(...</span><span style="color:#75af00">p0</span><span style="color:#111">);</span>
+</span></span><span style="display:flex;"><span><span style="color:#75af00">ctx</span><span style="color:#111">.</span><span style="color:#75af00">lineTo</span><span style="color:#111">(...</span><span style="color:#75af00">p1</span><span style="color:#111">);</span>
+</span></span><span style="display:flex;"><span><span style="color:#75af00">ctx</span><span style="color:#111">.</span><span style="color:#75af00">lineTo</span><span style="color:#111">(...</span><span style="color:#75af00">p2</span><span style="color:#111">);</span>
+</span></span><span style="display:flex;"><span><span style="color:#75af00">ctx</span><span style="color:#111">.</span><span style="color:#75af00">moveTo</span><span style="color:#111">(...</span><span style="color:#75af00">i0</span><span style="color:#111">);</span>
+</span></span><span style="display:flex;"><span><span style="color:#75af00">ctx</span><span style="color:#111">.</span><span style="color:#75af00">lineTo</span><span style="color:#111">(...</span><span style="color:#75af00">i2</span><span style="color:#111">);</span>
+</span></span><span style="display:flex;"><span><span style="color:#75af00">ctx</span><span style="color:#111">.</span><span style="color:#75af00">lineTo</span><span style="color:#111">(...</span><span style="color:#75af00">i1</span><span style="color:#111">);</span>
+</span></span><span style="display:flex;"><span><span style="color:#75af00">ctx</span><span style="color:#111">.</span><span style="color:#75af00">fill</span><span style="color:#111">();</span>
+</span></span><span style="display:flex;"><span><span style="color:#75af00">ctx</span><span style="color:#111">.</span><span style="color:#75af00">stroke</span><span style="color:#111">();</span>
+</span></span><span style="display:flex;"><span><span style="color:#75af00">ctx</span><span style="color:#111">.</span><span style="color:#75af00">fill</span><span style="color:#111">();</span></span></span></code></pre></td></tr></table>
+</div>
+</div>
+    </div>
+</div><script type="module">
+{
+    const canvas = document.getElementById('canvas-14');
+    const ctx = canvas.getContext('2d');
+    ctx.beginPath();
+    ctx.lineJoin = "round";
+ctx.strokeStyle = "blue"; ctx.lineWidth=1;
+for(let y=10; y<200; y+=10) {
+    ctx.moveTo(0,y); ctx.lineTo(200,y);
+    ctx.moveTo(y,0); ctx.lineTo(y,200);
+}
+ctx.stroke();
+ctx.beginPath();
+// the triangle
+const p0 = [25,175],  i0 = [65,150];
+const p1 = [100,25],  i1 = [100,81];
+const p2 = [175,175], i2 = [135,150];
+ctx.moveTo(...p0);
+ctx.lineTo(...p1);
+ctx.lineTo(...p2);
+ctx.moveTo(...i0);
+ctx.lineTo(...i2);
+ctx.lineTo(...i1);
+ctx.fill();
+ctx.stroke();
+ctx.fill();
+}
+</script>
+<p>Of course, you could have made this from 4 quads (or a whole bunch of triangles).</p>
+<canvas id="canvas-15" height="200" width="200"></canvas><script type="module">import * as poly from "./poly.js";
+{
+    const canvas = document.getElementById('canvas-15');
+    const ctx = canvas.getContext('2d');
+    ctx.beginPath();
+    ctx.lineJoin = "round";
+ctx.lineJoin = "round";
+ctx.fillStyle = "#99f";
+ctx.lineWidth = 3;
+ctx.strokeStyle = "#33C";
+const p0 = [25,175],  i0 = [65,150];
+const p1 = [100,25],  i1 = [100,81];
+const p2 = [175,175], i2 = [135,150];
+// now with quads
+poly.spoly(ctx,[p0,p1,i1,i0]);
+poly.spoly(ctx,[p0,p2,i2,i0]);
+poly.spoly(ctx,[p1,p2,i2,i1]);
+}
+</script>
+<p>But making shapes by adding and subtracting is sometimes easier. I should point out here that if I draw the edges of the polygons, we will see how things are made. If I was just filling the areas, we wouldn&rsquo;t see the structure.</p>
+<p>Here&rsquo;s another example&hellip; Let us try to make a 5 pointed star. This is a pentagram (a 10 sided figure) not a pentagon (I&rsquo;ll draw one of those too).</p>
+<canvas id="canvas-16" height="200" width="600"></canvas><script type="module">import * as poly from "./poly.js";
+{
+    const canvas = document.getElementById('canvas-16');
+    const ctx = canvas.getContext('2d');
+    ctx.beginPath();
+    ctx.lineJoin = "round";
+const starPoints = [
+    [100.00, 25.00],
+    [116.84, 76.82],
+    [171.33, 76.82],
+    [127.25, 108.85],
+    [144.08, 160.68],
+    [100.00, 128.65],
+    [55.92, 160.68],
+    [72.75, 108.85],
+    [28.67, 76.82],
+    [83.16, 76.82]
+];
+poly.spoly(ctx,starPoints);
+poly.drawPolygon(ctx,starPoints.flat(),{shiftX:200});
+poly.drawPolygon(ctx,poly.generateRegularPolygon(5,100,100,75),{shiftX:400});
+}
+</script>
+<p>Figuring out those 10 points is a lot harder than just connecting the corners of the pentagon (they way I was taught to draw a star as a kid). What if we could just put the pentagon points in a different order?</p>
+<canvas id="canvas-17" height="200" width="600"></canvas><script type="module">import * as poly from "./poly.js";
+{
+    const canvas = document.getElementById('canvas-17');
+    const ctx = canvas.getContext('2d');
+    ctx.beginPath();
+    ctx.lineJoin = "round";
+const pp = [ [100.00, 25.00], [171.33, 76.82], [144.08, 160.68], [55.92, 160.68], [28.67, 76.82] ];
+const pentaStar = [pp[0],pp[2],pp[4],pp[1],pp[3]];
+poly.drawPolygon(ctx,pp.flat());
+poly.drawPolygon(ctx,pentaStar.flat(),{shiftX:200,arrowSpacing:40,arrowSize:7});
+}
+</script>
+<p>Unfortunately, we might not get what we want&hellip; Or we might, depending on how we define what is inside and outside of the polygon.</p>
+<div style="display:flex;gap:10px">
+<div id="div-canvas-18" class="inline-canvas-div">
+    <div class="inline-canvas-title">
+    </div>
+    <canvas id="canvas-18" height="200" width="200"></canvas><div>
+        <div class="highlight"><div style="color:#272822;background-color:#fafafa;-moz-tab-size:4;-o-tab-size:4;tab-size:4;">
+<table style="border-spacing:0;padding:0;margin:0;border:0;"><tr><td style="vertical-align:top;padding:0;margin:0;border:0;">
+<pre tabindex="0" style="color:#272822;background-color:#fafafa;-moz-tab-size:4;-o-tab-size:4;tab-size:4;"><code><span style="white-space:pre;-webkit-user-select:none;user-select:none;margin-right:0.4em;padding:0 0.4em 0 0.4em;color:#7f7f7f"> 1
+</span><span style="white-space:pre;-webkit-user-select:none;user-select:none;margin-right:0.4em;padding:0 0.4em 0 0.4em;color:#7f7f7f"> 2
+</span><span style="white-space:pre;-webkit-user-select:none;user-select:none;margin-right:0.4em;padding:0 0.4em 0 0.4em;color:#7f7f7f"> 3
+</span><span style="white-space:pre;-webkit-user-select:none;user-select:none;margin-right:0.4em;padding:0 0.4em 0 0.4em;color:#7f7f7f"> 4
+</span><span style="white-space:pre;-webkit-user-select:none;user-select:none;margin-right:0.4em;padding:0 0.4em 0 0.4em;color:#7f7f7f"> 5
+</span><span style="white-space:pre;-webkit-user-select:none;user-select:none;margin-right:0.4em;padding:0 0.4em 0 0.4em;color:#7f7f7f"> 6
+</span><span style="white-space:pre;-webkit-user-select:none;user-select:none;margin-right:0.4em;padding:0 0.4em 0 0.4em;color:#7f7f7f"> 7
+</span><span style="white-space:pre;-webkit-user-select:none;user-select:none;margin-right:0.4em;padding:0 0.4em 0 0.4em;color:#7f7f7f"> 8
+</span><span style="white-space:pre;-webkit-user-select:none;user-select:none;margin-right:0.4em;padding:0 0.4em 0 0.4em;color:#7f7f7f"> 9
+</span><span style="white-space:pre;-webkit-user-select:none;user-select:none;margin-right:0.4em;padding:0 0.4em 0 0.4em;color:#7f7f7f">10
+</span><span style="white-space:pre;-webkit-user-select:none;user-select:none;margin-right:0.4em;padding:0 0.4em 0 0.4em;color:#7f7f7f">11
+</span><span style="white-space:pre;-webkit-user-select:none;user-select:none;margin-right:0.4em;padding:0 0.4em 0 0.4em;color:#7f7f7f">12
+</span></code></pre></td>
+<td style="vertical-align:top;padding:0;margin:0;border:0;;width:100%">
+<pre tabindex="0" style="color:#272822;background-color:#fafafa;-moz-tab-size:4;-o-tab-size:4;tab-size:4;"><code class="language-javascript" data-lang="javascript"><span style="display:flex;"><span><span style="color:#00a8c8">const</span> <span style="color:#75af00">pp</span> <span style="color:#f92672">=</span> <span style="color:#111">[</span> <span style="color:#111">[</span><span style="color:#ae81ff">100.00</span><span style="color:#111">,</span> <span style="color:#ae81ff">25.00</span><span style="color:#111">],</span> 
+</span></span><span style="display:flex;"><span>             <span style="color:#111">[</span><span style="color:#ae81ff">171.33</span><span style="color:#111">,</span> <span style="color:#ae81ff">76.82</span><span style="color:#111">],</span> 
+</span></span><span style="display:flex;"><span>             <span style="color:#111">[</span><span style="color:#ae81ff">144.08</span><span style="color:#111">,</span> <span style="color:#ae81ff">160.68</span><span style="color:#111">],</span> 
+</span></span><span style="display:flex;"><span>             <span style="color:#111">[</span><span style="color:#ae81ff">55.92</span><span style="color:#111">,</span> <span style="color:#ae81ff">160.68</span><span style="color:#111">],</span> 
+</span></span><span style="display:flex;"><span>             <span style="color:#111">[</span><span style="color:#ae81ff">28.67</span><span style="color:#111">,</span> <span style="color:#ae81ff">76.82</span><span style="color:#111">]</span> <span style="color:#111">];</span>
+</span></span><span style="display:flex;"><span><span style="color:#75af00">ctx</span><span style="color:#111">.</span><span style="color:#75af00">beginPath</span><span style="color:#111">();</span>
+</span></span><span style="display:flex;"><span><span style="color:#75af00">ctx</span><span style="color:#111">.</span><span style="color:#75af00">moveTo</span><span style="color:#111">(...</span><span style="color:#75af00">pp</span><span style="color:#111">[</span><span style="color:#ae81ff">0</span><span style="color:#111">]);</span>
+</span></span><span style="display:flex;"><span><span style="color:#75af00">ctx</span><span style="color:#111">.</span><span style="color:#75af00">lineTo</span><span style="color:#111">(...</span><span style="color:#75af00">pp</span><span style="color:#111">[</span><span style="color:#ae81ff">2</span><span style="color:#111">]);</span>
+</span></span><span style="display:flex;"><span><span style="color:#75af00">ctx</span><span style="color:#111">.</span><span style="color:#75af00">lineTo</span><span style="color:#111">(...</span><span style="color:#75af00">pp</span><span style="color:#111">[</span><span style="color:#ae81ff">4</span><span style="color:#111">]);</span>
+</span></span><span style="display:flex;"><span><span style="color:#75af00">ctx</span><span style="color:#111">.</span><span style="color:#75af00">lineTo</span><span style="color:#111">(...</span><span style="color:#75af00">pp</span><span style="color:#111">[</span><span style="color:#ae81ff">1</span><span style="color:#111">]);</span>
+</span></span><span style="display:flex;"><span><span style="color:#75af00">ctx</span><span style="color:#111">.</span><span style="color:#75af00">lineTo</span><span style="color:#111">(...</span><span style="color:#75af00">pp</span><span style="color:#111">[</span><span style="color:#ae81ff">3</span><span style="color:#111">]);</span>
+</span></span><span style="display:flex;"><span><span style="color:#75af00">ctx</span><span style="color:#111">.</span><span style="color:#75af00">fill</span><span style="color:#111">(</span><span style="color:#d88200">&#34;evenodd&#34;</span><span style="color:#111">);</span></span></span></code></pre></td></tr></table>
+</div>
+</div>
+    </div>
+</div><script type="module">
+{
+    const canvas = document.getElementById('canvas-18');
+    const ctx = canvas.getContext('2d');
+    ctx.beginPath();
+    ctx.lineJoin = "round";
+const pp = [ [100.00, 25.00], 
+             [171.33, 76.82], 
+             [144.08, 160.68], 
+             [55.92, 160.68], 
+             [28.67, 76.82] ];
+ctx.beginPath();
+ctx.moveTo(...pp[0]);
+ctx.lineTo(...pp[2]);
+ctx.lineTo(...pp[4]);
+ctx.lineTo(...pp[1]);
+ctx.lineTo(...pp[3]);
+ctx.fill("evenodd");
+}
+</script>
+<div id="div-canvas-19" class="inline-canvas-div">
+    <div class="inline-canvas-title">
+    </div>
+    <canvas id="canvas-19" height="200" width="200"></canvas><div>
+        <div class="highlight"><div style="color:#272822;background-color:#fafafa;-moz-tab-size:4;-o-tab-size:4;tab-size:4;">
+<table style="border-spacing:0;padding:0;margin:0;border:0;"><tr><td style="vertical-align:top;padding:0;margin:0;border:0;">
+<pre tabindex="0" style="color:#272822;background-color:#fafafa;-moz-tab-size:4;-o-tab-size:4;tab-size:4;"><code><span style="white-space:pre;-webkit-user-select:none;user-select:none;margin-right:0.4em;padding:0 0.4em 0 0.4em;color:#7f7f7f"> 1
+</span><span style="white-space:pre;-webkit-user-select:none;user-select:none;margin-right:0.4em;padding:0 0.4em 0 0.4em;color:#7f7f7f"> 2
+</span><span style="white-space:pre;-webkit-user-select:none;user-select:none;margin-right:0.4em;padding:0 0.4em 0 0.4em;color:#7f7f7f"> 3
+</span><span style="white-space:pre;-webkit-user-select:none;user-select:none;margin-right:0.4em;padding:0 0.4em 0 0.4em;color:#7f7f7f"> 4
+</span><span style="white-space:pre;-webkit-user-select:none;user-select:none;margin-right:0.4em;padding:0 0.4em 0 0.4em;color:#7f7f7f"> 5
+</span><span style="white-space:pre;-webkit-user-select:none;user-select:none;margin-right:0.4em;padding:0 0.4em 0 0.4em;color:#7f7f7f"> 6
+</span><span style="white-space:pre;-webkit-user-select:none;user-select:none;margin-right:0.4em;padding:0 0.4em 0 0.4em;color:#7f7f7f"> 7
+</span><span style="white-space:pre;-webkit-user-select:none;user-select:none;margin-right:0.4em;padding:0 0.4em 0 0.4em;color:#7f7f7f"> 8
+</span><span style="white-space:pre;-webkit-user-select:none;user-select:none;margin-right:0.4em;padding:0 0.4em 0 0.4em;color:#7f7f7f"> 9
+</span><span style="white-space:pre;-webkit-user-select:none;user-select:none;margin-right:0.4em;padding:0 0.4em 0 0.4em;color:#7f7f7f">10
+</span><span style="white-space:pre;-webkit-user-select:none;user-select:none;margin-right:0.4em;padding:0 0.4em 0 0.4em;color:#7f7f7f">11
+</span><span style="white-space:pre;-webkit-user-select:none;user-select:none;margin-right:0.4em;padding:0 0.4em 0 0.4em;color:#7f7f7f">12
+</span></code></pre></td>
+<td style="vertical-align:top;padding:0;margin:0;border:0;;width:100%">
+<pre tabindex="0" style="color:#272822;background-color:#fafafa;-moz-tab-size:4;-o-tab-size:4;tab-size:4;"><code class="language-javascript" data-lang="javascript"><span style="display:flex;"><span><span style="color:#00a8c8">const</span> <span style="color:#75af00">pp</span> <span style="color:#f92672">=</span> <span style="color:#111">[</span> <span style="color:#111">[</span><span style="color:#ae81ff">100.00</span><span style="color:#111">,</span> <span style="color:#ae81ff">25.00</span><span style="color:#111">],</span> 
+</span></span><span style="display:flex;"><span>             <span style="color:#111">[</span><span style="color:#ae81ff">171.33</span><span style="color:#111">,</span> <span style="color:#ae81ff">76.82</span><span style="color:#111">],</span> 
+</span></span><span style="display:flex;"><span>             <span style="color:#111">[</span><span style="color:#ae81ff">144.08</span><span style="color:#111">,</span> <span style="color:#ae81ff">160.68</span><span style="color:#111">],</span> 
+</span></span><span style="display:flex;"><span>             <span style="color:#111">[</span><span style="color:#ae81ff">55.92</span><span style="color:#111">,</span> <span style="color:#ae81ff">160.68</span><span style="color:#111">],</span> 
+</span></span><span style="display:flex;"><span>             <span style="color:#111">[</span><span style="color:#ae81ff">28.67</span><span style="color:#111">,</span> <span style="color:#ae81ff">76.82</span><span style="color:#111">]</span> <span style="color:#111">];</span>
+</span></span><span style="display:flex;"><span><span style="color:#75af00">ctx</span><span style="color:#111">.</span><span style="color:#75af00">beginPath</span><span style="color:#111">();</span>
+</span></span><span style="display:flex;"><span><span style="color:#75af00">ctx</span><span style="color:#111">.</span><span style="color:#75af00">moveTo</span><span style="color:#111">(...</span><span style="color:#75af00">pp</span><span style="color:#111">[</span><span style="color:#ae81ff">0</span><span style="color:#111">]);</span>
+</span></span><span style="display:flex;"><span><span style="color:#75af00">ctx</span><span style="color:#111">.</span><span style="color:#75af00">lineTo</span><span style="color:#111">(...</span><span style="color:#75af00">pp</span><span style="color:#111">[</span><span style="color:#ae81ff">2</span><span style="color:#111">]);</span>
+</span></span><span style="display:flex;"><span><span style="color:#75af00">ctx</span><span style="color:#111">.</span><span style="color:#75af00">lineTo</span><span style="color:#111">(...</span><span style="color:#75af00">pp</span><span style="color:#111">[</span><span style="color:#ae81ff">4</span><span style="color:#111">]);</span>
+</span></span><span style="display:flex;"><span><span style="color:#75af00">ctx</span><span style="color:#111">.</span><span style="color:#75af00">lineTo</span><span style="color:#111">(...</span><span style="color:#75af00">pp</span><span style="color:#111">[</span><span style="color:#ae81ff">1</span><span style="color:#111">]);</span>
+</span></span><span style="display:flex;"><span><span style="color:#75af00">ctx</span><span style="color:#111">.</span><span style="color:#75af00">lineTo</span><span style="color:#111">(...</span><span style="color:#75af00">pp</span><span style="color:#111">[</span><span style="color:#ae81ff">3</span><span style="color:#111">]);</span>
+</span></span><span style="display:flex;"><span><span style="color:#75af00">ctx</span><span style="color:#111">.</span><span style="color:#75af00">fill</span><span style="color:#111">(</span><span style="color:#d88200">&#34;nonzero&#34;</span><span style="color:#111">);</span></span></span></code></pre></td></tr></table>
+</div>
+</div>
+    </div>
+</div><script type="module">
+{
+    const canvas = document.getElementById('canvas-19');
+    const ctx = canvas.getContext('2d');
+    ctx.beginPath();
+    ctx.lineJoin = "round";
+const pp = [ [100.00, 25.00], 
+             [171.33, 76.82], 
+             [144.08, 160.68], 
+             [55.92, 160.68], 
+             [28.67, 76.82] ];
+ctx.beginPath();
+ctx.moveTo(...pp[0]);
+ctx.lineTo(...pp[2]);
+ctx.lineTo(...pp[4]);
+ctx.lineTo(...pp[1]);
+ctx.lineTo(...pp[3]);
+ctx.fill("nonzero");
+}
+</script>
+</div>
+The only difference between these two is the "rule" used to determine what is inside (or outside) of the polygon. The same rule that lets us cut holes in polygons becomes a problem when we want to make different things. Therefore, we need to understand the rules used to define what is inside and outside of the polygon.
+<h2 id="inside-outside-rules-1-evenodd">Inside-Outside Rules 1: Even/Odd</h2>
+<p>For simple polygons, the definition of inside is simple.</p>
+<p>There are several different ways to define what is &ldquo;inside&rdquo; of a non-simple polygon. The two APIs we will use in class both support two different rules: the &ldquo;even/odd&rdquo; rule and the &ldquo;nonzero&rdquo; (winding) rule.</p>
+<p><strong>The Even/Odd rule:</strong>  When you want to decide whether a point is inside, cast a ray (start drawing an infinite straight line from the point) in <strong>any</strong> direction. Count the number of times the line crosses the edges of the polygon. If the number of crossings is odd, then the point is inside the polygon. If it is even, it is outside.</p>
+<p>Here&rsquo;s an example using the 6-sided figure (triangle with a hole) from before. Here, it&rsquo;s the same point in each case - just different directions for the ray. (any direction works - fun math fact). Notice how in all cases, the red &ldquo;rays&rdquo; cross an odd number of edges.</p>
+<div style="display:flex;gap:10px">
+<canvas id="canvas-20" height="200" width="200"></canvas><script type="module">
+{
+    const canvas = document.getElementById('canvas-20');
+    const ctx = canvas.getContext('2d');
+    ctx.beginPath();
+    ctx.lineJoin = "round";
+const px=72, py=110;
+const pcolor="red";
+ctx.fillStyle="#CCC";
+ctx.lineWidth=3;
+ctx.moveTo(25,175);
+ctx.lineTo(100,25);
+ctx.lineTo(175,175);
+ctx.closePath();
+ctx.moveTo(65,150);
+ctx.lineTo(135,150);
+ctx.lineTo(100,81);
+ctx.closePath();
+ctx.fill();
+ctx.stroke();
+ctx.fillStyle = pcolor;
+ctx.strokeStyle = pcolor;
+ctx.beginPath();
+ctx.arc(px,py,8,0,2*Math.PI);
+ctx.fill();
+ctx.beginPath();
+ctx.moveTo(px,py); ctx.lineTo(200,py);
+ctx.stroke();
+}
+</script>
+<canvas id="canvas-21" height="200" width="200"></canvas><script type="module">
+{
+    const canvas = document.getElementById('canvas-21');
+    const ctx = canvas.getContext('2d');
+    ctx.beginPath();
+    ctx.lineJoin = "round";
+const px=72, py=110;
+const pcolor="red";
+ctx.fillStyle="#CCC";
+ctx.lineWidth=3;
+ctx.moveTo(25,175);
+ctx.lineTo(100,25);
+ctx.lineTo(175,175);
+ctx.closePath();
+ctx.moveTo(65,150);
+ctx.lineTo(135,150);
+ctx.lineTo(100,81);
+ctx.closePath();
+ctx.fill();
+ctx.stroke();
+ctx.fillStyle = pcolor;
+ctx.strokeStyle = pcolor;
+ctx.beginPath();
+ctx.arc(px,py,8,0,2*Math.PI);
+ctx.fill();
+ctx.beginPath();
+ctx.moveTo(px,py); ctx.lineTo(px,0);
+ctx.stroke();
+}
+</script>
+<canvas id="canvas-22" height="200" width="200"></canvas><script type="module">
+{
+    const canvas = document.getElementById('canvas-22');
+    const ctx = canvas.getContext('2d');
+    ctx.beginPath();
+    ctx.lineJoin = "round";
+const px=72, py=110;
+const pcolor="red";
+ctx.fillStyle="#CCC";
+ctx.lineWidth=3;
+ctx.moveTo(25,175);
+ctx.lineTo(100,25);
+ctx.lineTo(175,175);
+ctx.closePath();
+ctx.moveTo(65,150);
+ctx.lineTo(135,150);
+ctx.lineTo(100,81);
+ctx.closePath();
+ctx.fill();
+ctx.stroke();
+ctx.fillStyle = pcolor;
+ctx.strokeStyle = pcolor;
+ctx.beginPath();
+ctx.arc(px,py,8,0,2*Math.PI);
+ctx.fill();
+ctx.beginPath();
+ctx.moveTo(px,py); ctx.lineTo(px+200,py+200);
+ctx.stroke();
+}
+</script>
+</div>
+<p>On the left (the horizontal ray) crosses 3 edges. In the middle, the vertical ray crosses 1 edge. It&rsquo;s always odd. This point is inside.</p>
+<p>For a point outside, the story is different&hellip;</p>
+<div style="display:flex;gap:10px">
+<canvas id="canvas-23" height="200" width="200"></canvas><script type="module">
+{
+    const canvas = document.getElementById('canvas-23');
+    const ctx = canvas.getContext('2d');
+    ctx.beginPath();
+    ctx.lineJoin = "round";
+const px=40, py=72;
+const pcolor="red";
+ctx.fillStyle="#CCC";
+ctx.lineWidth=3;
+ctx.moveTo(25,175);
+ctx.lineTo(100,25);
+ctx.lineTo(175,175);
+ctx.closePath();
+ctx.moveTo(65,150);
+ctx.lineTo(135,150);
+ctx.lineTo(100,81);
+ctx.closePath();
+ctx.fill();
+ctx.stroke();
+ctx.fillStyle = pcolor;
+ctx.strokeStyle = pcolor;
+ctx.beginPath();
+ctx.arc(px,py,8,0,2*Math.PI);
+ctx.fill();
+ctx.beginPath();
+ctx.moveTo(px,py); ctx.lineTo(200,py);
+ctx.stroke();
+}
+</script>
+<canvas id="canvas-24" height="200" width="200"></canvas><script type="module">
+{
+    const canvas = document.getElementById('canvas-24');
+    const ctx = canvas.getContext('2d');
+    ctx.beginPath();
+    ctx.lineJoin = "round";
+const px=40, py=72;
+const pcolor="red";
+ctx.fillStyle="#CCC";
+ctx.lineWidth=3;
+ctx.moveTo(25,175);
+ctx.lineTo(100,25);
+ctx.lineTo(175,175);
+ctx.closePath();
+ctx.moveTo(65,150);
+ctx.lineTo(135,150);
+ctx.lineTo(100,81);
+ctx.closePath();
+ctx.fill();
+ctx.stroke();
+ctx.fillStyle = pcolor;
+ctx.strokeStyle = pcolor;
+ctx.beginPath();
+ctx.arc(px,py,8,0,2*Math.PI);
+ctx.fill();
+ctx.beginPath();
+ctx.moveTo(px,py); ctx.lineTo(px,0);
+ctx.stroke();
+}
+</script>
+<canvas id="canvas-25" height="200" width="200"></canvas><script type="module">
+{
+    const canvas = document.getElementById('canvas-25');
+    const ctx = canvas.getContext('2d');
+    ctx.beginPath();
+    ctx.lineJoin = "round";
+const px=40, py=72;
+const pcolor="red";
+ctx.fillStyle="#CCC";
+ctx.lineWidth=3;
+ctx.moveTo(25,175);
+ctx.lineTo(100,25);
+ctx.lineTo(175,175);
+ctx.closePath();
+ctx.moveTo(65,150);
+ctx.lineTo(135,150);
+ctx.lineTo(100,81);
+ctx.closePath();
+ctx.fill();
+ctx.stroke();
+ctx.fillStyle = pcolor;
+ctx.strokeStyle = pcolor;
+ctx.beginPath();
+ctx.arc(px,py,8,0,2*Math.PI);
+ctx.fill();
+ctx.beginPath();
+ctx.moveTo(px,py); ctx.lineTo(px+200,py+200);
+ctx.stroke();
+}
+</script>
+</div>
+<p>Notice that the ray always crosses an even number of edges - it might be 0, 2 or 4 - but it is always even.</p>
+<p>For the case of the hole, points in it are always even as well.</p>
+<div style="display:flex;gap:10px">
+<canvas id="canvas-26" height="200" width="200"></canvas><script type="module">
+{
+    const canvas = document.getElementById('canvas-26');
+    const ctx = canvas.getContext('2d');
+    ctx.beginPath();
+    ctx.lineJoin = "round";
+const px=100, py=120;
+const pcolor="red";
+ctx.fillStyle="#CCC";
+ctx.lineWidth=3;
+ctx.moveTo(25,175);
+ctx.lineTo(100,25);
+ctx.lineTo(175,175);
+ctx.closePath();
+ctx.moveTo(65,150);
+ctx.lineTo(135,150);
+ctx.lineTo(100,81);
+ctx.closePath();
+ctx.fill();
+ctx.stroke();
+ctx.fillStyle = pcolor;
+ctx.strokeStyle = pcolor;
+ctx.beginPath();
+ctx.arc(px,py,8,0,2*Math.PI);
+ctx.fill();
+ctx.beginPath();
+ctx.moveTo(px,py); ctx.lineTo(200,py);
+ctx.stroke();
+}
+</script>
+<canvas id="canvas-27" height="200" width="200"></canvas><script type="module">
+{
+    const canvas = document.getElementById('canvas-27');
+    const ctx = canvas.getContext('2d');
+    ctx.beginPath();
+    ctx.lineJoin = "round";
+const px=100, py=120;
+const pcolor="red";
+ctx.fillStyle="#CCC";
+ctx.lineWidth=3;
+ctx.moveTo(25,175);
+ctx.lineTo(100,25);
+ctx.lineTo(175,175);
+ctx.closePath();
+ctx.moveTo(65,150);
+ctx.lineTo(135,150);
+ctx.lineTo(100,81);
+ctx.closePath();
+ctx.fill();
+ctx.stroke();
+ctx.fillStyle = pcolor;
+ctx.strokeStyle = pcolor;
+ctx.beginPath();
+ctx.arc(px,py,8,0,2*Math.PI);
+ctx.fill();
+ctx.beginPath();
+ctx.moveTo(px,py); ctx.lineTo(px,0);
+ctx.stroke();
+}
+</script>
+<canvas id="canvas-28" height="200" width="200"></canvas><script type="module">
+{
+    const canvas = document.getElementById('canvas-28');
+    const ctx = canvas.getContext('2d');
+    ctx.beginPath();
+    ctx.lineJoin = "round";
+const px=100, py=120;
+const pcolor="red";
+ctx.fillStyle="#CCC";
+ctx.lineWidth=3;
+ctx.moveTo(25,175);
+ctx.lineTo(100,25);
+ctx.lineTo(175,175);
+ctx.closePath();
+ctx.moveTo(65,150);
+ctx.lineTo(135,150);
+ctx.lineTo(100,81);
+ctx.closePath();
+ctx.fill();
+ctx.stroke();
+ctx.fillStyle = pcolor;
+ctx.strokeStyle = pcolor;
+ctx.beginPath();
+ctx.arc(px,py,8,0,2*Math.PI);
+ctx.fill();
+ctx.beginPath();
+ctx.moveTo(px,py); ctx.lineTo(px+200,py+200);
+ctx.stroke();
+}
+</script>
+</div>
+<p>Now we can see what was going on with the pentagram. In the arms, odd.</p>
+<div style="display:flex;gap:10px">
+<canvas id="canvas-29" height="200" width="200"></canvas><script type="module">
+{
+    const canvas = document.getElementById('canvas-29');
+    const ctx = canvas.getContext('2d');
+    ctx.beginPath();
+    ctx.lineJoin = "round";
+const px=65, py=90;
+const pcolor="red";
+const pp = [ [100.00, 25.00], 
+             [171.33, 76.82], 
+             [144.08, 160.68], 
+             [55.92, 160.68], 
+             [28.67, 76.82] ];
+ctx.beginPath();
+ctx.lineWidth=3;
+ctx.fillStyle="#ccc";
+ctx.moveTo(...pp[0]);
+ctx.lineTo(...pp[2]);
+ctx.lineTo(...pp[4]);
+ctx.lineTo(...pp[1]);
+ctx.lineTo(...pp[3]);
+ctx.closePath()
+ctx.fill("evenodd");
+ctx.stroke();
+ctx.fillStyle = pcolor;
+ctx.strokeStyle = pcolor;
+ctx.beginPath();
+ctx.arc(px,py,8,0,2*Math.PI);
+ctx.fill();
+ctx.beginPath();
+ctx.moveTo(px,py); ctx.lineTo(px+200,py);
+ctx.stroke();
+}
+</script>
+<canvas id="canvas-30" height="200" width="200"></canvas><script type="module">
+{
+    const canvas = document.getElementById('canvas-30');
+    const ctx = canvas.getContext('2d');
+    ctx.beginPath();
+    ctx.lineJoin = "round";
+const px=65, py=90;
+const pcolor="red";
+const pp = [ [100.00, 25.00], 
+             [171.33, 76.82], 
+             [144.08, 160.68], 
+             [55.92, 160.68], 
+             [28.67, 76.82] ];
+ctx.beginPath();
+ctx.lineWidth=3;
+ctx.fillStyle="#ccc";
+ctx.moveTo(...pp[0]);
+ctx.lineTo(...pp[2]);
+ctx.lineTo(...pp[4]);
+ctx.lineTo(...pp[1]);
+ctx.lineTo(...pp[3]);
+ctx.closePath()
+ctx.fill("evenodd");
+ctx.stroke();
+ctx.fillStyle = pcolor;
+ctx.strokeStyle = pcolor;
+ctx.beginPath();
+ctx.arc(px,py,8,0,2*Math.PI);
+ctx.fill();
+ctx.beginPath();
+ctx.moveTo(px,py); ctx.lineTo(px,0);
+ctx.stroke();
+}
+</script>
+</div>
+But, in the center, even!
+<div style="display:flex;gap:10px">
+<canvas id="canvas-31" height="200" width="200"></canvas><script type="module">
+{
+    const canvas = document.getElementById('canvas-31');
+    const ctx = canvas.getContext('2d');
+    ctx.beginPath();
+    ctx.lineJoin = "round";
+const px=100, py=95;
+const pcolor="red";
+const pp = [ [100.00, 25.00], 
+             [171.33, 76.82], 
+             [144.08, 160.68], 
+             [55.92, 160.68], 
+             [28.67, 76.82] ];
+ctx.beginPath();
+ctx.lineWidth=3;
+ctx.fillStyle="#ccc";
+ctx.moveTo(...pp[0]);
+ctx.lineTo(...pp[2]);
+ctx.lineTo(...pp[4]);
+ctx.lineTo(...pp[1]);
+ctx.lineTo(...pp[3]);
+ctx.closePath()
+ctx.fill("evenodd");
+ctx.stroke();
+ctx.fillStyle = pcolor;
+ctx.strokeStyle = pcolor;
+ctx.beginPath();
+ctx.arc(px,py,8,0,2*Math.PI);
+ctx.fill();
+ctx.beginPath();
+ctx.moveTo(px,py); ctx.lineTo(px+200,py);
+ctx.stroke();
+}
+</script>
+<canvas id="canvas-32" height="200" width="200"></canvas><script type="module">
+{
+    const canvas = document.getElementById('canvas-32');
+    const ctx = canvas.getContext('2d');
+    ctx.beginPath();
+    ctx.lineJoin = "round";
+const px=100, py=95;
+const pcolor="red";
+const pp = [ [100.00, 25.00], 
+             [171.33, 76.82], 
+             [144.08, 160.68], 
+             [55.92, 160.68], 
+             [28.67, 76.82] ];
+ctx.beginPath();
+ctx.lineWidth=3;
+ctx.fillStyle="#ccc";
+ctx.moveTo(...pp[0]);
+ctx.lineTo(...pp[2]);
+ctx.lineTo(...pp[4]);
+ctx.lineTo(...pp[1]);
+ctx.lineTo(...pp[3]);
+ctx.closePath()
+ctx.fill("evenodd");
+ctx.stroke();
+ctx.fillStyle = pcolor;
+ctx.strokeStyle = pcolor;
+ctx.beginPath();
+ctx.arc(px,py,8,0,2*Math.PI);
+ctx.fill();
+ctx.beginPath();
+ctx.moveTo(px,py); ctx.lineTo(px,200);
+ctx.stroke();
+}
+</script>
+</div>
+I made the line go downward to emphasize that it still is crossing two edges: it is just crossing two edges in the same place.
+<p>If we want to make shapes like this, we need a different rule for what is inside and outside.</p>
+<h2 id="inside-out-rules-2-non-zero-winding">Inside Out Rules 2: Non-Zero Winding</h2>
+<p>While the even/odd rule is simple, it doesn&rsquo;t give us enough control to either add or subtract shapes. So we often prefer more complicated &ldquo;winding&rdquo; rules. We will only look at a specific winding rule: <strong>non-zero winding</strong>. This is provided in both Canvas and SVG. It is the default in both.</p>
+<p>The big difference with winding rules is that they consider the direction that the edges are going, so the <em>order</em> of the vertices matters. The basic idea is quite similar to even/odd (so make sure you understand that first). But it has two important differences.</p>
+<p><strong>The Non-Zero Winding Rule:</strong> When you want to decide whether a point is inside, cast a ray (start drawing an infinite straight line from the point) in <strong>any</strong> direction. Count the number of times the line crosses the edges of the polygon. Count +1 if the edge goes from left to right as it crosses the ray. Count -1 if the edge goes from right to left. If the sum is not zero, the point is inside the polygon, if it is zero, it is outside.</p>
+
+
+<div class="expandbox">
+<details class="myexpand" >
+    <summary class="myexpand-head">A Historical Aside... Winding</summary>
+    <div class="markdown-inner myexpand-content">
+      When I was taught this, it was phrased in terms of positive and negative loops around the point. If the loop went around the point clockwise, add one; counter-clockwise subtract one. Trying to figure out loops is much harder than counting directional crossings. I believe it is equivalent.
+    </div>
+</details>
+</div>
+<p>By the way&hellip; some descriptions flip the directions - but since we only care about zero or not zero, it doesn&rsquo;t matter what the sign of the count is.</p>
+<p>The key here is that we consider the direction of the edge (remember when we talked about ordering back at the beginning?). If we are &ldquo;facing&rdquo; the direction of the ray, if the edge goes from left to right, we add 1. If it goes from right to left, we add -1.</p>
+<p>Here are two examples. Notice that I need to show the directions of the edges for this to make sense.</p>
+<canvas id="canvas-33" height="200" width="200"></canvas><script type="module">import * as poly from "./poly.js";
+{
+    const canvas = document.getElementById('canvas-33');
+    const ctx = canvas.getContext('2d');
+    ctx.beginPath();
+    ctx.lineJoin = "round";
+const p0 = [25,175],  i0 = [65,150];
+const p1 = [100,25],  i1 = [100,81];
+const p2 = [175,175], i2 = [135,150];
+const px=110, py=130;
+const pcolor="red";
+poly.drawPolygon(ctx,[...p0, ...p1, ...p2, "*", ...i0, ...i2, ...i1]);
+ctx.beginPath();
+ctx.fillStyle=pcolor;
+ctx.strokeStyle=pcolor;
+ctx.arc(px,py,8,0,2*Math.PI);
+ctx.fill();
+ctx.beginPath();
+ctx.moveTo(px,py); ctx.lineTo(px,0);
+ctx.stroke();
+}
+</script>
+<p>As we move along the line, we first cross the edge from 4 to 5 which is going right to left (relative to the ray), so we add -1. Then we cross the edge from 1 to 2 which is going left to right so we add +1. They add up to zero, so this is outside of the polygon.</p>
+<p>As with even-odd, we can pick any direction. So we can try this differently&hellip;</p>
+<canvas id="canvas-34" height="200" width="200"></canvas><script type="module">import * as poly from "./poly.js";
+{
+    const canvas = document.getElementById('canvas-34');
+    const ctx = canvas.getContext('2d');
+    ctx.beginPath();
+    ctx.lineJoin = "round";
+const p0 = [25,175],  i0 = [65,150];
+const p1 = [100,25],  i1 = [100,81];
+const p2 = [175,175], i2 = [135,150];
+const px=110, py=130;
+const pcolor="red";
+poly.drawPolygon(ctx,[...p0, ...p1, ...p2, "*", ...i0, ...i2, ...i1]);
+ctx.beginPath();
+ctx.fillStyle=pcolor;
+ctx.strokeStyle=pcolor;
+ctx.arc(px,py,8,0,2*Math.PI);
+ctx.fill();
+ctx.beginPath();
+ctx.moveTo(px,py); ctx.lineTo(px,200);
+ctx.stroke();
+}
+</script>
+<p>Here, the first edge we encounter is 3 to 4 which is going left to right on the page, but is right to left relative to the ray, so we add -1. Then we encounter the edge 2 to 0, which is going left to right (relative to the ray), so we add +1. This adds to zero. Outside.</p>
+<p>As long as we&rsquo;re consistent in how we count, it doesn&rsquo;t matter how we define the directions. Edges in different directions have to count opposite. We can actually choose directions relative to the screen rather than the ray, or flip +1 and -1. The important thing: the relative directions of the different crossings matter.</p>
+<p>For points &ldquo;inside&rdquo; we will end up with non-zero counts&hellip;</p>
+<div style="display:flex;gap:10px">
+<canvas id="canvas-35" height="200" width="200"></canvas><script type="module">import * as poly from "./poly.js";
+{
+    const canvas = document.getElementById('canvas-35');
+    const ctx = canvas.getContext('2d');
+    ctx.beginPath();
+    ctx.lineJoin = "round";
+const p0 = [25,175],  i0 = [65,150];
+const p1 = [100,25],  i1 = [100,81];
+const p2 = [175,175], i2 = [135,150];
+const px=110, py=162;
+const pcolor="red";
+poly.drawPolygon(ctx,[...p0, ...p1, ...p2, "*", ...i0, ...i2, ...i1]);
+ctx.beginPath();
+ctx.fillStyle=pcolor;
+ctx.strokeStyle=pcolor;
+ctx.arc(px,py,8,0,2*Math.PI);
+ctx.fill();
+ctx.beginPath();
+ctx.moveTo(px,py); ctx.lineTo(px,0);
+ctx.stroke();
+}
+</script>
+<canvas id="canvas-36" height="200" width="200"></canvas><script type="module">import * as poly from "./poly.js";
+{
+    const canvas = document.getElementById('canvas-36');
+    const ctx = canvas.getContext('2d');
+    ctx.beginPath();
+    ctx.lineJoin = "round";
+const p0 = [25,175],  i0 = [65,150];
+const p1 = [100,25],  i1 = [100,81];
+const p2 = [175,175], i2 = [135,150];
+const px=110, py=162;
+const pcolor="red";
+poly.drawPolygon(ctx,[...p0, ...p1, ...p2, "*", ...i0, ...i2, ...i1]);
+ctx.beginPath();
+ctx.fillStyle=pcolor;
+ctx.strokeStyle=pcolor;
+ctx.arc(px,py,8,0,2*Math.PI);
+ctx.fill();
+ctx.beginPath();
+ctx.moveTo(px,py); ctx.lineTo(px,200);
+ctx.stroke();
+}
+</script>
+</div>
+<p>For the ray going upwards, 3-4 is left to right +1, 4-5 is right to left -1, 1-2 is left to right so +1. It sums to one. Going downward, it crosses one edge 2-3. This is left to right if you are following the ray, or right to left on the screen - you get 1 or -1, which is not zero either way.</p>
+<p>Now an example that shows why this is useful. We can reverse the order and control what happens. In this example, notice how the right example has the inner triangle going clockwise - the same direction as the outer triangle.</p>
+<div style="display:flex;gap:10px">
+<canvas id="canvas-37" height="200" width="200"></canvas><script type="module">import * as poly from "./poly.js";
+{
+    const canvas = document.getElementById('canvas-37');
+    const ctx = canvas.getContext('2d');
+    ctx.beginPath();
+    ctx.lineJoin = "round";
+const p0 = [25,175],  i0 = [65,150];
+const p1 = [100,25],  i1 = [100,81];
+const p2 = [175,175], i2 = [135,150];
+const px=110, py=130;
+const pcolor="red";
+poly.drawPolygon(ctx,[...p0, ...p1, ...p2, "*", ...i0, ...i2, ...i1]);
+ctx.beginPath();
+ctx.fillStyle=pcolor;
+ctx.strokeStyle=pcolor;
+ctx.arc(px,py,8,0,2*Math.PI);
+ctx.fill();
+ctx.beginPath();
+ctx.moveTo(px,py); ctx.lineTo(px,0);
+ctx.stroke();
+}
+</script>
+<canvas id="canvas-38" height="200" width="200"></canvas><script type="module">import * as poly from "./poly.js";
+{
+    const canvas = document.getElementById('canvas-38');
+    const ctx = canvas.getContext('2d');
+    ctx.beginPath();
+    ctx.lineJoin = "round";
+const p0 = [25,175],  i0 = [65,150];
+const p1 = [100,25],  i1 = [100,81];
+const p2 = [175,175], i2 = [135,150];
+const px=110, py=130;
+const pcolor="red";
+poly.drawPolygon(ctx,[...p0, ...p1, ...p2, "*", ...i0, ...i1, ...i2]);
+ctx.beginPath();
+ctx.fillStyle=pcolor;
+ctx.strokeStyle=pcolor;
+ctx.arc(px,py,8,0,2*Math.PI);
+ctx.fill();
+ctx.beginPath();
+ctx.moveTo(px,py); ctx.lineTo(px,0);
+ctx.stroke();
+}
+</script>
+</div>
+<p>On the left, as before we add -1 (for 4-5 goint right to left) and 1 (for 1 to 2 going left to right). On the right, we add +1 (for 4 to 5 going left to right) and +1 (for 1-2 going left to right), which is 2 - not zero, so the center point is inside (so it is filled).</p>
+<p>And now we can understand what was happening in the pentagram example from before&hellip;</p>
+<canvas id="canvas-39" height="200" width="200"></canvas><script type="module">import * as poly from "./poly.js";
+{
+    const canvas = document.getElementById('canvas-39');
+    const ctx = canvas.getContext('2d');
+    ctx.beginPath();
+    ctx.lineJoin = "round";
+poly.drawPolygon(ctx, poly.polygram(5,2),{arrowSize:5,arrowSpacing:30,fillRule:"evenodd"});
+const px=105, py=100;
+const pcolor="red";
+ctx.beginPath();
+ctx.fillStyle=pcolor;
+ctx.strokeStyle=pcolor;
+ctx.arc(px,py,8,0,2*Math.PI);
+ctx.fill();
+ctx.beginPath();
+ctx.moveTo(px,py); ctx.lineTo(px,0);
+ctx.stroke();
+}
+</script>
+<p>For a point in the center, most rays cross 2 edges. But those edges are going in the same direction (in the example of the vertical ray, it crosses 0-1 and 2-3, both of which are going left to right). For even odd, we cross 2 edges, so we get a total of 2 - which is even, so it is outside. For nonzero, we cross two left to right edges, so we also get a total of 2, which is not zero, so it is inside.</p>
+<h2 id="how-to-choose-fill-rules">How to choose fill rules?</h2>
+<p>The APIs we use for 2D graphics (Canvas and SVG) give you the choice of using the even/odd fill rule or the non-zero winding fill rule. In both cases, non-zero is the default. Most of the time this doesn&rsquo;t matter: the fill rules only give different results for non-simple polygons.</p>
+<p>Which one should you use?</p>
+<ul>
+<li>The even/odd rule is simpler: you don&rsquo;t need to worry about what order the vertices are in.</li>
+<li>The non-zero rule gives you more control: you can cut holes (or overlap shapes) easily by being careful about what direction your polygon is in.</li>
+</ul>
+<p>In general, it is usually best to use non-zero <strong>and</strong> to be careful about what direction the polygons go in. Have your polygons go one direction (e.g. counter-clockwise), and the &ldquo;holes&rdquo; go counter-clockwise.</p>
+<h2 id="more-examples">More Examples</h2>
+<p>I was wondering if there were other shapes like a pentagram, but with more sides. Here are 7-vertex versions (septagrams?). You can connect every 2nd vertex (the same as a pentagram), or 4th to get different shapes. Notice how we get more internal edge crossings. With the non-zero rule, the whole thing gets filled. With the even odd-rule, we see some interesting structure.</p>
+<canvas id="canvas-40" height="200" width="600"></canvas><script type="module">import * as poly from "./poly.js";
+{
+    const canvas = document.getElementById('canvas-40');
+    const ctx = canvas.getContext('2d');
+    ctx.beginPath();
+    ctx.lineJoin = "round";
+poly.drawPolygon(ctx, poly.polygram(7,2),{arrowSize:5,arrowSpacing:30});
+poly.drawPolygon(ctx, poly.polygram(7,4),{arrowSize:5,arrowSpacing:30,shiftX:200});
+poly.drawPolygon(ctx, poly.polygram(7,4),poly.mergeConfig(poly.simpleConfig,{shiftX:400,lineWidth:0,fillRule:"evenodd"}));
+}
+</script>
+<p>We can use this to make a 9 sided star as well. The non-zero rule fills it simply, while even/odd shows some interesting patterns.</p>
+<canvas id="canvas-41" height="200" width="600"></canvas><script type="module">import * as poly from "./poly.js";
+{
+    const canvas = document.getElementById('canvas-41');
+    const ctx = canvas.getContext('2d');
+    ctx.beginPath();
+    ctx.lineJoin = "round";
+poly.drawPolygon(ctx, poly.polygram(9,4),{arrowSize:5,arrowSpacing:30});
+poly.drawPolygon(ctx, poly.polygram(9,4),poly.mergeConfig(poly.simpleConfig,{shiftX:200,lineWidth:0}));
+poly.drawPolygon(ctx, poly.polygram(9,4),poly.mergeConfig(poly.simpleConfig,{shiftX:400,lineWidth:0,fillRule:"evenodd"}));
+}
+</script>
+<p>Here is an example of a simple figure that crosses over itself. We often make contrived objects like this to check how well students understand filling rules. In this case, the even odd rule allows the shape to have a hole.</p>
+<canvas id="canvas-42" height="200" width="600"></canvas><script type="module">import * as poly from "./poly.js";
+{
+    const canvas = document.getElementById('canvas-42');
+    const ctx = canvas.getContext('2d');
+    ctx.beginPath();
+    ctx.lineJoin = "round";
+const path = [ 25,25, 135,100, 65,100, 175,25, 175,175, 25,175];
+poly.drawPolygon(ctx,path);
+poly.drawPolygon(ctx,path,{shiftX:200,fillRule:"evenodd"});
+}
+</script>
+<h2 id="practice">Practice</h2>
+<p>You should be able to predict what is inside and what is outside with either filling rule.</p>
+<canvas id="canvas-43" height="225" width="200"></canvas><script type="module">import * as poly from "./poly.js";
+{
+    const canvas = document.getElementById('canvas-43');
+    const ctx = canvas.getContext('2d');
+    ctx.beginPath();
+    ctx.lineJoin = "round";
+const path = [25,25, 100,25,    
+              100,175, 50,175, // 2-3
+              50,50, 175,50,   // 4-5
+              175,100, 75,100, 
+              75,150,  175,150, 
+              175,200, 25,200 
+ ];
+poly.drawPolygon(ctx,path,{fill:false});
+}
+</script>
+<p>Make your guess using the drop downs <strong>before</strong> looking at the answer (in the expand box).
+<div class="input-group">
+    <label for="pick-tangle-nozero">With the non-zero winding fill rule</label>
+    <select id="pick-tangle-nozero" >
+        <option value="" selected>-- no selection --</option><option value="there will be no hole">there will be no hole</option><option value="there will be a C shaped hole">there will be a C shaped hole</option><option value="there will be a rectangular hole">there will be a rectangular hole</option><option value="there will be multiple holes.">there will be multiple holes.</option></select>
+</div>
+<div class="input-group">
+    <label for="pick-tangle-nozero">With the even/odd fill rule</label>
+    <select id="pick-tangle-nozero" >
+        <option value="" selected>-- no selection --</option><option value="there will be no hole">there will be no hole</option><option value="there will be a C shaped hole">there will be a C shaped hole</option><option value="there will be a rectangular hole">there will be a rectangular hole</option><option value="there will be multiple holes.">there will be multiple holes.</option></select>
+</div></p>
+<p>This only has a hole with the even-odd rule (the hole has 2 crossings), and it is C shaped.</p>
+<div id="div-canvas-44" class="inline-canvas-div">
+    <div class="inline-canvas-title">Decide inside or out and press&nbsp;<button id="canvas-test-44">Run</button>
+    </div>
+    <canvas id="canvas-44" height="225" width="400"></canvas><div id="canvas-explain-44" width="400"></div><div>
+        <div class="highlight"><div style="color:#272822;background-color:#fafafa;-moz-tab-size:4;-o-tab-size:4;tab-size:4;">
+<table style="border-spacing:0;padding:0;margin:0;border:0;"><tr><td style="vertical-align:top;padding:0;margin:0;border:0;">
+<pre tabindex="0" style="color:#272822;background-color:#fafafa;-moz-tab-size:4;-o-tab-size:4;tab-size:4;"><code><span style="white-space:pre;-webkit-user-select:none;user-select:none;margin-right:0.4em;padding:0 0.4em 0 0.4em;color:#7f7f7f"> 1
+</span><span style="white-space:pre;-webkit-user-select:none;user-select:none;margin-right:0.4em;padding:0 0.4em 0 0.4em;color:#7f7f7f"> 2
+</span><span style="white-space:pre;-webkit-user-select:none;user-select:none;margin-right:0.4em;padding:0 0.4em 0 0.4em;color:#7f7f7f"> 3
+</span><span style="white-space:pre;-webkit-user-select:none;user-select:none;margin-right:0.4em;padding:0 0.4em 0 0.4em;color:#7f7f7f"> 4
+</span><span style="white-space:pre;-webkit-user-select:none;user-select:none;margin-right:0.4em;padding:0 0.4em 0 0.4em;color:#7f7f7f"> 5
+</span><span style="white-space:pre;-webkit-user-select:none;user-select:none;margin-right:0.4em;padding:0 0.4em 0 0.4em;color:#7f7f7f"> 6
+</span><span style="white-space:pre;-webkit-user-select:none;user-select:none;margin-right:0.4em;padding:0 0.4em 0 0.4em;color:#7f7f7f"> 7
+</span><span style="white-space:pre;-webkit-user-select:none;user-select:none;margin-right:0.4em;padding:0 0.4em 0 0.4em;color:#7f7f7f"> 8
+</span><span style="white-space:pre;-webkit-user-select:none;user-select:none;margin-right:0.4em;padding:0 0.4em 0 0.4em;color:#7f7f7f"> 9
+</span><span style="white-space:pre;-webkit-user-select:none;user-select:none;margin-right:0.4em;padding:0 0.4em 0 0.4em;color:#7f7f7f">10
+</span><span style="white-space:pre;-webkit-user-select:none;user-select:none;margin-right:0.4em;padding:0 0.4em 0 0.4em;color:#7f7f7f">11
+</span></code></pre></td>
+<td style="vertical-align:top;padding:0;margin:0;border:0;;width:100%">
+<pre tabindex="0" style="color:#272822;background-color:#fafafa;-moz-tab-size:4;-o-tab-size:4;tab-size:4;"><code class="language-javascript" data-lang="javascript"><span style="display:flex;"><span><span style="color:#00a8c8">const</span> <span style="color:#75af00">path</span> <span style="color:#f92672">=</span> <span style="color:#111">[</span><span style="color:#ae81ff">25</span><span style="color:#111">,</span><span style="color:#ae81ff">25</span><span style="color:#111">,</span> <span style="color:#ae81ff">100</span><span style="color:#111">,</span><span style="color:#ae81ff">25</span><span style="color:#111">,</span>    
+</span></span><span style="display:flex;"><span>              <span style="color:#ae81ff">100</span><span style="color:#111">,</span><span style="color:#ae81ff">175</span><span style="color:#111">,</span> <span style="color:#ae81ff">50</span><span style="color:#111">,</span><span style="color:#ae81ff">175</span><span style="color:#111">,</span> <span style="color:#75715e">// 2-3
+</span></span></span><span style="display:flex;"><span>              <span style="color:#ae81ff">50</span><span style="color:#111">,</span><span style="color:#ae81ff">50</span><span style="color:#111">,</span> <span style="color:#ae81ff">175</span><span style="color:#111">,</span><span style="color:#ae81ff">50</span><span style="color:#111">,</span>   <span style="color:#75715e">// 4-5
+</span></span></span><span style="display:flex;"><span>              <span style="color:#ae81ff">175</span><span style="color:#111">,</span><span style="color:#ae81ff">100</span><span style="color:#111">,</span> <span style="color:#ae81ff">75</span><span style="color:#111">,</span><span style="color:#ae81ff">100</span><span style="color:#111">,</span> 
+</span></span><span style="display:flex;"><span>              <span style="color:#ae81ff">75</span><span style="color:#111">,</span><span style="color:#ae81ff">150</span><span style="color:#111">,</span>  <span style="color:#ae81ff">175</span><span style="color:#111">,</span><span style="color:#ae81ff">150</span><span style="color:#111">,</span> 
+</span></span><span style="display:flex;"><span>              <span style="color:#ae81ff">175</span><span style="color:#111">,</span><span style="color:#ae81ff">200</span><span style="color:#111">,</span> <span style="color:#ae81ff">25</span><span style="color:#111">,</span><span style="color:#ae81ff">200</span> 
+</span></span><span style="display:flex;"><span> <span style="color:#111">];</span>
+</span></span><span style="display:flex;"><span><span style="color:#75af00">ctx</span><span style="color:#111">.</span><span style="color:#75af00">fillText</span><span style="color:#111">(</span><span style="color:#d88200">&#34;Non-Zero Winding&#34;</span><span style="color:#111">,</span><span style="color:#ae81ff">50</span><span style="color:#111">,</span><span style="color:#ae81ff">215</span><span style="color:#111">);</span>
+</span></span><span style="display:flex;"><span><span style="color:#75af00">poly</span><span style="color:#111">.</span><span style="color:#75af00">drawPolygon</span><span style="color:#111">(</span><span style="color:#75af00">ctx</span><span style="color:#111">,</span><span style="color:#75af00">path</span><span style="color:#111">,{</span><span style="color:#75af00">vertexRadius</span><span style="color:#f92672">:</span><span style="color:#ae81ff">0</span><span style="color:#111">,</span> <span style="color:#75af00">arrowSize</span><span style="color:#f92672">:</span><span style="color:#ae81ff">0</span><span style="color:#111">});</span>
+</span></span><span style="display:flex;"><span><span style="color:#75af00">ctx</span><span style="color:#111">.</span><span style="color:#75af00">fillText</span><span style="color:#111">(</span><span style="color:#d88200">&#34;Even-Odd&#34;</span><span style="color:#111">,</span><span style="color:#ae81ff">290</span><span style="color:#111">,</span><span style="color:#ae81ff">215</span><span style="color:#111">);</span>
+</span></span><span style="display:flex;"><span><span style="color:#75af00">poly</span><span style="color:#111">.</span><span style="color:#75af00">drawPolygon</span><span style="color:#111">(</span><span style="color:#75af00">ctx</span><span style="color:#111">,</span><span style="color:#75af00">path</span><span style="color:#111">,{</span><span style="color:#75af00">shiftX</span><span style="color:#f92672">:</span><span style="color:#ae81ff">200</span><span style="color:#111">,</span> <span style="color:#75af00">fillRule</span><span style="color:#f92672">:</span><span style="color:#d88200">&#34;evenodd&#34;</span><span style="color:#111">,</span><span style="color:#75af00">vertexRadius</span><span style="color:#f92672">:</span><span style="color:#ae81ff">0</span><span style="color:#111">,</span> <span style="color:#75af00">arrowSize</span><span style="color:#f92672">:</span><span style="color:#ae81ff">0</span><span style="color:#111">});</span></span></span></code></pre></td></tr></table>
+</div>
+</div>
+    </div>
+</div><script type="module">import * as poly from "./poly.js";
+{const button = document.getElementById('canvas-test-44');
+    button.addEventListener('click', () => {
+        const explainDiv = document.getElementById('canvas-explain-44');explainDiv.innerHTML = "This only has a hole with the even-odd rule (the hole has 2 crossings), and it is C shaped.";const canvas = document.getElementById('canvas-44');
+        const ctx = canvas.getContext('2d');
+        ctx.beginPath();
+        ctx.lineJoin = "round";
+const path = [25,25, 100,25,    
+              100,175, 50,175, // 2-3
+              50,50, 175,50,   // 4-5
+              175,100, 75,100, 
+              75,150,  175,150, 
+              175,200, 25,200 
+ ];
+ctx.fillText("Non-Zero Winding",50,215);
+poly.drawPolygon(ctx,path,{vertexRadius:0, arrowSize:0});
+ctx.fillText("Even-Odd",290,215);
+poly.drawPolygon(ctx,path,{shiftX:200, fillRule:"evenodd",vertexRadius:0, arrowSize:0});
+
+    });}
+</script>
+<p>And a reminder of making holes&hellip; For each of the fill fules, which of the triangles will be a hole?</p>
+<canvas id="canvas-45" height="200" width="250"></canvas><script type="module">import * as poly from "./poly.js";
+{
+    const canvas = document.getElementById('canvas-45');
+    const ctx = canvas.getContext('2d');
+    ctx.beginPath();
+    ctx.lineJoin = "round";
+const path = [
+    25,25, 225,25, 225,175, 25,175, "*",
+    50,150, 75,50, 100,150, "*",
+    200,150, 175,50, 150,150
+ ];
+poly.drawPolygon(ctx,path,{fill:false});
+}
+</script>
+<p>Make your guess using the drop downs <strong>before</strong> looking at the answer.</p>
+<p><div class="input-group">
+    <label for="pick-cut-tri-nonzero">With the non-zero winding fill rule</label>
+    <select id="pick-cut-tri-nonzero" >
+        <option value="" selected>-- no selection --</option><option value="No triangles will be cut out">No triangles will be cut out</option><option value="The left triangle will be cut out">The left triangle will be cut out</option><option value="The right triangle will be cut out">The right triangle will be cut out</option><option value="Both triangles will be cut out">Both triangles will be cut out</option></select>
+</div>
+<div class="input-group">
+    <label for="pick-cut-tri-evenodd">With even/odd fill rule</label>
+    <select id="pick-cut-tri-evenodd" >
+        <option value="" selected>-- no selection --</option><option value="No triangles will be cut out">No triangles will be cut out</option><option value="The left triangle will be cut out">The left triangle will be cut out</option><option value="The right triangle will be cut out">The right triangle will be cut out</option><option value="Both triangles will be cut out">Both triangles will be cut out</option></select>
+</div></p>
+<p>With the non-zero rule, only the right triangle is visible (since it has the opposite orientation as the outer rectangle).
+With the even-odd rule, both triangles are visible.</p>
+<div id="div-canvas-46" class="inline-canvas-div">
+    <div class="inline-canvas-title">Decide inside or out and press&nbsp;<button id="canvas-test-46">Run</button>
+    </div>
+    <canvas id="canvas-46" height="200" width="500"></canvas><div id="canvas-explain-46" width="500"></div><div>
+        <div class="highlight"><div style="color:#272822;background-color:#fafafa;-moz-tab-size:4;-o-tab-size:4;tab-size:4;">
+<table style="border-spacing:0;padding:0;margin:0;border:0;"><tr><td style="vertical-align:top;padding:0;margin:0;border:0;">
+<pre tabindex="0" style="color:#272822;background-color:#fafafa;-moz-tab-size:4;-o-tab-size:4;tab-size:4;"><code><span style="white-space:pre;-webkit-user-select:none;user-select:none;margin-right:0.4em;padding:0 0.4em 0 0.4em;color:#7f7f7f">1
+</span><span style="white-space:pre;-webkit-user-select:none;user-select:none;margin-right:0.4em;padding:0 0.4em 0 0.4em;color:#7f7f7f">2
+</span><span style="white-space:pre;-webkit-user-select:none;user-select:none;margin-right:0.4em;padding:0 0.4em 0 0.4em;color:#7f7f7f">3
+</span><span style="white-space:pre;-webkit-user-select:none;user-select:none;margin-right:0.4em;padding:0 0.4em 0 0.4em;color:#7f7f7f">4
+</span><span style="white-space:pre;-webkit-user-select:none;user-select:none;margin-right:0.4em;padding:0 0.4em 0 0.4em;color:#7f7f7f">5
+</span><span style="white-space:pre;-webkit-user-select:none;user-select:none;margin-right:0.4em;padding:0 0.4em 0 0.4em;color:#7f7f7f">6
+</span><span style="white-space:pre;-webkit-user-select:none;user-select:none;margin-right:0.4em;padding:0 0.4em 0 0.4em;color:#7f7f7f">7
+</span><span style="white-space:pre;-webkit-user-select:none;user-select:none;margin-right:0.4em;padding:0 0.4em 0 0.4em;color:#7f7f7f">8
+</span><span style="white-space:pre;-webkit-user-select:none;user-select:none;margin-right:0.4em;padding:0 0.4em 0 0.4em;color:#7f7f7f">9
+</span></code></pre></td>
+<td style="vertical-align:top;padding:0;margin:0;border:0;;width:100%">
+<pre tabindex="0" style="color:#272822;background-color:#fafafa;-moz-tab-size:4;-o-tab-size:4;tab-size:4;"><code class="language-javascript" data-lang="javascript"><span style="display:flex;"><span><span style="color:#00a8c8">const</span> <span style="color:#75af00">path</span> <span style="color:#f92672">=</span> <span style="color:#111">[</span>
+</span></span><span style="display:flex;"><span>    <span style="color:#ae81ff">25</span><span style="color:#111">,</span><span style="color:#ae81ff">25</span><span style="color:#111">,</span> <span style="color:#ae81ff">225</span><span style="color:#111">,</span><span style="color:#ae81ff">25</span><span style="color:#111">,</span> <span style="color:#ae81ff">225</span><span style="color:#111">,</span><span style="color:#ae81ff">175</span><span style="color:#111">,</span> <span style="color:#ae81ff">25</span><span style="color:#111">,</span><span style="color:#ae81ff">175</span><span style="color:#111">,</span> <span style="color:#d88200">&#34;*&#34;</span><span style="color:#111">,</span>
+</span></span><span style="display:flex;"><span>    <span style="color:#ae81ff">50</span><span style="color:#111">,</span><span style="color:#ae81ff">150</span><span style="color:#111">,</span> <span style="color:#ae81ff">75</span><span style="color:#111">,</span><span style="color:#ae81ff">50</span><span style="color:#111">,</span> <span style="color:#ae81ff">100</span><span style="color:#111">,</span><span style="color:#ae81ff">150</span><span style="color:#111">,</span> <span style="color:#d88200">&#34;*&#34;</span><span style="color:#111">,</span>
+</span></span><span style="display:flex;"><span>    <span style="color:#ae81ff">200</span><span style="color:#111">,</span><span style="color:#ae81ff">150</span><span style="color:#111">,</span> <span style="color:#ae81ff">175</span><span style="color:#111">,</span><span style="color:#ae81ff">50</span><span style="color:#111">,</span> <span style="color:#ae81ff">150</span><span style="color:#111">,</span><span style="color:#ae81ff">150</span>
+</span></span><span style="display:flex;"><span> <span style="color:#111">];</span>
+</span></span><span style="display:flex;"><span><span style="color:#75af00">ctx</span><span style="color:#111">.</span><span style="color:#75af00">fillText</span><span style="color:#111">(</span><span style="color:#d88200">&#34;Non-Zero Winding&#34;</span><span style="color:#111">,</span><span style="color:#ae81ff">100</span><span style="color:#111">,</span><span style="color:#ae81ff">190</span><span style="color:#111">);</span>
+</span></span><span style="display:flex;"><span><span style="color:#75af00">poly</span><span style="color:#111">.</span><span style="color:#75af00">drawPolygon</span><span style="color:#111">(</span><span style="color:#75af00">ctx</span><span style="color:#111">,</span><span style="color:#75af00">path</span><span style="color:#111">,{</span><span style="color:#75af00">vertexRadius</span><span style="color:#f92672">:</span><span style="color:#ae81ff">0</span><span style="color:#111">,</span> <span style="color:#75af00">arrowSize</span><span style="color:#f92672">:</span><span style="color:#ae81ff">0</span><span style="color:#111">,</span> <span style="color:#75af00">lineWidth</span><span style="color:#f92672">:</span><span style="color:#ae81ff">0</span><span style="color:#111">});</span>
+</span></span><span style="display:flex;"><span><span style="color:#75af00">ctx</span><span style="color:#111">.</span><span style="color:#75af00">fillText</span><span style="color:#111">(</span><span style="color:#d88200">&#34;Even-Odd&#34;</span><span style="color:#111">,</span><span style="color:#ae81ff">350</span><span style="color:#111">,</span><span style="color:#ae81ff">190</span><span style="color:#111">);</span>
+</span></span><span style="display:flex;"><span><span style="color:#75af00">poly</span><span style="color:#111">.</span><span style="color:#75af00">drawPolygon</span><span style="color:#111">(</span><span style="color:#75af00">ctx</span><span style="color:#111">,</span><span style="color:#75af00">path</span><span style="color:#111">,{</span><span style="color:#75af00">shiftX</span><span style="color:#f92672">:</span><span style="color:#ae81ff">250</span><span style="color:#111">,</span> <span style="color:#75af00">fillRule</span><span style="color:#f92672">:</span><span style="color:#d88200">&#34;evenodd&#34;</span><span style="color:#111">,</span><span style="color:#75af00">vertexRadius</span><span style="color:#f92672">:</span><span style="color:#ae81ff">0</span><span style="color:#111">,</span> <span style="color:#75af00">arrowSize</span><span style="color:#f92672">:</span><span style="color:#ae81ff">0</span><span style="color:#111">,</span> <span style="color:#75af00">lineWidth</span><span style="color:#f92672">:</span><span style="color:#ae81ff">0</span><span style="color:#111">});</span></span></span></code></pre></td></tr></table>
+</div>
+</div>
+    </div>
+</div><script type="module">import * as poly from "./poly.js";
+{const button = document.getElementById('canvas-test-46');
+    button.addEventListener('click', () => {
+        const explainDiv = document.getElementById('canvas-explain-46');explainDiv.innerHTML = "With the non-zero rule, only the right triangle is visible (since it has the opposite orientation as the outer rectangle). With the even-odd rule, both triangles are visible.";const canvas = document.getElementById('canvas-46');
+        const ctx = canvas.getContext('2d');
+        ctx.beginPath();
+        ctx.lineJoin = "round";
+const path = [
+    25,25, 225,25, 225,175, 25,175, "*",
+    50,150, 75,50, 100,150, "*",
+    200,150, 175,50, 150,150
+ ];
+ctx.fillText("Non-Zero Winding",100,190);
+poly.drawPolygon(ctx,path,{vertexRadius:0, arrowSize:0, lineWidth:0});
+ctx.fillText("Even-Odd",350,190);
+poly.drawPolygon(ctx,path,{shiftX:250, fillRule:"evenodd",vertexRadius:0, arrowSize:0, lineWidth:0});
+
+    });}
+</script>
+<p>And one more puzzle to make sure you understand this&hellip;</p>
+<canvas id="canvas-47" height="200" width="250"></canvas><script type="module">import * as poly from "./poly.js";
+{
+    const canvas = document.getElementById('canvas-47');
+    const ctx = canvas.getContext('2d');
+    ctx.beginPath();
+    ctx.lineJoin = "round";
+const path = [
+     25,25, 100,25, 100,100,  25,100, "*",
+     60,70, 190,70, 190,150, 60,150, "*",
+    225,25, 150,25, 150,100, 225,100
+ ];
+poly.drawPolygon(ctx,path,{fill:false});
+ctx.beginPath();
+ctx.fillStyle="red";
+ctx.arc(80,85,8,0,2*Math.PI);
+ctx.fill();
+ctx.beginPath();
+ctx.fillStyle="green";
+ctx.arc(170,85,8,0,2*Math.PI);
+ctx.fill();
+}
+</script>
+<p>There are two overlapping regions - one with a red dot, and one with a green dot.</p>
+<p><div class="input-group">
+    <label for="overlap1">With non-zero fill, the red dot will be</label>
+    <select id="overlap1" >
+        <option value="" selected>-- no selection --</option><option value="filled">filled</option><option value="not-filled">not-filled</option></select>
+</div>
+<div class="input-group">
+    <label for="overlap2">With non-zero fill, the green dot will be</label>
+    <select id="overlap2" >
+        <option value="" selected>-- no selection --</option><option value="filled">filled</option><option value="not-filled">not-filled</option></select>
+</div>
+<div class="input-group">
+    <label for="overlap3">With even/odd fill, the red dot will be</label>
+    <select id="overlap3" >
+        <option value="" selected>-- no selection --</option><option value="filled">filled</option><option value="not-filled">not-filled</option></select>
+</div>
+<div class="input-group">
+    <label for="overlap4">With even/odd fill, the green dot will be</label>
+    <select id="overlap4" >
+        <option value="" selected>-- no selection --</option><option value="filled">filled</option><option value="not-filled">not-filled</option></select>
+</div></p>
+<div id="div-canvas-48" class="inline-canvas-div">
+    <div class="inline-canvas-title">Decide inside or out and press&nbsp;<button id="canvas-test-48">Run</button>
+    </div>
+    <canvas id="canvas-48" height="200" width="500"></canvas><div id="canvas-explain-48" width="500"></div><div>
+        <div class="highlight"><div style="color:#272822;background-color:#fafafa;-moz-tab-size:4;-o-tab-size:4;tab-size:4;">
+<table style="border-spacing:0;padding:0;margin:0;border:0;"><tr><td style="vertical-align:top;padding:0;margin:0;border:0;">
+<pre tabindex="0" style="color:#272822;background-color:#fafafa;-moz-tab-size:4;-o-tab-size:4;tab-size:4;"><code><span style="white-space:pre;-webkit-user-select:none;user-select:none;margin-right:0.4em;padding:0 0.4em 0 0.4em;color:#7f7f7f"> 1
+</span><span style="white-space:pre;-webkit-user-select:none;user-select:none;margin-right:0.4em;padding:0 0.4em 0 0.4em;color:#7f7f7f"> 2
+</span><span style="white-space:pre;-webkit-user-select:none;user-select:none;margin-right:0.4em;padding:0 0.4em 0 0.4em;color:#7f7f7f"> 3
+</span><span style="white-space:pre;-webkit-user-select:none;user-select:none;margin-right:0.4em;padding:0 0.4em 0 0.4em;color:#7f7f7f"> 4
+</span><span style="white-space:pre;-webkit-user-select:none;user-select:none;margin-right:0.4em;padding:0 0.4em 0 0.4em;color:#7f7f7f"> 5
+</span><span style="white-space:pre;-webkit-user-select:none;user-select:none;margin-right:0.4em;padding:0 0.4em 0 0.4em;color:#7f7f7f"> 6
+</span><span style="white-space:pre;-webkit-user-select:none;user-select:none;margin-right:0.4em;padding:0 0.4em 0 0.4em;color:#7f7f7f"> 7
+</span><span style="white-space:pre;-webkit-user-select:none;user-select:none;margin-right:0.4em;padding:0 0.4em 0 0.4em;color:#7f7f7f"> 8
+</span><span style="white-space:pre;-webkit-user-select:none;user-select:none;margin-right:0.4em;padding:0 0.4em 0 0.4em;color:#7f7f7f"> 9
+</span><span style="white-space:pre;-webkit-user-select:none;user-select:none;margin-right:0.4em;padding:0 0.4em 0 0.4em;color:#7f7f7f">10
+</span><span style="white-space:pre;-webkit-user-select:none;user-select:none;margin-right:0.4em;padding:0 0.4em 0 0.4em;color:#7f7f7f">11
+</span><span style="white-space:pre;-webkit-user-select:none;user-select:none;margin-right:0.4em;padding:0 0.4em 0 0.4em;color:#7f7f7f">12
+</span><span style="white-space:pre;-webkit-user-select:none;user-select:none;margin-right:0.4em;padding:0 0.4em 0 0.4em;color:#7f7f7f">13
+</span><span style="white-space:pre;-webkit-user-select:none;user-select:none;margin-right:0.4em;padding:0 0.4em 0 0.4em;color:#7f7f7f">14
+</span><span style="white-space:pre;-webkit-user-select:none;user-select:none;margin-right:0.4em;padding:0 0.4em 0 0.4em;color:#7f7f7f">15
+</span><span style="white-space:pre;-webkit-user-select:none;user-select:none;margin-right:0.4em;padding:0 0.4em 0 0.4em;color:#7f7f7f">16
+</span><span style="white-space:pre;-webkit-user-select:none;user-select:none;margin-right:0.4em;padding:0 0.4em 0 0.4em;color:#7f7f7f">17
+</span><span style="white-space:pre;-webkit-user-select:none;user-select:none;margin-right:0.4em;padding:0 0.4em 0 0.4em;color:#7f7f7f">18
+</span><span style="white-space:pre;-webkit-user-select:none;user-select:none;margin-right:0.4em;padding:0 0.4em 0 0.4em;color:#7f7f7f">19
+</span></code></pre></td>
+<td style="vertical-align:top;padding:0;margin:0;border:0;;width:100%">
+<pre tabindex="0" style="color:#272822;background-color:#fafafa;-moz-tab-size:4;-o-tab-size:4;tab-size:4;"><code class="language-javascript" data-lang="javascript"><span style="display:flex;"><span><span style="color:#00a8c8">const</span> <span style="color:#75af00">path</span> <span style="color:#f92672">=</span> <span style="color:#111">[</span>
+</span></span><span style="display:flex;"><span>     <span style="color:#ae81ff">25</span><span style="color:#111">,</span><span style="color:#ae81ff">25</span><span style="color:#111">,</span> <span style="color:#ae81ff">100</span><span style="color:#111">,</span><span style="color:#ae81ff">25</span><span style="color:#111">,</span> <span style="color:#ae81ff">100</span><span style="color:#111">,</span><span style="color:#ae81ff">100</span><span style="color:#111">,</span>  <span style="color:#ae81ff">25</span><span style="color:#111">,</span><span style="color:#ae81ff">100</span><span style="color:#111">,</span> <span style="color:#d88200">&#34;*&#34;</span><span style="color:#111">,</span>
+</span></span><span style="display:flex;"><span>     <span style="color:#ae81ff">60</span><span style="color:#111">,</span><span style="color:#ae81ff">70</span><span style="color:#111">,</span> <span style="color:#ae81ff">190</span><span style="color:#111">,</span><span style="color:#ae81ff">70</span><span style="color:#111">,</span> <span style="color:#ae81ff">190</span><span style="color:#111">,</span><span style="color:#ae81ff">150</span><span style="color:#111">,</span> <span style="color:#ae81ff">60</span><span style="color:#111">,</span><span style="color:#ae81ff">150</span><span style="color:#111">,</span> <span style="color:#d88200">&#34;*&#34;</span><span style="color:#111">,</span>
+</span></span><span style="display:flex;"><span>    <span style="color:#ae81ff">225</span><span style="color:#111">,</span><span style="color:#ae81ff">25</span><span style="color:#111">,</span> <span style="color:#ae81ff">150</span><span style="color:#111">,</span><span style="color:#ae81ff">25</span><span style="color:#111">,</span> <span style="color:#ae81ff">150</span><span style="color:#111">,</span><span style="color:#ae81ff">100</span><span style="color:#111">,</span> <span style="color:#ae81ff">225</span><span style="color:#111">,</span><span style="color:#ae81ff">100</span>
+</span></span><span style="display:flex;"><span> <span style="color:#111">];</span>
+</span></span><span style="display:flex;"><span><span style="color:#75af00">ctx</span><span style="color:#111">.</span><span style="color:#75af00">fillText</span><span style="color:#111">(</span><span style="color:#d88200">&#34;Non-Zero Winding&#34;</span><span style="color:#111">,</span><span style="color:#ae81ff">90</span><span style="color:#111">,</span><span style="color:#ae81ff">180</span><span style="color:#111">);</span>
+</span></span><span style="display:flex;"><span><span style="color:#75af00">poly</span><span style="color:#111">.</span><span style="color:#75af00">drawPolygon</span><span style="color:#111">(</span><span style="color:#75af00">ctx</span><span style="color:#111">,</span><span style="color:#75af00">path</span><span style="color:#111">,{</span><span style="color:#75af00">vertexRadius</span><span style="color:#f92672">:</span><span style="color:#ae81ff">0</span><span style="color:#111">,</span> <span style="color:#75af00">arrowSize</span><span style="color:#f92672">:</span><span style="color:#ae81ff">0</span><span style="color:#111">,</span> <span style="color:#75af00">lineWidth</span><span style="color:#f92672">:</span><span style="color:#ae81ff">0</span><span style="color:#111">});</span>
+</span></span><span style="display:flex;"><span><span style="color:#75af00">ctx</span><span style="color:#111">.</span><span style="color:#75af00">fillText</span><span style="color:#111">(</span><span style="color:#d88200">&#34;Even-Odd&#34;</span><span style="color:#111">,</span><span style="color:#ae81ff">350</span><span style="color:#111">,</span><span style="color:#ae81ff">180</span><span style="color:#111">);</span>
+</span></span><span style="display:flex;"><span><span style="color:#75af00">poly</span><span style="color:#111">.</span><span style="color:#75af00">drawPolygon</span><span style="color:#111">(</span><span style="color:#75af00">ctx</span><span style="color:#111">,</span><span style="color:#75af00">path</span><span style="color:#111">,{</span><span style="color:#75af00">vertexRadius</span><span style="color:#f92672">:</span><span style="color:#ae81ff">0</span><span style="color:#111">,</span> <span style="color:#75af00">arrowSize</span><span style="color:#f92672">:</span><span style="color:#ae81ff">0</span><span style="color:#111">,</span> <span style="color:#75af00">lineWidth</span><span style="color:#f92672">:</span><span style="color:#ae81ff">0</span><span style="color:#111">,</span><span style="color:#75af00">fillRule</span><span style="color:#f92672">:</span><span style="color:#d88200">&#34;evenodd&#34;</span><span style="color:#111">,</span><span style="color:#75af00">shiftX</span><span style="color:#f92672">:</span><span style="color:#ae81ff">250</span><span style="color:#111">});</span>
+</span></span><span style="display:flex;"><span><span style="color:#75af00">ctx</span><span style="color:#111">.</span><span style="color:#75af00">beginPath</span><span style="color:#111">();</span>
+</span></span><span style="display:flex;"><span><span style="color:#75af00">ctx</span><span style="color:#111">.</span><span style="color:#75af00">fillStyle</span><span style="color:#f92672">=</span><span style="color:#d88200">&#34;red&#34;</span><span style="color:#111">;</span>
+</span></span><span style="display:flex;"><span><span style="color:#75af00">ctx</span><span style="color:#111">.</span><span style="color:#75af00">arc</span><span style="color:#111">(</span><span style="color:#ae81ff">80</span><span style="color:#111">,</span><span style="color:#ae81ff">85</span><span style="color:#111">,</span><span style="color:#ae81ff">8</span><span style="color:#111">,</span><span style="color:#ae81ff">0</span><span style="color:#111">,</span><span style="color:#ae81ff">2</span><span style="color:#f92672">*</span><span style="color:#111">Math</span><span style="color:#111">.</span><span style="color:#75af00">PI</span><span style="color:#111">);</span>
+</span></span><span style="display:flex;"><span><span style="color:#75af00">ctx</span><span style="color:#111">.</span><span style="color:#75af00">arc</span><span style="color:#111">(</span><span style="color:#ae81ff">330</span><span style="color:#111">,</span><span style="color:#ae81ff">85</span><span style="color:#111">,</span><span style="color:#ae81ff">8</span><span style="color:#111">,</span><span style="color:#ae81ff">0</span><span style="color:#111">,</span><span style="color:#ae81ff">2</span><span style="color:#f92672">*</span><span style="color:#111">Math</span><span style="color:#111">.</span><span style="color:#75af00">PI</span><span style="color:#111">);</span>
+</span></span><span style="display:flex;"><span><span style="color:#75af00">ctx</span><span style="color:#111">.</span><span style="color:#75af00">fill</span><span style="color:#111">();</span>
+</span></span><span style="display:flex;"><span><span style="color:#75af00">ctx</span><span style="color:#111">.</span><span style="color:#75af00">beginPath</span><span style="color:#111">();</span>
+</span></span><span style="display:flex;"><span><span style="color:#75af00">ctx</span><span style="color:#111">.</span><span style="color:#75af00">fillStyle</span><span style="color:#f92672">=</span><span style="color:#d88200">&#34;green&#34;</span><span style="color:#111">;</span>
+</span></span><span style="display:flex;"><span><span style="color:#75af00">ctx</span><span style="color:#111">.</span><span style="color:#75af00">arc</span><span style="color:#111">(</span><span style="color:#ae81ff">170</span><span style="color:#111">,</span><span style="color:#ae81ff">85</span><span style="color:#111">,</span><span style="color:#ae81ff">8</span><span style="color:#111">,</span><span style="color:#ae81ff">0</span><span style="color:#111">,</span><span style="color:#ae81ff">2</span><span style="color:#f92672">*</span><span style="color:#111">Math</span><span style="color:#111">.</span><span style="color:#75af00">PI</span><span style="color:#111">);</span>
+</span></span><span style="display:flex;"><span><span style="color:#75af00">ctx</span><span style="color:#111">.</span><span style="color:#75af00">arc</span><span style="color:#111">(</span><span style="color:#ae81ff">420</span><span style="color:#111">,</span><span style="color:#ae81ff">85</span><span style="color:#111">,</span><span style="color:#ae81ff">8</span><span style="color:#111">,</span><span style="color:#ae81ff">0</span><span style="color:#111">,</span><span style="color:#ae81ff">2</span><span style="color:#f92672">*</span><span style="color:#111">Math</span><span style="color:#111">.</span><span style="color:#75af00">PI</span><span style="color:#111">);</span>
+</span></span><span style="display:flex;"><span><span style="color:#75af00">ctx</span><span style="color:#111">.</span><span style="color:#75af00">fill</span><span style="color:#111">();</span></span></span></code></pre></td></tr></table>
+</div>
+</div>
+    </div>
+</div><script type="module">import * as poly from "./poly.js";
+{const button = document.getElementById('canvas-test-48');
+    button.addEventListener('click', () => {
+        const explainDiv = document.getElementById('canvas-explain-48');explainDiv.innerHTML = "The left overlapping region (red dot), both of the rectangles are going the same direction, so it will be filled in the non-zero winding, but not the even-odd filling.\u003cbr\/\u003eIn the right overlapping region (green dot), both fill rules will have a hole.";const canvas = document.getElementById('canvas-48');
+        const ctx = canvas.getContext('2d');
+        ctx.beginPath();
+        ctx.lineJoin = "round";
+const path = [
+     25,25, 100,25, 100,100,  25,100, "*",
+     60,70, 190,70, 190,150, 60,150, "*",
+    225,25, 150,25, 150,100, 225,100
+ ];
+ctx.fillText("Non-Zero Winding",90,180);
+poly.drawPolygon(ctx,path,{vertexRadius:0, arrowSize:0, lineWidth:0});
+ctx.fillText("Even-Odd",350,180);
+poly.drawPolygon(ctx,path,{vertexRadius:0, arrowSize:0, lineWidth:0,fillRule:"evenodd",shiftX:250});
+ctx.beginPath();
+ctx.fillStyle="red";
+ctx.arc(80,85,8,0,2*Math.PI);
+ctx.arc(330,85,8,0,2*Math.PI);
+ctx.fill();
+ctx.beginPath();
+ctx.fillStyle="green";
+ctx.arc(170,85,8,0,2*Math.PI);
+ctx.arc(420,85,8,0,2*Math.PI);
+ctx.fill();
+
+
+    });}
+</script>
+<p>That is our lesson on Polygons.</p>
+<h2 id="drawing-with-canvas">Drawing with Canvas</h2>
+<p>We&rsquo;ve covered the basics of the Canvas API. We haven&rsquo;t covered curves or transformations, because we&rsquo;ll learn about them later in the course when we learn the math behind them. We also didn&rsquo;t discuss some of the alternative methods for defining paths. You can learn about those in the documentation.</p>
+<p>If you would like more resources, here are some good ones <strong>(all optional)</strong>:</p>
+<ol>
+<li><a href="https://developer.mozilla.org/en-US/docs/Web/API/Canvas_API" target="_blank">Mozilla (Official) Canvas API Documentation</a>
+This is the &ldquo;official&rdquo; documentation. Everything is in here, somewhere. It is actually quite well written and well organized.</li>
+<li><a href="https://developer.mozilla.org/en-US/docs/Web/API/Canvas_API/Tutorial" target="_blank">Mozilla (Official) Canvas Tutorial (top level)</a> This is part of #1. It very quickly gets beyond the basics. We mainly need the basics. Many of the pages are very useful such as <a href="https://developer.mozilla.org/en-US/docs/Web/API/Canvas_API/Tutorial/Drawing_shapes" target="_blank">Mozilla (Official) Canvas Tutorial: Drawing Shapes</a> and <a href="https://developer.mozilla.org/en-US/docs/Web/API/Canvas_API/Tutorial/Applying_styles_and_colors" target="_blank">Mozilla (Official) Canvas Tutorial: Styles</a>.</li>
+<li><a href="https://simon.html5.org/dump/html5-canvas-cheat-sheet.html" target="_blank">Canvas Cheat Sheet</a>: A concise page that reminds you of the different things you can do with Canvas.</li>
+<li><a href="https://joshondesign.com/p/books/canvasdeepdive/title.html" target="_blank">HTML Canvas Deep Dive</a>: This is a &ldquo;book length&rdquo; tutorial on web graphics program (it even gets to 3D stuff). The <a href="https://joshondesign.com/p/books/canvasdeepdive/chapter01.html" target="_blank">first chapter</a> covers a lot of the basic stuff.</li>
+</ol>
+<a href="../../docs/18/" class="Next__Page">Next: Page &nbsp;18&nbsp;-&nbsp;Where did I draw</a>
+<p>Now is probably a good time to write out your localstore to JSON and to make a checkpoint, here are the panels:</p>
+<p><div id="json-status-widget" class="status-box">
+    <strong>File Status:</strong> 
+    <span id="json-status-text">Checking...</span><br>
+    <button onclick="checkJSONStatus()" style="margin-left: 10px; font-size: 0.8rem;">
+        Check Again
+    </button>
+    <button onclick="checkJSONStatus(true)" style="margin-left: 10px; font-size: 0.8rem;">
+        Show Differences
+    </button>
+    <button onclick="savejson()" style="margin-left: 10px; font-size: 0.8rem;">
+        Write JSON
+    </button>
+    <button onclick="loadFromJSON()" style="margin-left: 10px; font-size: 0.8rem;">
+        ⚠️ Load from file ⚠️
+    </button>
+        <button onclick="resetWorkbook()" style="margin-left: 10px; font-size: 0.8rem;">
+        ⚠️ Reset Storage ⚠️
+    </button>
+
+</div>
+
+<div id="sheets-status-div" class="status-box">
+<strong>Checkpoint Upload:&nbsp;</strong><span id="sheets-status-span">waiting for check</span>
+<br>
+<p>This only logs the JSON data. It does not commit or push file contents. Make sure that your NetID and Github user name are correct before submitting</p>
+<button id="submit-sheet-button" onclick="submitSheet(event)" class="submit-check">Submit Checkpoint</button>
+</div></p>
+<a href="../../docs/18/" class="Next__Page">Next: Page &nbsp;18&nbsp;-&nbsp;Where did I draw</a>
+
+		</div>
+	</article>
+</main>
+
+                </div>
+                    <div class="sidebar">
+<h2 class="Side_Title">Workbook 1: Web Graphics and Class Basics</h2>
+<p class="Side__Note">Pages:</p>
+<ul class="Side__List">
+    <li class="Side__Item Side__Unselected"><a href="../../">Index (Introduction)</a></li>
+        <li class="Side__Item Side__Unselected"> <a href="../../docs/01/">1: Localstore: How Workbooks (and Webpages) Save Information </a></li>
+        <li class="Side__Item Side__Unselected"> <a href="../../docs/02/">2: How Workbooks Work </a></li>
+        <li class="Side__Item Side__Unselected"> <a href="../../docs/03/">3: HTML and CS559 </a></li>
+        <li class="Side__Item Side__Unselected"> <a href="../../docs/04/">4: HTML Basics </a></li>
+        <li class="Side__Item Side__Unselected"> <a href="../../docs/05/">5: Javascript </a></li>
+        <li class="Side__Item Side__Unselected"> <a href="../../docs/06/">6: HTML and JavaScript </a></li>
+        <li class="Side__Item Side__Unselected"> <a href="../../docs/07/">7: Doing things to HTML </a></li>
+        <li class="Side__Item Side__Unselected"> <a href="../../docs/08/">8: Displays and Frame Rate </a></li>
+        <li class="Side__Item Side__Unselected"> <a href="../../docs/09/">9: Animation Loops </a></li>
+        <li class="Side__Item Side__Unselected"> <a href="../../docs/10/">10: Animation Loops: Timing </a></li>
+        <li class="Side__Item Side__Unselected"> <a href="../../docs/11/">11: Try it Yourself </a></li>
+        <li class="Side__Item Side__Unselected"> <a href="../../docs/12/">12: Advanced Items </a></li>
+        <li class="Side__Item Side__Unselected"> <a href="../../docs/13/">13: Graphics101: Some Foundations </a></li>
+        <li class="Side__Item Side__Unselected"> <a href="../../docs/14/">14: Web Graphics APIs </a></li>
+        <li class="Side__Item Side__Unselected"> <a href="../../docs/15/">15: Drawing with Canvas </a></li>
+        <li class="Side__Item Side__Unselected"> <a href="../../docs/16/">16: Pens and Paths </a></li>
+        <li class="Side__Item Side__Selected"> 17: Polygons: Inside and Out </li>
+        <li class="Side__Item Side__Unselected"> <a href="../../docs/18/">18: Where did I draw </a></li>
+        <li class="Side__Item Side__Unselected"> <a href="../../docs/19/">19: Canvas Drawing: Your Turn </a></li>
+        <li class="Side__Item Side__Unselected"> <a href="../../docs/20/">20: Animation and Interaction with SVG and Canvas </a></li>
+        <li class="Side__Item Side__Unselected"> <a href="../../docs/21/">21: Interactive 2D Scenes </a></li>
+        <li class="Side__Item Side__Unselected"> <a href="../../docs/22/">22: Try Canvas Programming </a></li>
+        <li class="Side__Item Side__Unselected"> <a href="../../docs/23/">23: Fireworks </a></li>
+        <li class="Side__Item Side__Unselected"> <a href="../../docs/24/">24: Student&#39;s Choice: Do Something Creative! </a></li>
+        <li class="Side__Item Side__Unselected"> <a href="../../docs/25/">25: Last Page (rubric) </a></li>
+        <li class="Side__Item Side__Unselected"><a href="../../storepanels/">Local Storage Interface</a></li>
+</ul>
+</div>
+</div>
+<script>
+        const WORKBOOK_CONFIG = {
+            localstorename: "wbsp26",  
+            workbookId: "wbsp26_01",  
+            pageId:     "p17",            
+            savefilename: "wb_localstore_save.json",
+            savefilepath: "\/wb_localstore_save.json",sheetsURL: "https:\/\/script.google.com\/a\/macros\/wisc.edu\/s\/AKfycbzHki6o6swxZjbpZ4sYVMT5fqEjsPJtQJG440ouFr-pRy-q9Il4loO3Y9sP4tUsfFxSYg\/exec",
+            bookname2char: "01",
+            pageType: "uint64",
+        };
+</script><script src="../../js/localstore.js"></script><script src="../../js/check-protocol.js"></script>
+    </body>
+</html>

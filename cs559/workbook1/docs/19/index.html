@@ -1,0 +1,375 @@
+<!DOCTYPE html>
+<html>
+    
+<!-- CS559 Workbook Pages - page content &copy; 2026, Michael Gleicher -->
+<!-- This page is part of a Workbook developed for the 
+    CS559 Computer Graphics Class at the University of Wisconsin
+    https://graphics.cs.wisc.edu/Courses/559-sp2026/ -->
+    <head>
+        <meta charset="UTF-8">
+        <link rel="stylesheet" href="../../css/workbook.css">
+        <script src="../../js/resizeIFrames.js"></script>
+    </head>
+    <body>
+        <div class="container container--outer"><div class="maincolumn">
+<main class="main" role="main">
+	<article class="post">
+		<header class="post__header"><h1 class="post__title">Page 19: Canvas Drawing: Your Turn</h1>
+		</header>
+		<div class="content post__content clearfix"><p>Now that you&rsquo;ve learned to draw, you&rsquo;ll get to draw something!</p>
+<p>Below, there are two &ldquo;box&rdquo; exercises - you must make a picture for each.
+In the first one, you have to make the picture you&rsquo;re asked for.
+In the second one, you can make anything you want.</p>
+<p>But First, a little practice.</p>
+<h2 id="canvas-practice">Canvas Practice</h2>
+<p>Read the programs and guess what it will draw. Then press and to see.</p>
+<p>These are good practice for the quizzes: we often have questions that ask you to figure out what a program will draw.</p>
+<div id="div-canvas-1" class="inline-canvas-div">
+    <div class="inline-canvas-title">Guess what the program does and then press &nbsp;<button id="canvas-test-1">Run</button>
+    </div>
+    <canvas id="canvas-1" height="200" width="350"></canvas><div id="canvas-explain-1" width="350"></div><div>
+        <div class="highlight"><div style="color:#272822;background-color:#fafafa;-moz-tab-size:4;-o-tab-size:4;tab-size:4;">
+<table style="border-spacing:0;padding:0;margin:0;border:0;"><tr><td style="vertical-align:top;padding:0;margin:0;border:0;">
+<pre tabindex="0" style="color:#272822;background-color:#fafafa;-moz-tab-size:4;-o-tab-size:4;tab-size:4;"><code><span style="white-space:pre;-webkit-user-select:none;user-select:none;margin-right:0.4em;padding:0 0.4em 0 0.4em;color:#7f7f7f">1
+</span><span style="white-space:pre;-webkit-user-select:none;user-select:none;margin-right:0.4em;padding:0 0.4em 0 0.4em;color:#7f7f7f">2
+</span><span style="white-space:pre;-webkit-user-select:none;user-select:none;margin-right:0.4em;padding:0 0.4em 0 0.4em;color:#7f7f7f">3
+</span><span style="white-space:pre;-webkit-user-select:none;user-select:none;margin-right:0.4em;padding:0 0.4em 0 0.4em;color:#7f7f7f">4
+</span><span style="white-space:pre;-webkit-user-select:none;user-select:none;margin-right:0.4em;padding:0 0.4em 0 0.4em;color:#7f7f7f">5
+</span><span style="white-space:pre;-webkit-user-select:none;user-select:none;margin-right:0.4em;padding:0 0.4em 0 0.4em;color:#7f7f7f">6
+</span><span style="white-space:pre;-webkit-user-select:none;user-select:none;margin-right:0.4em;padding:0 0.4em 0 0.4em;color:#7f7f7f">7
+</span></code></pre></td>
+<td style="vertical-align:top;padding:0;margin:0;border:0;;width:100%">
+<pre tabindex="0" style="color:#272822;background-color:#fafafa;-moz-tab-size:4;-o-tab-size:4;tab-size:4;"><code class="language-javascript" data-lang="javascript"><span style="display:flex;"><span><span style="color:#75af00">ctx</span><span style="color:#111">.</span><span style="color:#75af00">lineWidth</span><span style="color:#f92672">=</span><span style="color:#ae81ff">7</span><span style="color:#111">;</span>
+</span></span><span style="display:flex;"><span><span style="color:#75af00">ctx</span><span style="color:#111">.</span><span style="color:#75af00">arc</span><span style="color:#111">(</span><span style="color:#ae81ff">100</span><span style="color:#111">,</span><span style="color:#ae81ff">100</span><span style="color:#111">,</span><span style="color:#ae81ff">50</span><span style="color:#111">,</span><span style="color:#111">Math</span><span style="color:#111">.</span><span style="color:#75af00">PI</span><span style="color:#111">,</span><span style="color:#ae81ff">0</span><span style="color:#111">);</span>
+</span></span><span style="display:flex;"><span><span style="color:#75af00">ctx</span><span style="color:#111">.</span><span style="color:#75af00">fillStyle</span><span style="color:#f92672">=</span><span style="color:#d88200">&#34;#888&#34;</span><span style="color:#111">;</span>
+</span></span><span style="display:flex;"><span><span style="color:#75af00">ctx</span><span style="color:#111">.</span><span style="color:#75af00">arc</span><span style="color:#111">(</span><span style="color:#ae81ff">250</span><span style="color:#111">,</span><span style="color:#ae81ff">100</span><span style="color:#111">,</span><span style="color:#ae81ff">50</span><span style="color:#111">,</span><span style="color:#111">Math</span><span style="color:#111">.</span><span style="color:#75af00">PI</span><span style="color:#111">,</span><span style="color:#ae81ff">0</span><span style="color:#111">);</span>
+</span></span><span style="display:flex;"><span><span style="color:#75af00">ctx</span><span style="color:#111">.</span><span style="color:#75af00">strokeStyle</span><span style="color:#f92672">=</span><span style="color:#d88200">&#34;#00F&#34;</span><span style="color:#111">;</span>
+</span></span><span style="display:flex;"><span><span style="color:#75af00">ctx</span><span style="color:#111">.</span><span style="color:#75af00">stroke</span><span style="color:#111">();</span>
+</span></span><span style="display:flex;"><span><span style="color:#75af00">ctx</span><span style="color:#111">.</span><span style="color:#75af00">fill</span><span style="color:#111">();</span></span></span></code></pre></td></tr></table>
+</div>
+</div>
+    </div>
+</div><script type="module">
+{const button = document.getElementById('canvas-test-1');
+    button.addEventListener('click', () => {
+        const explainDiv = document.getElementById('canvas-explain-1');const canvas = document.getElementById('canvas-1');
+        const ctx = canvas.getContext('2d');
+        ctx.beginPath();
+        ctx.lineJoin = "round";
+ctx.lineWidth=7;
+ctx.arc(100,100,50,Math.PI,0);
+ctx.fillStyle="#888";
+ctx.arc(250,100,50,Math.PI,0);
+ctx.strokeStyle="#00F";
+ctx.stroke();
+ctx.fill();
+
+    });}
+</script>
+<p>Slightly different&hellip;
+<div id="div-canvas-2" class="inline-canvas-div">
+    <div class="inline-canvas-title">Guess what the program does and then press &nbsp;<button id="canvas-test-2">Run</button>
+    </div>
+    <canvas id="canvas-2" height="200" width="350"></canvas><div id="canvas-explain-2" width="350"></div><div>
+        <div class="highlight"><div style="color:#272822;background-color:#fafafa;-moz-tab-size:4;-o-tab-size:4;tab-size:4;">
+<table style="border-spacing:0;padding:0;margin:0;border:0;"><tr><td style="vertical-align:top;padding:0;margin:0;border:0;">
+<pre tabindex="0" style="color:#272822;background-color:#fafafa;-moz-tab-size:4;-o-tab-size:4;tab-size:4;"><code><span style="white-space:pre;-webkit-user-select:none;user-select:none;margin-right:0.4em;padding:0 0.4em 0 0.4em;color:#7f7f7f">1
+</span><span style="white-space:pre;-webkit-user-select:none;user-select:none;margin-right:0.4em;padding:0 0.4em 0 0.4em;color:#7f7f7f">2
+</span><span style="white-space:pre;-webkit-user-select:none;user-select:none;margin-right:0.4em;padding:0 0.4em 0 0.4em;color:#7f7f7f">3
+</span><span style="white-space:pre;-webkit-user-select:none;user-select:none;margin-right:0.4em;padding:0 0.4em 0 0.4em;color:#7f7f7f">4
+</span><span style="white-space:pre;-webkit-user-select:none;user-select:none;margin-right:0.4em;padding:0 0.4em 0 0.4em;color:#7f7f7f">5
+</span><span style="white-space:pre;-webkit-user-select:none;user-select:none;margin-right:0.4em;padding:0 0.4em 0 0.4em;color:#7f7f7f">6
+</span><span style="white-space:pre;-webkit-user-select:none;user-select:none;margin-right:0.4em;padding:0 0.4em 0 0.4em;color:#7f7f7f">7
+</span></code></pre></td>
+<td style="vertical-align:top;padding:0;margin:0;border:0;;width:100%">
+<pre tabindex="0" style="color:#272822;background-color:#fafafa;-moz-tab-size:4;-o-tab-size:4;tab-size:4;"><code class="language-javascript" data-lang="javascript"><span style="display:flex;"><span><span style="color:#75af00">ctx</span><span style="color:#111">.</span><span style="color:#75af00">lineWidth</span><span style="color:#f92672">=</span><span style="color:#ae81ff">7</span><span style="color:#111">;</span>
+</span></span><span style="display:flex;"><span><span style="color:#75af00">ctx</span><span style="color:#111">.</span><span style="color:#75af00">arc</span><span style="color:#111">(</span><span style="color:#ae81ff">100</span><span style="color:#111">,</span><span style="color:#ae81ff">100</span><span style="color:#111">,</span><span style="color:#ae81ff">50</span><span style="color:#111">,</span><span style="color:#ae81ff">0</span><span style="color:#111">,</span><span style="color:#111">Math</span><span style="color:#111">.</span><span style="color:#75af00">PI</span><span style="color:#111">);</span>
+</span></span><span style="display:flex;"><span><span style="color:#75af00">ctx</span><span style="color:#111">.</span><span style="color:#75af00">fillStyle</span><span style="color:#f92672">=</span><span style="color:#d88200">&#34;#888&#34;</span><span style="color:#111">;</span>
+</span></span><span style="display:flex;"><span><span style="color:#75af00">ctx</span><span style="color:#111">.</span><span style="color:#75af00">arc</span><span style="color:#111">(</span><span style="color:#ae81ff">250</span><span style="color:#111">,</span><span style="color:#ae81ff">100</span><span style="color:#111">,</span><span style="color:#ae81ff">50</span><span style="color:#111">,</span><span style="color:#ae81ff">0</span><span style="color:#111">,</span><span style="color:#111">Math</span><span style="color:#111">.</span><span style="color:#75af00">PI</span><span style="color:#111">);</span>
+</span></span><span style="display:flex;"><span><span style="color:#75af00">ctx</span><span style="color:#111">.</span><span style="color:#75af00">strokeStyle</span><span style="color:#f92672">=</span><span style="color:#d88200">&#34;#00F&#34;</span><span style="color:#111">;</span>
+</span></span><span style="display:flex;"><span><span style="color:#75af00">ctx</span><span style="color:#111">.</span><span style="color:#75af00">stroke</span><span style="color:#111">();</span>
+</span></span><span style="display:flex;"><span><span style="color:#75af00">ctx</span><span style="color:#111">.</span><span style="color:#75af00">fill</span><span style="color:#111">();</span></span></span></code></pre></td></tr></table>
+</div>
+</div>
+    </div>
+</div><script type="module">
+{const button = document.getElementById('canvas-test-2');
+    button.addEventListener('click', () => {
+        const explainDiv = document.getElementById('canvas-explain-2');explainDiv.innerHTML = "Make sure you understand why the horizontal line is drawn.";const canvas = document.getElementById('canvas-2');
+        const ctx = canvas.getContext('2d');
+        ctx.beginPath();
+        ctx.lineJoin = "round";
+ctx.lineWidth=7;
+ctx.arc(100,100,50,0,Math.PI);
+ctx.fillStyle="#888";
+ctx.arc(250,100,50,0,Math.PI);
+ctx.strokeStyle="#00F";
+ctx.stroke();
+ctx.fill();
+
+    });}
+</script></p>
+<div id="div-canvas-3" class="inline-canvas-div">
+    <div class="inline-canvas-title">Guess what the program does and then press &nbsp;<button id="canvas-test-3">Run</button>
+    </div>
+    <canvas id="canvas-3" height="200" width="400"></canvas><div id="canvas-explain-3" width="400"></div><div>
+        <div class="highlight"><div style="color:#272822;background-color:#fafafa;-moz-tab-size:4;-o-tab-size:4;tab-size:4;">
+<table style="border-spacing:0;padding:0;margin:0;border:0;"><tr><td style="vertical-align:top;padding:0;margin:0;border:0;">
+<pre tabindex="0" style="color:#272822;background-color:#fafafa;-moz-tab-size:4;-o-tab-size:4;tab-size:4;"><code><span style="white-space:pre;-webkit-user-select:none;user-select:none;margin-right:0.4em;padding:0 0.4em 0 0.4em;color:#7f7f7f"> 1
+</span><span style="white-space:pre;-webkit-user-select:none;user-select:none;margin-right:0.4em;padding:0 0.4em 0 0.4em;color:#7f7f7f"> 2
+</span><span style="white-space:pre;-webkit-user-select:none;user-select:none;margin-right:0.4em;padding:0 0.4em 0 0.4em;color:#7f7f7f"> 3
+</span><span style="white-space:pre;-webkit-user-select:none;user-select:none;margin-right:0.4em;padding:0 0.4em 0 0.4em;color:#7f7f7f"> 4
+</span><span style="white-space:pre;-webkit-user-select:none;user-select:none;margin-right:0.4em;padding:0 0.4em 0 0.4em;color:#7f7f7f"> 5
+</span><span style="white-space:pre;-webkit-user-select:none;user-select:none;margin-right:0.4em;padding:0 0.4em 0 0.4em;color:#7f7f7f"> 6
+</span><span style="white-space:pre;-webkit-user-select:none;user-select:none;margin-right:0.4em;padding:0 0.4em 0 0.4em;color:#7f7f7f"> 7
+</span><span style="white-space:pre;-webkit-user-select:none;user-select:none;margin-right:0.4em;padding:0 0.4em 0 0.4em;color:#7f7f7f"> 8
+</span><span style="white-space:pre;-webkit-user-select:none;user-select:none;margin-right:0.4em;padding:0 0.4em 0 0.4em;color:#7f7f7f"> 9
+</span><span style="white-space:pre;-webkit-user-select:none;user-select:none;margin-right:0.4em;padding:0 0.4em 0 0.4em;color:#7f7f7f">10
+</span><span style="white-space:pre;-webkit-user-select:none;user-select:none;margin-right:0.4em;padding:0 0.4em 0 0.4em;color:#7f7f7f">11
+</span><span style="white-space:pre;-webkit-user-select:none;user-select:none;margin-right:0.4em;padding:0 0.4em 0 0.4em;color:#7f7f7f">12
+</span><span style="white-space:pre;-webkit-user-select:none;user-select:none;margin-right:0.4em;padding:0 0.4em 0 0.4em;color:#7f7f7f">13
+</span><span style="white-space:pre;-webkit-user-select:none;user-select:none;margin-right:0.4em;padding:0 0.4em 0 0.4em;color:#7f7f7f">14
+</span><span style="white-space:pre;-webkit-user-select:none;user-select:none;margin-right:0.4em;padding:0 0.4em 0 0.4em;color:#7f7f7f">15
+</span></code></pre></td>
+<td style="vertical-align:top;padding:0;margin:0;border:0;;width:100%">
+<pre tabindex="0" style="color:#272822;background-color:#fafafa;-moz-tab-size:4;-o-tab-size:4;tab-size:4;"><code class="language-javascript" data-lang="javascript"><span style="display:flex;"><span><span style="color:#75af00">ctx</span><span style="color:#111">.</span><span style="color:#75af00">lineWidth</span><span style="color:#f92672">=</span><span style="color:#ae81ff">9</span><span style="color:#111">;</span>
+</span></span><span style="display:flex;"><span><span style="color:#75af00">ctx</span><span style="color:#111">.</span><span style="color:#75af00">strokeStyle</span><span style="color:#f92672">=</span><span style="color:#d88200">&#34;#00F&#34;</span><span style="color:#111">;</span>
+</span></span><span style="display:flex;"><span><span style="color:#75af00">ctx</span><span style="color:#111">.</span><span style="color:#75af00">fillStyle</span><span style="color:#f92672">=</span><span style="color:#d88200">&#34;#F00&#34;</span><span style="color:#111">;</span>
+</span></span><span style="display:flex;"><span><span style="color:#75af00">ctx</span><span style="color:#111">.</span><span style="color:#75af00">moveTo</span><span style="color:#111">(</span><span style="color:#ae81ff">50</span><span style="color:#111">,</span><span style="color:#ae81ff">150</span><span style="color:#111">);</span>
+</span></span><span style="display:flex;"><span><span style="color:#75af00">ctx</span><span style="color:#111">.</span><span style="color:#75af00">lineTo</span><span style="color:#111">(</span><span style="color:#ae81ff">100</span><span style="color:#111">,</span><span style="color:#ae81ff">50</span><span style="color:#111">);</span>
+</span></span><span style="display:flex;"><span><span style="color:#75af00">ctx</span><span style="color:#111">.</span><span style="color:#75af00">lineTo</span><span style="color:#111">(</span><span style="color:#ae81ff">150</span><span style="color:#111">,</span><span style="color:#ae81ff">150</span><span style="color:#111">);</span>
+</span></span><span style="display:flex;"><span><span style="color:#75af00">ctx</span><span style="color:#111">.</span><span style="color:#75af00">stroke</span><span style="color:#111">();</span>
+</span></span><span style="display:flex;"><span><span style="color:#75af00">ctx</span><span style="color:#111">.</span><span style="color:#75af00">lineTo</span><span style="color:#111">(</span><span style="color:#ae81ff">200</span><span style="color:#111">,</span><span style="color:#ae81ff">50</span><span style="color:#111">);</span>
+</span></span><span style="display:flex;"><span><span style="color:#75af00">ctx</span><span style="color:#111">.</span><span style="color:#75af00">lineTo</span><span style="color:#111">(</span><span style="color:#ae81ff">250</span><span style="color:#111">,</span><span style="color:#ae81ff">150</span><span style="color:#111">);</span>
+</span></span><span style="display:flex;"><span><span style="color:#75af00">ctx</span><span style="color:#111">.</span><span style="color:#75af00">strokeStyle</span><span style="color:#f92672">=</span><span style="color:#d88200">&#34;#0F0&#34;</span><span style="color:#111">;</span>
+</span></span><span style="display:flex;"><span><span style="color:#75af00">ctx</span><span style="color:#111">.</span><span style="color:#75af00">stroke</span><span style="color:#111">();</span>
+</span></span><span style="display:flex;"><span><span style="color:#75af00">ctx</span><span style="color:#111">.</span><span style="color:#75af00">fillStyle</span><span style="color:#f92672">=</span><span style="color:#d88200">&#34;#080&#34;</span><span style="color:#111">;</span>
+</span></span><span style="display:flex;"><span><span style="color:#75af00">ctx</span><span style="color:#111">.</span><span style="color:#75af00">lineTo</span><span style="color:#111">(</span><span style="color:#ae81ff">300</span><span style="color:#111">,</span><span style="color:#ae81ff">50</span><span style="color:#111">);</span>
+</span></span><span style="display:flex;"><span><span style="color:#75af00">ctx</span><span style="color:#111">.</span><span style="color:#75af00">lineTo</span><span style="color:#111">(</span><span style="color:#ae81ff">350</span><span style="color:#111">,</span><span style="color:#ae81ff">150</span><span style="color:#111">);</span>
+</span></span><span style="display:flex;"><span><span style="color:#75af00">ctx</span><span style="color:#111">.</span><span style="color:#75af00">fill</span><span style="color:#111">();</span></span></span></code></pre></td></tr></table>
+</div>
+</div>
+    </div>
+</div><script type="module">
+{const button = document.getElementById('canvas-test-3');
+    button.addEventListener('click', () => {
+        const explainDiv = document.getElementById('canvas-explain-3');explainDiv.innerHTML = "The red stroke gets covered over. The third peak doesn\u0027t get stroked. Note that we only see the part of the stroke outside of the triangle (since the inside is filled dark green). You can see a little of the edges spill below the bottoms of the triangles.";const canvas = document.getElementById('canvas-3');
+        const ctx = canvas.getContext('2d');
+        ctx.beginPath();
+        ctx.lineJoin = "round";
+ctx.lineWidth=9;
+ctx.strokeStyle="#00F";
+ctx.fillStyle="#F00";
+ctx.moveTo(50,150);
+ctx.lineTo(100,50);
+ctx.lineTo(150,150);
+ctx.stroke();
+ctx.lineTo(200,50);
+ctx.lineTo(250,150);
+ctx.strokeStyle="#0F0";
+ctx.stroke();
+ctx.fillStyle="#080";
+ctx.lineTo(300,50);
+ctx.lineTo(350,150);
+ctx.fill();
+
+    });}
+</script>
+<p>Re-write the first program so that the bottom halves of the circles are drawn instead.</p>
+<h2 id="exercise-1-a-simple-picture">Exercise 1: A Simple Picture</h2>
+<p>
+
+
+
+</p>
+<p>Make a picture that contains:</p>
+<ol>
+<li>a circle</li>
+<li>a triangle</li>
+<li>a capsule (half circles connected by straight lines)</li>
+<li>a sawtooth / mountain (two triangles sticking out of a rectangle)</li>
+</ol>
+<p>For each, have a solid line border and a filled color.</p>
+<p>Try to make it look like this example. Note: This is made using SVG. You don&rsquo;t need to read the SVG, and in particular, don&rsquo;t copy the paths. You don&rsquo;t have to match it exactly, but get the 4 basic shapes and the contrasting stroke around the filled region.</p>
+<svg width="225px" height="175px">
+    <circle cx="50" cy="50" r="25" style="width:3; fill: #F8E; stroke:#846; stroke-width:5"></circle>
+    <polygon points="25,150, 75,150, 50,110" style="stroke-width:5; fill:sandybrown; stroke:darkgoldenrod" />
+    <path d="M 125 25 L 175 25 A 25 25 0 0 1 175 75 L 125 75 A 25 25 0 0 1 125 25 Z" style="stroke:darkred; stroke-width: 5; fill:lightpink" />
+    <path d="M 100 150 L 200 150 L 200 125 L 175 100 L 150 125 L 125 100 L 100 125 Z" style="stroke:black; fill:gray; stroke-width:5" />
+</svg>
+<p>Create the picture using 2D Canvas drawing, by editing the 
+<a href="../../for_students/01-19-01.js" class="box-html" data-tag="ex-four-things">01-19-01.js</a>
+ file that appears on <a href="../../for_students/01-19-01.html" class="box-html" data-tag="ex-four-things">01-19-01.html</a> (and shown in the box). The id of the canvas element is <code>canvas1</code>.</p>
+<p>If you want to match the colors (not required), they are: circle (fill: #F8E; stroke:#846), triangle (fill:sandybrown; stroke:darkgoldenrod), capsule (style=&ldquo;stroke:darkred; fill:lightpink&rdquo;), and sawtooth (stroke:black; fill:gray). The SVG has linewidth 5, if you want to match that (again, not required).</p>
+
+<div id="box-01-19-01" style="border: 2px solid black; padding: 0px 5px 0px 5px; margin: 0;border-radius: 5px;">
+    <span class="boxframename">01-19-01</span>&nbsp;
+    <input type="checkbox" id="check-01-19-01">
+    &nbsp;<span class="boxframekind tooltip-trigger">rubric<span class="tooltip-box" style="text-align:left">
+Kinds of boxes:<br>
+<span ><b>view</b> - look at the box and experiment with it</span><br/>
+<span ><b>examine</b> - look at the code for the box</span><br/>
+<span ><b>edit</b> - change the box's content</span><br/>
+<span style="color: yellow;"><b>rubric</b> - several steps are suggested in the rubric</span>
+</span></span>&nbsp;&nbsp;
+        <a href=../../for_students/01-19-01.html class="boxtitlelink">01-19-01.html</a>
+        &nbsp;&nbsp;<a href="../../for_students/01-19-01.js" class="boxtitlelink">01-19-01.js</a>
+    <iframe
+        title="ex-four-things"
+        src="../../for_students/01-19-01.html"
+        class="includebox includebox-standard"
+        width="100%"
+        height="100%"
+        scrolling="no"
+        frameborder="0"
+        id="box-iframe-01-19-01"
+    ></iframe>
+    <div class="box-rubric-container">
+        <table class="frame-rubric-table">
+            <thead><tr>
+                <td></td>
+                <td><span class="boxframekind tooltip-trigger">Kind<span class="tooltip-box" style="text-align:left">
+Kind of rubric items:<br/>
+<b>standard</b> - expected from all students<br/>
+<b>advanced</b> - used to get a better grade<br/>
+<b>creative</b> - an opportunity to do something creative<br/>
+<b>optional</b> - not required, but encouraged
+</span>
+</span></span></td>
+                <td>Description</td>
+            </tr></thead>
+        <tbody><tr>
+                <td><input type="checkbox" class="sitekey" id="check-01-19-01-0"></td>
+                <td>regular</td>
+                <td>made all 4 shapes</td>
+            </tr></tbody>
+        </table>
+    </div>
+</div>
+<h2 id="box-exercise-2-your-own-picture">Box (Exercise) 2: Your own Picture</h2>
+<p>
+
+
+
+
+
+
+
+
+
+
+
+</p>
+<p>Make any picture you want to show off how well you&rsquo;ve learned Canvas. Make it by editing the 
+<a href="../../for_students/01-19-02.js" class="box-html" data-tag="ex-drawing">01-19-02.js</a>
+ file which is used in <a href="../../for_students/01-19-02.html" class="box-html" data-tag="ex-drawing">01-19-02.html</a> (and shown in the box). The Canvas element has id &ldquo;canvas1&rdquo; and size 500x500.</p>
+<p>You can draw anything you want. But please show off that you know how to: use styles, use transparency, use drawing order, and use complicated shapes. The grader will check that Canvas has some of those things.</p>
+<p>Also, you must &ldquo;color in the lines&rdquo; - don&rsquo;t change the HTML file (the canvas is 500x500). And just make a static picture - no interaction or animation. You should use the canvas API, not SVG. We&rsquo;ll learn about that on the next page. This is not the end of this workbook - be sure to go on to the other pages when you&rsquo;re done.</p>
+<p>Yes, you can make a simple picture. But, you will learn more and have more fun if you try to make something creative. We will not reward you with extra points, however, there might be other rewards. You can see a few good examples from the <a href="https://pages.graphics.cs.wisc.edu/559-sp23/gallery/wb02/#box-02-04-02---make-a-picture" target="_blank">2023 Canvas Pictures Gallery</a> or <a href="https://pages.graphics.cs.wisc.edu/559-sp24/gallery/wb02/#box-02-04-02---make-a-picture" target="_blank">2024 Canvas Pictures Gallery</a> galleries.</p>
+
+<div id="box-01-19-02" style="border: 2px solid black; padding: 0px 5px 0px 5px; margin: 0;border-radius: 5px;">
+    <span class="boxframename">01-19-02</span>&nbsp;
+    <input type="checkbox" id="check-01-19-02">
+    &nbsp;<span class="boxframekind tooltip-trigger">rubric<span class="tooltip-box" style="text-align:left">
+Kinds of boxes:<br>
+<span ><b>view</b> - look at the box and experiment with it</span><br/>
+<span ><b>examine</b> - look at the code for the box</span><br/>
+<span ><b>edit</b> - change the box's content</span><br/>
+<span style="color: yellow;"><b>rubric</b> - several steps are suggested in the rubric</span>
+</span></span>&nbsp;&nbsp;
+        <a href=../../for_students/01-19-02.html class="boxtitlelink">01-19-02.html</a>
+        &nbsp;&nbsp;<a href="../../for_students/01-19-02.js" class="boxtitlelink">01-19-02.js</a>
+    <iframe
+        title="ex-drawing"
+        src="../../for_students/01-19-02.html"
+        class="includebox includebox-standard"
+        width="100%"
+        height="100%"
+        scrolling="no"
+        frameborder="0"
+        id="box-iframe-01-19-02"
+    ></iframe>
+    <div class="box-rubric-container">
+        <table class="frame-rubric-table">
+            <thead><tr>
+                <td></td>
+                <td><span class="boxframekind tooltip-trigger">Kind<span class="tooltip-box" style="text-align:left">
+Kind of rubric items:<br/>
+<b>standard</b> - expected from all students<br/>
+<b>advanced</b> - used to get a better grade<br/>
+<b>creative</b> - an opportunity to do something creative<br/>
+<b>optional</b> - not required, but encouraged
+</span>
+</span></span></td>
+                <td>Description</td>
+            </tr></thead>
+        <tbody><tr>
+                <td><input type="checkbox" class="sitekey" id="check-01-19-02-0"></td>
+                <td>advanced</td>
+                <td>it&#39;s a picture</td>
+            </tr><tr>
+                <td><input type="checkbox" class="sitekey" id="check-01-19-02-1"></td>
+                <td>regular</td>
+                <td>shapes that aren&#39;t rectangles</td>
+            </tr><tr>
+                <td><input type="checkbox" class="sitekey" id="check-01-19-02-2"></td>
+                <td>regular</td>
+                <td>obvious transparency</td>
+            </tr></tbody>
+        </table>
+    </div>
+</div>
+<p>Now you can go on to <a href="../../docs/20/" class="Next__Page">Next: Page &nbsp;20&nbsp;-&nbsp;Animation and Interaction with SVG and Canvas</a>.</p>
+
+		</div>
+	</article>
+</main>
+
+                </div>
+                    <div class="sidebar">
+<h2 class="Side_Title">Workbook 1: Web Graphics and Class Basics</h2>
+<p class="Side__Note">Pages:</p>
+<ul class="Side__List">
+    <li class="Side__Item Side__Unselected"><a href="../../">Index (Introduction)</a></li>
+        <li class="Side__Item Side__Unselected"> <a href="../../docs/01/">1: Localstore: How Workbooks (and Webpages) Save Information </a></li>
+        <li class="Side__Item Side__Unselected"> <a href="../../docs/02/">2: How Workbooks Work </a></li>
+        <li class="Side__Item Side__Unselected"> <a href="../../docs/03/">3: HTML and CS559 </a></li>
+        <li class="Side__Item Side__Unselected"> <a href="../../docs/04/">4: HTML Basics </a></li>
+        <li class="Side__Item Side__Unselected"> <a href="../../docs/05/">5: Javascript </a></li>
+        <li class="Side__Item Side__Unselected"> <a href="../../docs/06/">6: HTML and JavaScript </a></li>
+        <li class="Side__Item Side__Unselected"> <a href="../../docs/07/">7: Doing things to HTML </a></li>
+        <li class="Side__Item Side__Unselected"> <a href="../../docs/08/">8: Displays and Frame Rate </a></li>
+        <li class="Side__Item Side__Unselected"> <a href="../../docs/09/">9: Animation Loops </a></li>
+        <li class="Side__Item Side__Unselected"> <a href="../../docs/10/">10: Animation Loops: Timing </a></li>
+        <li class="Side__Item Side__Unselected"> <a href="../../docs/11/">11: Try it Yourself </a></li>
+        <li class="Side__Item Side__Unselected"> <a href="../../docs/12/">12: Advanced Items </a></li>
+        <li class="Side__Item Side__Unselected"> <a href="../../docs/13/">13: Graphics101: Some Foundations </a></li>
+        <li class="Side__Item Side__Unselected"> <a href="../../docs/14/">14: Web Graphics APIs </a></li>
+        <li class="Side__Item Side__Unselected"> <a href="../../docs/15/">15: Drawing with Canvas </a></li>
+        <li class="Side__Item Side__Unselected"> <a href="../../docs/16/">16: Pens and Paths </a></li>
+        <li class="Side__Item Side__Unselected"> <a href="../../docs/17/">17: Polygons: Inside and Out </a></li>
+        <li class="Side__Item Side__Unselected"> <a href="../../docs/18/">18: Where did I draw </a></li>
+        <li class="Side__Item Side__Selected"> 19: Canvas Drawing: Your Turn </li>
+        <li class="Side__Item Side__Unselected"> <a href="../../docs/20/">20: Animation and Interaction with SVG and Canvas </a></li>
+        <li class="Side__Item Side__Unselected"> <a href="../../docs/21/">21: Interactive 2D Scenes </a></li>
+        <li class="Side__Item Side__Unselected"> <a href="../../docs/22/">22: Try Canvas Programming </a></li>
+        <li class="Side__Item Side__Unselected"> <a href="../../docs/23/">23: Fireworks </a></li>
+        <li class="Side__Item Side__Unselected"> <a href="../../docs/24/">24: Student&#39;s Choice: Do Something Creative! </a></li>
+        <li class="Side__Item Side__Unselected"> <a href="../../docs/25/">25: Last Page (rubric) </a></li>
+        <li class="Side__Item Side__Unselected"><a href="../../storepanels/">Local Storage Interface</a></li>
+</ul>
+</div>
+</div>
+<script>
+        const WORKBOOK_CONFIG = {
+            localstorename: "wbsp26",  
+            workbookId: "wbsp26_01",  
+            pageId:     "p19",            
+            savefilename: "wb_localstore_save.json",
+            savefilepath: "\/wb_localstore_save.json",sheetsURL: "https:\/\/script.google.com\/a\/macros\/wisc.edu\/s\/AKfycbzHki6o6swxZjbpZ4sYVMT5fqEjsPJtQJG440ouFr-pRy-q9Il4loO3Y9sP4tUsfFxSYg\/exec",
+            bookname2char: "01",
+            pageType: "uint64",
+        };
+</script><script src="../../js/localstore.js"></script><script src="../../js/check-protocol.js"></script>
+    </body>
+</html>

@@ -1,0 +1,268 @@
+<!DOCTYPE html>
+<html>
+    
+<!-- CS559 Workbook Pages - page content &copy; 2026, Michael Gleicher -->
+<!-- This page is part of a Workbook developed for the 
+    CS559 Computer Graphics Class at the University of Wisconsin
+    https://graphics.cs.wisc.edu/Courses/559-sp2026/ -->
+    <head>
+	<meta name="generator" content="Hugo 0.154.5">
+        <meta charset="UTF-8">
+        <link rel="stylesheet" href="./css/workbook.css">
+        <script src="./js/resizeIFrames.js"></script>
+    </head>
+    <body>
+        <div class="container container--outer"><div class="maincolumn">
+
+
+<main class="main list" role="main">
+	<header class="main__header">
+		<h1 class="main__title">Workbook 1: Web Graphics and Class Basics</h1>
+	</header>
+	<div class="content main__content clearfix"><h2 id="introduction">Introduction</h2>
+<p>Welcome to the first workbook for CS559!</p>
+<p>Hopefully, you&rsquo;ve gotten here the right way: you have&hellip;</p>
+<ol>
+<li>Used the magic link to GitHub classroom to have it create a repository for you.</li>
+<li>Cloned this workbook to your computer.</li>
+<li>Started a local server (preferably using Visual Studio Code Live Server).</li>
+<li>Are reading this in a web browser.</li>
+</ol>
+<p>You will do all of the workbooks in class this way, so it&rsquo;s good to learn how they work.</p>
+<p>But first, please put your &ldquo;name&rdquo; on the workbook by giving us your NetID and GithubID. This is important: this is how we know whose workbook this is.</p>
+<p><div class="netid">
+<label for="netid">NetID:</label>
+<input 
+  type="text" 
+  id="netid" 
+  class="netid-input sitekey" 
+  placeholder="e.g. bbadger123" 
+  pattern="^[a-zA-Z][a-zA-Z0-9]*$" 
+  title="NetID must start with a letter and contain only letters and numbers."
+  required
+  oninput="validateNetID(this)"
+> <span id="netid-error" class="netid-error"></span>
+<script>
+  function validateNetID(input) {
+    const errorSpan = document.getElementById("netid-error");
+    
+    if (input.value.includes(" ")) {
+      input.value = input.value.replace(/\s/g, "");
+    }
+    
+    
+    
+
+    
+    if (input.validity.patternMismatch) {
+      
+      if (!/^[a-zA-Z]/.test(input.value)) {
+        errorSpan.textContent = "NetID must start with a letter.";
+        errorSpan.style.color = "red";
+      } else {
+        errorSpan.textContent = "NetID can only contain letters and numbers.";
+        errorSpan.style.color = "red";
+      }
+    } else {
+        errorSpan.textContent = ""; 
+        errorSpan.style.color = "black";
+    }
+  }
+</script>
+</div>
+
+<div class="netid">
+<label for="github">GithubID (user name):</label>
+<input 
+  type="text" 
+  id="github" 
+  class="netid-input sitekey" 
+  placeholder="e.g. octocat" 
+  pattern="^[a-zA-Z0-9](?:[a-zA-Z0-9]|-(?=[a-zA-Z0-9])){0,38}$" 
+  title="Github ID must start with a letter and contain only letters and numbers and single hyphens."
+  required
+  oninput="validateGithubID(this)"
+> <span id="github-error" class="netid-error"></span>
+<script>
+  function validateGithubID(input) {
+    const errorSpan = document.getElementById("github-error");
+    
+    if (input.value.includes(" ")) {
+      input.value = input.value.replace(/\s/g, "");
+    }
+    
+    
+    
+
+    
+    if (input.validity.patternMismatch) {
+      
+      if (!/^[a-zA-Z]/.test(input.value)) {
+        errorSpan.textContent = "Github ID must start with a letter.";
+        errorSpan.style.color = "red";
+      } else {
+        errorSpan.textContent = "Github ID can only contain letters and numbers and single hyphens.";
+        errorSpan.style.color = "red";
+      }
+    } else {
+        errorSpan.textContent = ""; 
+        errorSpan.style.color = "black";
+    }
+  }
+</script>
+</div>
+</p>
+<p>Hopefully, the workbook will remember this information. However, as we will explain in a bit (on <a href="./docs/01/">Page &nbsp;1&nbsp; (Localstore: How Workbooks (and Webpages) Save Information)</a>), this is fragile. That page will explain the mechanisms and what to do when things go wrong. It will tell you about saving your work to a file using this panel:</p>
+<div id="json-status-widget" class="status-box">
+    <strong>File Status:</strong> 
+    <span id="json-status-text">Checking...</span><br>
+    <button onclick="checkJSONStatus()" style="margin-left: 10px; font-size: 0.8rem;">
+        Check Again
+    </button>
+    <button onclick="checkJSONStatus(true)" style="margin-left: 10px; font-size: 0.8rem;">
+        Show Differences
+    </button>
+    <button onclick="savejson()" style="margin-left: 10px; font-size: 0.8rem;">
+        Write JSON
+    </button>
+    <button onclick="loadFromJSON()" style="margin-left: 10px; font-size: 0.8rem;">
+        ⚠️ Load from file ⚠️
+    </button>
+        <button onclick="resetWorkbook()" style="margin-left: 10px; font-size: 0.8rem;">
+        ⚠️ Reset Storage ⚠️
+    </button>
+
+</div>
+
+<p>If this is your first time on this page, don&rsquo;t worry about it, but that panel will be convenient if you come back and things are broken.</p>
+<p>The next few pages will also give you instructions on keeping track of your work and submitting it when you are done.</p>
+<h2 id="the-first-workbook">The first workbook&hellip;</h2>
+<p>Workbooks have an index page (what you are looking at) and a sequence of numbered pages. In future workbooks, we won&rsquo;t have as many instructions at the beginning.</p>
+<p>This workbook has three different topics (in order):</p>
+<ol>
+<li>Helping you understand how to use the workbooks for class</li>
+<li>Explaining some basic web technology and reviewing web programming (since we will be doing web programming to practice using computer graphics)</li>
+<li>Getting started doing some graphics programming</li>
+</ol>
+<p>It will be good to get the basics (1 and 2) before going on to actually doing graphics programming.</p>
+<h2 id="workbooks-and-class">Workbooks and Class</h2>
+<p>The workbooks are the main component of class, especially in the online setting. They serve as the main reading (although they will provide links to additional things). They provide interactive demonstrations for you to watch and experiment with (rather than just seeing an instructor use them in class). They will give you example programs that you can modify. And they will be the place where you do the programming assignments. The workbooks will also connect to the class videos, so you can watch the video for the material when you need it.</p>
+<p>There is a workbook for each &ldquo;module&rdquo; (2 week block) of class. That means this workbook has 2 weeks&rsquo; worth of work in it. You don&rsquo;t want to save everything for the last minute!</p>
+<p>To encourage you not to wait until the last minute, we will require checkpoints during the module.</p>
+<p>Over the next few pages, we&rsquo;ll explain more about how the workbooks work. The course web (online) also has information, including how grading will work this semester.</p>
+<p>The workbook has a few handy features to help you keep track of what you have (and have not) finished yet. The list of pages (upper right corner on each page) should show different link colors if you&rsquo;ve visited the page. The boxes (the main work) can be &ldquo;checked off&rdquo; and you can see a list on the last page. Also, for each &ldquo;rubric item&rdquo; (a specific thing you need to complete in a box), you can check these off (and see a big list at the end).</p>
+<h2 id="learning-goals">Learning Goals</h2>
+<p>Each workbook will start by telling you what it is trying to teach you.</p>
+<p>The learning outcomes for this module are:</p>
+<p>At the end of the module, students should be able to:
+<ol>
+
+    
+    
+    
+    
+    
+    
+    
+    
+<li>Understand and use the class mechanics (GitHub classroom links, Git, local servers, editing pages, workbook organization, &hellip;)</li>
+    
+<li>Review basic HTML and JavaScript that you will need for class including attaching programs to web pages</li>
+    
+<li>Understand event-driven- and animation-loop-driven- programming, including controlling timing with browser animation loops</li>
+    
+<li>Understand basic graphics concepts including object-based vs. image-based graphics, immediate mode vs. retained mode graphics APIs, flicker-based displays, buffering, and display lists</li>
+    
+<li>Make pictures and interactive animations with HTML Canvas5</li>
+</ol></p>
+
+
+<div class="expandbox">
+<details class="myexpand" >
+    <summary class="myexpand-head">Aside: Learning Outcomes</summary>
+    <div class="markdown-inner myexpand-content">
+      <p>Learning outcomes are supposed to be written in terms of what students will know if they complete the thing successfully. There are good reasons for writing them that way. For the official course documents, the university is picky about this.</p>
+<p>The learning goals for the course (officially) are:</p>
+<ol>
+<li>Develop interactive graphical applications in 2D and 3D using different types of APIs</li>
+<li>Analyze and apply coordinate systems and transformations in 2D and 3D to model objects hierarchically and prepare them for viewing</li>
+<li>Explain and apply shape modeling techniques, including parametric curves and meshes, in 2D and 3D</li>
+<li>Select and apply appearance modeling techniques including texturing and lighting</li>
+<li>Explain the structure and operation of the graphics pipeline and hardware, and use this understanding to implement and optimize efficient graphical applications</li>
+<li>Identify the issues in discrete representations and select approaches to mitigate them</li>
+<li>Discuss how imagery is perceived and the impact of perception on computer generated imagery</li>
+</ol>
+
+    </div>
+</details>
+</div>
+<h2 id="what-you-should-do-with-this-workbook">What you should do with this workbook</h2>
+<p>Since this is the first workbook, we&rsquo;ll provide a little extra explanation.</p>
+<p>If you haven&rsquo;t already done so, please review the pages on the Course Website. The <a href="https://pages.graphics.cs.wisc.edu/559-sp26/posts/getting-started/">Getting Started</a> page is a good place to get started. You should do everything there. The fact that you found this workbook and got this far means you&rsquo;ve done at least some reading.</p>
+<p>The next pages will explain the workbooks in detail. But basically, they are a set of pages that you should read and complete in order. Start with the index page (this one), and then move on to the next pages.</p>
+<h2 id="readings">Readings</h2>
+<p>The workbooks are the primary (required) readings for class. From time to time, they will include links to external readings where you can get more detail, but the goal is to provide all the basics in one place. Textbooks and web resources probably are better; however, we&rsquo;ve learned that students don&rsquo;t always read everything.</p>
+<h2 id="due-date-grading-and-rubric">Due Date, Grading and Rubric</h2>
+<p>This workbook is due on Tuesday, February 3, 2026. Workbooks are always due on a Tuesday, 2 weeks after they are released (this workbook was released on Wednesday, January 21). A Tuesday deadline means any time Tuesday (Madison time); 12:01AM Wednesday is not Tuesday.</p>
+<p>Consult the class website for information on the late policy. While we accept late assignments, we limit the amount of credit you can get for them. This is important because we will release solutions shortly after the workbook is due.</p>
+<p>During the weeks of the module, there are some checkpoints and &ldquo;events&rdquo; that relate to the workbook:</p>
+<ol>
+<li>The workbook is &ldquo;released&rdquo; by us announcing the introductory survey for the module. This survey will have an introductory video (showing off what you will learn in the module), and the GitHub classroom link that you need to create your repository. (if you&rsquo;re reading this, you have probably already seen the survey and gotten the link.) Wednesday, January 21, 2026.</li>
+<li>By the end of the week, we will check that every student has done the introductory survey and cloned a copy of the workbook. This is <strong>checkpoint 1</strong>; we want to make sure everyone has gotten started. Friday, January 23, 2026</li>
+<li>For the mid-point of the module, we will check that students have made at least one commit/push, and one localstore checkpoint (we&rsquo;ll explain this in a minute). We also require that students have watched some of the other videos in the module (as part of the video surveys). This is <strong>checkpoint 2</strong>. Tuesday, January 27, 2026.</li>
+<li>Near the end of the module, we will release sample solutions for the basic parts of the workbook. This should help out if you&rsquo;re stuck.</li>
+<li>When you are done, you submit your work by following the instructions on the <a href="./docs/25/">Last Page (rubric)</a>.</li>
+</ol>
+<h2 id="getting-started">Getting Started</h2>
+<p>OK, enough talking about how to do the assignment, let&rsquo;s get started on <a href="./docs/01/">Page &nbsp;1&nbsp; (Localstore: How Workbooks (and Webpages) Save Information)</a>!</p>
+</div>
+</main>
+
+                </div>
+                    <div class="sidebar">
+<h2 class="Side_Title">Workbook 1: Web Graphics and Class Basics</h2>
+<p class="Side__Note">Pages:</p>
+<ul class="Side__List">
+    <li class="Side__Item Side__Selected">Index (Introduction) </li>
+        <li class="Side__Item Side__Unselected"> <a href="./docs/01/">1: Localstore: How Workbooks (and Webpages) Save Information </a></li>
+        <li class="Side__Item Side__Unselected"> <a href="./docs/02/">2: How Workbooks Work </a></li>
+        <li class="Side__Item Side__Unselected"> <a href="./docs/03/">3: HTML and CS559 </a></li>
+        <li class="Side__Item Side__Unselected"> <a href="./docs/04/">4: HTML Basics </a></li>
+        <li class="Side__Item Side__Unselected"> <a href="./docs/05/">5: Javascript </a></li>
+        <li class="Side__Item Side__Unselected"> <a href="./docs/06/">6: HTML and JavaScript </a></li>
+        <li class="Side__Item Side__Unselected"> <a href="./docs/07/">7: Doing things to HTML </a></li>
+        <li class="Side__Item Side__Unselected"> <a href="./docs/08/">8: Displays and Frame Rate </a></li>
+        <li class="Side__Item Side__Unselected"> <a href="./docs/09/">9: Animation Loops </a></li>
+        <li class="Side__Item Side__Unselected"> <a href="./docs/10/">10: Animation Loops: Timing </a></li>
+        <li class="Side__Item Side__Unselected"> <a href="./docs/11/">11: Try it Yourself </a></li>
+        <li class="Side__Item Side__Unselected"> <a href="./docs/12/">12: Advanced Items </a></li>
+        <li class="Side__Item Side__Unselected"> <a href="./docs/13/">13: Graphics101: Some Foundations </a></li>
+        <li class="Side__Item Side__Unselected"> <a href="./docs/14/">14: Web Graphics APIs </a></li>
+        <li class="Side__Item Side__Unselected"> <a href="./docs/15/">15: Drawing with Canvas </a></li>
+        <li class="Side__Item Side__Unselected"> <a href="./docs/16/">16: Pens and Paths </a></li>
+        <li class="Side__Item Side__Unselected"> <a href="./docs/17/">17: Polygons: Inside and Out </a></li>
+        <li class="Side__Item Side__Unselected"> <a href="./docs/18/">18: Where did I draw </a></li>
+        <li class="Side__Item Side__Unselected"> <a href="./docs/19/">19: Canvas Drawing: Your Turn </a></li>
+        <li class="Side__Item Side__Unselected"> <a href="./docs/20/">20: Animation and Interaction with SVG and Canvas </a></li>
+        <li class="Side__Item Side__Unselected"> <a href="./docs/21/">21: Interactive 2D Scenes </a></li>
+        <li class="Side__Item Side__Unselected"> <a href="./docs/22/">22: Try Canvas Programming </a></li>
+        <li class="Side__Item Side__Unselected"> <a href="./docs/23/">23: Fireworks </a></li>
+        <li class="Side__Item Side__Unselected"> <a href="./docs/24/">24: Student&#39;s Choice: Do Something Creative! </a></li>
+        <li class="Side__Item Side__Unselected"> <a href="./docs/25/">25: Last Page (rubric) </a></li>
+        <li class="Side__Item Side__Unselected"><a href="./storepanels/">Local Storage Interface</a></li>
+</ul>
+</div>
+</div>
+<script>
+        const WORKBOOK_CONFIG = {
+            localstorename: "wbsp26",  
+            workbookId: "wbsp26_01",  
+            pageId:     "p00",            
+            savefilename: "wb_localstore_save.json",
+            savefilepath: "\/wb_localstore_save.json",sheetsURL: "https:\/\/script.google.com\/a\/macros\/wisc.edu\/s\/AKfycbzHki6o6swxZjbpZ4sYVMT5fqEjsPJtQJG440ouFr-pRy-q9Il4loO3Y9sP4tUsfFxSYg\/exec",
+            bookname2char: "01",
+            pageType: "uint64",
+        };
+</script><script src="./js/localstore.js"></script><script src="./js/check-protocol.js"></script>
+    </body>
+</html>
