@@ -1,0 +1,12 @@
+ARG PROJECT=p1
+FROM ${PROJECT}-ollama:latest
+
+USER root
+RUN apt-get update && apt-get install -y git curl ca-certificates bash coreutils procps && rm -rf /var/lib/apt/lists/*
+
+WORKDIR /analyzer
+
+COPY analyze.sh /usr/local/bin/analyze.sh
+RUN chmod +x /usr/local/bin/analyze.sh
+
+CMD ["/usr/local/bin/analyze.sh"]

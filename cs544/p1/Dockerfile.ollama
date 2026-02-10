@@ -1,0 +1,29 @@
+FROM ubuntu:24.04
+
+ARG DEBIAN_FRONTEND=noninteractive
+
+# Install prerequisites
+RUN apt-get update && apt-get install -y curl ca-certificates gnupg procps bash && rm -rf /var/lib/apt/lists/*
+
+# Install Ollama
+RUN curl -fsSL https://ollama.com/install.sh | sh
+
+# Set models directory
+ENV OLLAMA_MODELS=/models
+RUN mkdir -p /models
+
+# Start server in the background, wait until it's ready, then pull model
+RUN (ollama serve &) \
+    && until curl -s http://localhost:11434/api/tags >/dev/null 2>&1; do \
+         echo "Waiting for Ollama to be ready..."; \
+         sleep 2; \
+       done \
+    && ollama pull gemma3:1b \
+    && pkill ollama
+
+# Listen on all interfaces in the container
+ENV OLLAMA_HOST=0.0.0.0:11434
+
+EXPOSE 11434
+
+CMD ["ollama","serve"]
