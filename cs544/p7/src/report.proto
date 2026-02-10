@@ -1,0 +1,7 @@
+syntax = "proto3";
+
+message Report {
+  string date = 1;        // 格式 "YYYY-MM-DD"
+  double degrees = 2;     // 當天最高溫
+  string station_id = 3;  // 氣象站 ID
+}
