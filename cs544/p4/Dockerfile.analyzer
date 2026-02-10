@@ -1,0 +1,38 @@
+# Use a small Python base image
+FROM python:3.10-slim
+
+# Set the working directory
+WORKDIR /app
+
+# Install system dependencies: curl and docker-cli
+# curl is used for general network operations if needed, though not directly by performance_analyzer.py
+# docker-cli is essential for running 'docker exec' commands from inside this container
+RUN apt-get update && \
+    apt-get install -y --no-install-recommends \
+        curl \
+        ca-certificates \
+        gnupg && \
+    mkdir -m 0755 -p /etc/apt/keyrings && \
+    curl -fsSL https://download.docker.com/linux/debian/gpg | gpg --dearmor -o /etc/apt/keyrings/docker.gpg && \
+    echo \
+      "deb [arch="$(dpkg --print-architecture)" signed-by=/etc/apt/keyrings/docker.gpg] https://download.docker.com/linux/debian \
+      "$(. /etc/os-release && echo "$VERSION_CODENAME")" stable" | \
+      tee /etc/apt/sources.list.d/docker.list > /dev/null && \
+    apt-get update && \
+    apt-get install -y --no-install-recommends docker-ce-cli && \
+    rm -rf /var/lib/apt/lists/*
+
+# Copy the performance analyzer script and its requirements
+COPY performance_analyzer.py /app/
+COPY client.py /app/
+COPY requirements-analyzer.txt /app/
+
+# Upgrade pip and install Python dependencies
+RUN pip install --no-cache-dir --upgrade pip && \
+    pip install --no-cache-dir -r requirements-analyzer.txt
+
+# Create output directory for plots and results
+RUN mkdir -p /app/outputs
+
+# Set the default command to run the performance analyzer
+CMD ["python3", "performance_analyzer.py"]
