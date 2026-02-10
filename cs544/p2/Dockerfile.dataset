@@ -1,0 +1,24 @@
+# Use an official Python runtime as a parent image
+FROM python:3.12-slim-bookworm
+
+# Set the working directory in the container
+WORKDIR /app
+
+# Install system dependencies if any, then Python packages
+# For pandas, numpy might need some build tools, but slim-bookworm often has enough.
+# If issues arise, a full python:3.12-bookworm image might be needed.
+RUN pip install --no-cache-dir grpcio grpcio-tools pandas
+
+# Copy application files
+COPY dataset.py .
+COPY property_lookup.proto .
+COPY addresses.csv.gz .
+
+# Generate gRPC stubs
+RUN python -m grpc_tools.protoc -I. --python_out=. --grpc_python_out=. property_lookup.proto
+
+# Expose the port that the gRPC server will listen on
+EXPOSE 5000
+
+# Run the gRPC server
+CMD ["python", "dataset.py"]
