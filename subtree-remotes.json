@@ -16,5 +16,11 @@
     "description": "CS559: add workbook 2",
     "remote": "cs559-w2",
     "url": "https://github.com/CS559-Spring26/w2-Donkey0322.git"
+  },
+  "cs537/p1": {
+    "branch": "main",
+    "description": "CS537: add p1",
+    "remote": "cs537-p1",
+    "url": "https://git.doit.wisc.edu/cdis/cs/courses/cs537/spring26/p1/students/p1-YLEE965.git"
   }
 }
