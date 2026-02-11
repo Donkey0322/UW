@@ -1,11 +1,11 @@
 #!/usr/bin/env bash
 set -e
 
-# -------------------------
-# UW subtree push (final)
-# -------------------------
+if ! command -v jq &> /dev/null; then
+  echo "❌ jq is required. Install via: brew install jq"
+  exit 1
+fi
 
-# must be inside a git repository
 if ! git rev-parse --is-inside-work-tree >/dev/null 2>&1; then
   echo "❌ Not inside a git repository"
   exit 1
@@ -13,7 +13,7 @@ fi
 
 ROOT=$(git rev-parse --show-toplevel)
 
-# ⭐ critical fix: use GIT_PREFIX first (support git alias)
+# Get prefix (support git alias)
 if [[ -n "$GIT_PREFIX" ]]; then
   PREFIX="${GIT_PREFIX%/}"
 else
@@ -25,31 +25,21 @@ if [[ -z "$PREFIX" ]]; then
   exit 1
 fi
 
-CONF="$ROOT/subtree-remotes.conf"
+CONF="$ROOT/subtree-remotes.json"
 
 if [[ ! -f "$CONF" ]]; then
-  echo "❌ Missing subtree-remotes.conf at repo root"
+  echo "❌ Missing subtree-remotes.json"
   exit 1
 fi
 
-# find the exact matching prefix in the configuration file
-LINE=$(grep -E "^$PREFIX=" "$CONF" || true)
+REMOTE=$(jq -r --arg p "$PREFIX" '.[$p].remote // empty' "$CONF")
+BRANCH=$(jq -r --arg p "$PREFIX" '.[$p].branch // "main"' "$CONF")
 
-if [[ -z "$LINE" ]]; then
-  echo "❌ No remote mapping found for prefix: $PREFIX"
+if [[ -z "$REMOTE" ]]; then
+  echo "❌ No remote config found for prefix: $PREFIX"
   exit 1
 fi
 
-REMOTE_SPEC=${LINE#*=}
-REMOTE=${REMOTE_SPEC%%:*}
-
-if [[ "$REMOTE_SPEC" == *:* ]]; then
-  BRANCH=${REMOTE_SPEC#*:}
-else
-  BRANCH="main"
-fi
-
-# safety checks
 if ! git remote get-url "$REMOTE" >/dev/null 2>&1; then
   echo "❌ Remote '$REMOTE' not found"
   exit 1
@@ -57,7 +47,6 @@ fi
 
 echo "========================================"
 echo " UW subtree push"
-echo " Repo   : $ROOT"
 echo " Prefix : $PREFIX"
 echo " Remote : $REMOTE"
 echo " Branch : $BRANCH"

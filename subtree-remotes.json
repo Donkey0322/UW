@@ -1,0 +1,20 @@
+{
+  "cs559/inclass-activity/activity2": {
+    "branch": "main",
+    "description": "CS559: add inclass-activity 2",
+    "remote": "cs559-ica2",
+    "url": "https://github.com/CS559-Spring26/ica2-Donkey0322.git"
+  },
+  "cs559/workbook1": {
+    "branch": "main",
+    "description": "CS559: add workbook 1",
+    "remote": "cs559-w1",
+    "url": "https://github.com/CS559-Spring26/w1-Donkey0322.git"
+  },
+  "cs559/workbook2": {
+    "branch": "main",
+    "description": "CS559: add workbook 2",
+    "remote": "cs559-w2",
+    "url": "https://github.com/CS559-Spring26/w2-Donkey0322.git"
+  }
+}
