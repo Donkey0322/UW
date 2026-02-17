@@ -10,8 +10,8 @@ function picture(canvas) {
     // student should use translate and scale to
     // change the coordinate system to [-100,100] [-100,100]
     // you online need to change line 1 and line 2
-    console.log("Student will replace this line");  // line 1
-    console.log("Student will replace this line");  // line 2
+    context?.scale(canvas.width / 200, -canvas.height / 200);
+    context?.translate(100, -100);
     // now I'll draw something...
     context.fillStyle = "lightgray";
     context.beginPath();
@@ -31,7 +31,7 @@ function picture(canvas) {
     context.lineTo(dx, 0);
     context.stroke();
     // draw the T
-    context.strokeStyle = 'darkblue';
+    context.strokeStyle = "darkblue";
     context.beginPath();
     context.moveTo(-90, 90);
     context.lineTo(-70, 90);
@@ -41,10 +41,7 @@ function picture(canvas) {
 }
 
 ["canvas1", "canvas2", "canvas3"].forEach(function (name) {
-    picture( /** @type {HTMLCanvasElement} */ (document.getElementById(name)));
+    picture(/** @type {HTMLCanvasElement} */ (document.getElementById(name)));
 });
-
-
-
 
 // 2026 Workbook

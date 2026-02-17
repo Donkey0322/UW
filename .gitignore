@@ -13,7 +13,4 @@
 *.zip
 
 node_modules/
-.prettierrc
-.prettierignore
 package-lock.json
-package.json
