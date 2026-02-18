@@ -20,19 +20,19 @@ import * as utilities from "../libs/CS559/dots.js";
     let context = canvas.getContext("2d");
     // Square #1
     context.save();
-    // transformation version 
+    // transformation version
     context.translate(20, 20);
     context.scale(4, 4);
     //
     utilities.markedSquare(context);
     context.restore();
 
-    // Square #2 
+    // Square #2
     context.save();
-    // transformation version 
-    context.translate(20,20);
-    context.scale(4,4);
-    context.translate(15,0);
+    // transformation version
+    context.translate(20, 20);
+    context.scale(4, 4);
+    context.translate(15, 0);
     utilities.markedSquare(context);
     //
     context.restore();
@@ -50,7 +50,7 @@ import * as utilities from "../libs/CS559/dots.js";
 
     // Square #4
     context.save();
-    // transformation version 
+    // transformation version
     context.rotate(-Math.PI / 2);
     context.translate(-60, 200);
     context.scale(4, 4);
@@ -60,7 +60,7 @@ import * as utilities from "../libs/CS559/dots.js";
 
     // Square #5
     context.save();
-    // transformation version 
+    // transformation version
     context.rotate(-Math.PI / 2);
     context.translate(-60, 260);
     context.scale(4, -4);
@@ -70,17 +70,15 @@ import * as utilities from "../libs/CS559/dots.js";
     context.restore();
 }
 
-
 // students should change the transform commands so picture 2
 // matches picture 1
 {
-
     let canvas = /** @type {HTMLCanvasElement} */ (document.getElementById("canvas2"));
     let context = canvas.getContext("2d");
     // Square #1
     context.save();
     // matrix version (student should replace the numbers)
-    context.transform(1, 0, 0, 1, 20, 0);
+    context.transform(4, 0, 0, 4, 20, 20);
     //
     utilities.markedSquare(context);
     context.restore();
@@ -96,7 +94,7 @@ import * as utilities from "../libs/CS559/dots.js";
     // Square #3
     context.save();
     // matrix version (student should replace the numbers)
-    context.transform(1, 0, 0, 1, 40, 0);
+    context.transform(0, 4, -4, 0, 180, 20);
     //
     utilities.markedSquare(context);
     context.restore();
@@ -104,7 +102,7 @@ import * as utilities from "../libs/CS559/dots.js";
     // Square #4
     context.save();
     // matrix version (student should replace the numbers)
-    context.transform(1, 0, 0, 1, 60, 0);
+    context.transform(0, -4, 4, 0, 200, 60);
     //
     utilities.markedSquare(context);
     context.restore();
@@ -112,11 +110,10 @@ import * as utilities from "../libs/CS559/dots.js";
     // Square #5
     context.save();
     // matrix version (student should replace the numbers)
-    context.transform(1, 0, 0, 1, 80, 0);
+    context.transform(0, -4, -4, 0, 300, 60);
     //
     utilities.markedSquare(context);
     context.restore();
 }
-
 
 // 2026 Workbook
