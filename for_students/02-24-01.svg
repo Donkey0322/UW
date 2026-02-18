@@ -1,8 +1,140 @@
-<!-- here is a big, empty SVG! make it into something interesting! -->
-<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" height="600px" width="600px">
-    <!-- you can delete this big rectangle - it's just a placeholder -->
-    <rect x="0" y="0" height="600" width="600" fill="#DDD" />
+<svg xmlns="http://www.w3.org/2000/svg" width="300px" height="300px" viewBox="-150 -150 300 300">
+
+  <defs>
+    <!-- ============== Seagull ============== -->
+    <g id="gull" fill="none" stroke="#2b2b2b" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"
+      opacity="0.85">
+      <path d="M -20 8 Q -10 -8 0 8 Q 10 -8 20 8" />
+    </g>
+
+    <!-- ============== Sun ============== -->
+    <g id="sun">
+      <g id="sun-core">
+        <circle cx="0" cy="0" r="18" fill="#ffd92f" stroke="#cc9a00" stroke-width="2" />
+        <!-- a little shine using arc -->
+        <path d="M -6 -3 A 7 7 0 0 1 6 -3" fill="none" stroke="#fff2b2" stroke-width="2" opacity="0.9" />
+      </g>
+
+      <g id="sun-rays" opacity="0.9">
+        <!-- one ray, then instance it -->
+        <g id="ray">
+          <polygon points="0,-30 4,-20 -4,-20" fill="#ffe680" />
+        </g>
+        <use href="#ray" transform="rotate(0)" />
+        <use href="#ray" transform="rotate(45)" />
+        <use href="#ray" transform="rotate(90)" />
+        <use href="#ray" transform="rotate(135)" />
+        <use href="#ray" transform="rotate(180)" />
+        <use href="#ray" transform="rotate(225)" />
+        <use href="#ray" transform="rotate(270)" />
+        <use href="#ray" transform="rotate(315)" />
+      </g>
+    </g>
+
+    <!-- ============== Wave segment ============== -->
+    <g id="wave">
+      <path d="
+        M -40 0
+        C -25 -12, -8 -12, 0 0
+        C 8 12, 25 12, 40 0
+        " fill="none" stroke="#4aa3df" stroke-width="6" stroke-linecap="round" opacity="0.95" />
+      <path d="M -10 -2 A 10 6 0 0 1 10 -2" fill="none" stroke="#e6f7ff" stroke-width="4" stroke-linecap="round"
+        opacity="0.9" />
+    </g>
+
+    <!-- ============== Crab ============== -->
+    <g id="crab" stroke="#6b1f1f" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+      <!-- body -->
+      <ellipse cx="0" cy="0" rx="16" ry="10" fill="#fb8072" />
+      <!-- eyes -->
+      <circle cx="-6" cy="-10" r="2" fill="#2b2b2b" stroke="none" />
+      <circle cx="6" cy="-10" r="2" fill="#2b2b2b" stroke="none" />
+      <path d="M -6 -8 L -8 -14" fill="none" />
+      <path d="M 6 -8 L 8 -14" fill="none" />
+
+      <!-- claws -->
+      <polygon points="-22,-2 -34,-8 -30,0 -34,8" fill="#fb8072" />
+      <polygon points="22,-2 34,-8 30,0 34,8" fill="#fb8072" />
+
+      <!-- legs -->
+      <path d="M -10 6 L -20 10" />
+      <path d="M -6 8 L -14 14" />
+      <path d="M 10 6 L 20 10" />
+      <path d="M 6 8 L 14 14" />
+    </g>
+
+    <!-- ============== Palm tree ============== -->
+    <g id="palm">
+      <g id="trunk">
+        <path d="M 0 40 C -8 20, 10 0, 2 -30" fill="none" stroke="#8c510a" stroke-width="8" stroke-linecap="round" />
+        <path d="M 0 40 C -8 20, 10 0, 2 -30" fill="none" stroke="#a66a2a" stroke-width="4" stroke-linecap="round"
+          opacity="0.8" />
+      </g>
+
+      <g id="leaves" transform="translate(2,-30)">
+        <!-- one leaf, then instance it -->
+        <g id="leaf">
+          <path d="M 0 0 C 18 -6, 34 -2, 48 10 C 30 10, 14 6, 0 0 Z" fill="#1b9e77" opacity="0.95" />
+        </g>
+        <use href="#leaf" transform="rotate(-10)" />
+        <use href="#leaf" transform="rotate(35) scale(0.9)" />
+        <use href="#leaf" transform="rotate(80) scale(0.85)" />
+        <use href="#leaf" transform="scale(-1,1) rotate(-10)" />
+        <use href="#leaf" transform="scale(-1,1) rotate(35) scale(0.9)" />
+      </g>
+    </g>
+
+  </defs>
+
+  <!-- ================= Background sky ================= -->
+  <rect x="-150" y="-150" width="300" height="300" fill="#bfe7ff" />
+
+  <!-- subtle horizon glow -->
+  <path d="M -150 -10 C -70 -40, 70 -40, 150 -10 L 150 40 L -150 40 Z" fill="#dff4ff" opacity="0.7" />
+
+  <!-- ================= Sun ================= -->
+  <use href="#sun" transform="translate(85,-95) scale(1.0)" />
+
+  <!-- ================= Seagulls ================= -->
+  <use href="#gull" transform="translate(-95,-95) scale(1.0)" />
+  <use href="#gull" transform="translate(-55,-115) scale(0.75) rotate(-8)" />
+  <use href="#gull" transform="translate(-10,-100) scale(0.9) rotate(6)" />
+  <use href="#gull" transform="translate(35,-120) scale(0.65) rotate(-12)" />
+
+  <!-- ================= Ocean ================= -->
+  <rect x="-150" y="-10" width="300" height="120" fill="#5bb7ea" />
+
+  <!-- waves -->
+  <use href="#wave" transform="translate(-85,10) scale(1.0)" />
+  <use href="#wave" transform="translate(10,22) scale(1.15)" />
+  <use href="#wave" transform="translate(95,8) scale(0.95)" />
+  <use href="#wave" transform="translate(-15,45) scale(0.9) rotate(2)" />
+
+  <!-- ================= Sand ================= -->
+  <path d="
+    M -150 70
+    C -90 45, -40 95, 10 70
+    C 60 45, 110 95, 150 70
+    L 150 150
+    L -150 150
+    Z" fill="#f6e8b1" />
+
+  <!-- beach texture dots -->
+  <g opacity="0.25">
+    <circle cx="-120" cy="110" r="2" fill="#c9b27d" />
+    <circle cx="-85" cy="95" r="1.8" fill="#c9b27d" />
+    <circle cx="-40" cy="120" r="2.2" fill="#c9b27d" />
+    <circle cx="10" cy="105" r="1.6" fill="#c9b27d" />
+    <circle cx="55" cy="125" r="2.1" fill="#c9b27d" />
+    <circle cx="105" cy="100" r="1.7" fill="#c9b27d" />
+  </g>
+
+  <!-- ================= Palm trees ================= -->
+  <use href="#palm" transform="translate(-125,65) scale(0.85)" />
+  <use href="#palm" transform="translate(125,70) scale(0.75) scale(-1,1)" />
+
+  <!-- ================= Crab ================= -->
+  <use href="#crab" transform="translate(35,105) scale(1.0) rotate(4)" />
+  <use href="#crab" transform="translate(-35,115) scale(0.8) rotate(-6)" opacity="0.8" />
+
 </svg>
-
-
-

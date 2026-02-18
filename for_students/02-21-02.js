@@ -27,20 +27,22 @@ import * as utilities from "../libs/CS559/dots.js";
  * @param {number} y2
  */
 function twoDots(context, x1, y1, x2, y2) {
-    let a = 5;
-    let b = 0;
-    let c = 0;
-    let d = 5;
-    let e = x2;
-    let f = y2;
-    // please leave this line - you should CHANGE the 6 lines above. Add additional math/logic code as needed.
+    const dx = x2 - x1;
+    const dy = y2 - y1;
+    const theta = Math.atan2(dy, dx);
+    const distance = Math.hypot(dx, dy);
+    const scale = distance / 10;
+
+    let a = scale * Math.cos(theta);
+    let b = scale * Math.sin(theta);
+    let c = -scale * Math.sin(theta);
+    let d = scale * Math.cos(theta);
+    let e = x1;
+    let f = y1;
     context.transform(a, b, c, d, e, f);
 }
 
-
 // setup and start the program
 utilities.setup("canvas1", twoDots, "black");
-
-
 
 // 2026 Workbook

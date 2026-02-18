@@ -26,16 +26,18 @@ import * as utilities from "../libs/CS559/dots.js";
  * @param {number} y2
  */
 function twoDots(context, x1, y1, x2, y2) {
-    // these two lines are placeholders
-    // students should delete these two lines
-    // and replace them with different transformation commands
     context.translate(x1, y1);
-    context.scale(5, 5);
+
+    const dx = x2 - x1;
+    const dy = y2 - y1;
+    const theta = Math.atan2(dy, dx);
+    context.rotate(theta);
+
+    const distance = Math.hypot(dx, dy);
+    const scale = distance / 10;
+    context.scale(scale, scale);
 }
 
 utilities.setup("canvas1", twoDots, "black");
-
-
-
 
 // 2026 Workbook
