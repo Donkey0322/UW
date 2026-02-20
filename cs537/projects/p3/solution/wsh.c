@@ -90,7 +90,7 @@ int shell_self_builtin(char **argv, bool is_child)
       return 1;
     }
 
-    return true;
+    return 0;
   }
 
   /* ================== env ================== */
@@ -246,6 +246,7 @@ int main(int argc, char **argv)
           }
         }
 
+        pid_t last_pid = -1;
         for (int i = 0; i < commands_number; i++)
         {
           pid_t pid = fork();
@@ -305,6 +306,8 @@ int main(int argc, char **argv)
             fprintf(stderr, "%s: Command not found\n", command[0]);
             _exit(1);
           }
+          if (i == commands_number - 1)
+            last_pid = pid;
         }
 
         for (int i = 0; i < commands_number - 1; i++)
@@ -313,19 +316,28 @@ int main(int argc, char **argv)
           close(pipes[i][1]);
         }
 
+        // cause the waitpid will wait for all the children to exit,
+        // the order of the children is not guaranteed,
+        // we need to get the status of the last command
+        // test 37: Fail first and then success
+        int status = 0;
         for (int i = 0; i < commands_number; i++)
         {
           int st = 0;
-          if (wait(&st) < 0)
+          pid_t w = wait(&st);
+
+          if (w < 0)
           {
             perror("wait");
             exit(1);
           }
-          if (WIFEXITED(st))
-            last_status = WEXITSTATUS(st);
-          else
-            last_status = 1;
+          if (w == last_pid)
+            status = st; // we just need to get the status of the last command
         }
+        if (WIFEXITED(status))
+          last_status = WEXITSTATUS(status);
+        else
+          last_status = 1;
       }
     }
 
