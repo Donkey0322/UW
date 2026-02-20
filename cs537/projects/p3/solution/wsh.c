@@ -1,3 +1,9 @@
+// Author:  Vojtech Aschenbrenner <asch@cs.wisc.edu>, Fall 2023
+// Revised: John Shawger <shawgerj@cs.wisc.edu>, Spring 2024
+// Revised: Vojtech Aschenbrenner <asch@cs.wisc.edu>, Fall 2024
+// Revised: Leshna Balara <lbalara@cs.wisc.edu>, Spring 2025
+// Revised: Pavan Thodima <thodima@cs.wisc.edu>, Spring 2026
+
 #include "parser.h"
 #include <stdlib.h>
 #include <stdio.h>
@@ -5,64 +11,140 @@
 #include <unistd.h>
 #include <sys/wait.h>
 #include <string.h>
-
-/* ================= VARIABLE SUB ================= */
-
 char *get_variable(const char *var)
 {
-  char *val = getenv(var);
+  char *val = getenv(var); // get $HOME, $USER, $PATH, etc.
   if (!val)
     return "";
   return val;
 }
-
-/* ================= PATH RESOLVE ================= */
 
 char *resolve_path(char *cmd)
 {
   if (cmd[0] == '/')
     return strdup(cmd);
 
-  char *path = getenv("PATH");
+  char *path = getenv("PATH"); // "/usr/local/bin:/usr/bin:/bin"
   if (!path)
     path = "/bin";
 
   char *copy = strdup(path);
   char *save = NULL;
-
   for (char *token = strtok_r(copy, ":", &save);
        token != NULL;
-       token = strtok_r(NULL, ":", &save))
+       token = strtok_r(NULL, ":", &save)) // the usage of token
   {
     int len = strlen(token) + strlen(cmd) + 2;
-    char *full = malloc(len);
-    snprintf(full, len, "%s/%s", token, cmd);
+    char *location = malloc(len);
 
-    if (access(full, X_OK) == 0)
+    // I use snprintf to avoid buffer overflow
+    // snprintf is a safer version of sprintf cause it checks the length of the string and the buffer size
+    snprintf(location, len, "%s/%s", token, cmd);
+    if (access(location, X_OK) == 0)
     {
       free(copy);
-      return full;
+      return location;
     }
-    free(full);
+    free(location);
   }
 
   free(copy);
   return NULL;
 }
 
-/* ================= MAIN ================= */
+int shell_self_builtin(char **argv, bool is_child)
+{
+  if (!argv || !argv[0])
+    return -1;
+
+  /* ================== exit ================== */
+  if (strcmp(argv[0], "exit") == 0)
+  {
+    if (is_child)
+      return 0;
+    exit(0);
+  }
+
+  /* ================== cd ================== */
+  if (strcmp(argv[0], "cd") == 0)
+  {
+    if (is_child)
+      return 0;
+
+    char *target = argv[1];
+
+    // if no target, use $HOME
+    if (!target)
+    {
+      target = getenv("HOME");
+      if (!target)
+      {
+        fprintf(stderr, "cd: HOME not set\n"); // test 10: HOME not set
+        return 1;
+      }
+    }
+
+    if (chdir(target) != 0)
+    {
+      perror("cd");
+      return 1;
+    }
+
+    return true;
+  }
+
+  /* ================== env ================== */
+  if (strcmp(argv[0], "env") == 0)
+  {
+    extern char **environ;
+    if (!argv[1]) // list all environment variables
+    {
+      for (char **e = environ; *e; e++)
+        printf("%s\n", *e);
+      return 0;
+    }
+    else if (argv[1])
+    {
+      for (int a = 1; argv[a]; a++)
+      {
+        char *eq = strchr(argv[a], '='); // find the = sign
+        if (eq)
+        {
+          *eq = '\0';
+          if (setenv(argv[a], eq + 1, 1) != 0)
+          { // 1 means overwrite the variable if it already exists
+            perror("setenv");
+            *eq = '=';
+            return 1;
+          }
+          *eq = '=';
+        }
+        else
+        {
+          if (setenv(argv[a], "", 1) != 0)
+          {
+            perror("setenv");
+            return 1;
+          }
+        }
+      }
+    }
+    return 0;
+  }
+
+  return -1;
+}
 
 int main(int argc, char **argv)
 {
   if (argc > 2)
   {
-    fprintf(stderr, "Usage: ../solution/wsh [file]\n");
+    fprintf(stderr, "Usage: ../solution/wsh [file]\n"); // test 27: extra arguments
     exit(1);
   }
 
   FILE *file = stdin;
-  bool interactive = isatty(STDIN_FILENO);
-
+  bool interactive = isatty(STDIN_FILENO); // test 1: redirecting input from a file
   if (argc == 2)
   {
     interactive = false;
@@ -76,156 +158,86 @@ int main(int argc, char **argv)
 
   char *line = NULL;
   size_t cap = 0;
-
   int last_status = 0;
-
   while (1)
   {
     if (interactive)
     {
       printf("wsh> ");
-      fflush(stdout);
+      fflush(stdout); // force the output to be flushed
     }
 
     ssize_t nread = getline(&line, &cap, file);
     if (nread == -1)
-      break;
-
+      break; // EOF
     struct command_line *cls = parse_input(line);
     if (!cls)
       continue;
 
+    // cls contain multiple pipelines (separated by ;)             (1)
+    // each pipeline contains multiple command (separated by |)    (2)
+    // (1) cls: "ls | wc -l ; pwd"
+    // (2) cls.pipelines: ["ls | wc -l", "pwd"]
+    // (3) commands: [["ls", "wc -l"], ["pwd"]]
+    // (4) argv: ["ls", "wc -l"]
     for (int i = 0; i < cls->num_pipelines; i++)
     {
       struct pipeline *p = &cls->pipelines[i];
-      char **argv = p->commands[0].argv;
+      char **command = p->commands[0].argv;
 
-      /* ===== PARENT BUILTINS ===== */
-
-      if (p->num_commands == 1 && argv[0] &&
-          strcmp(argv[0], "exit") == 0)
+      if (p->num_commands == 1) // single command in a pipeline
       {
-        free_command_line(cls);
-        free(line);
-        if (!interactive)
-          fclose(file);
-        exit(0);
-      }
-
-      if (p->num_commands == 1 && argv[0] &&
-          strcmp(argv[0], "cd") == 0)
-      {
-        char *target = argv[1];
-        if (!target)
+        int b = shell_self_builtin(command, false);
+        if (b >= 0)
         {
-          target = getenv("HOME");
-          if (!target)
-          {
-            fprintf(stderr, "cd: HOME not set\n");
-            last_status = 1;
-            continue;
-          }
+          last_status = b;
+          continue;
         }
 
-        if (chdir(target) != 0)
-        {
-          perror("cd");
-          last_status = 1;
-        }
-        else
-          last_status = 0;
-
-        continue;
-      }
-
-      if (p->num_commands == 1 && argv[0] &&
-          strcmp(argv[0], "env") == 0)
-      {
-        extern char **environ;
-        int err = 0;
-
-        if (!argv[1])
-        {
-          for (char **e = environ; *e; e++)
-            printf("%s\n", *e);
-        }
-        else
-        {
-          for (int a = 1; argv[a]; a++)
-          {
-            char *eq = strchr(argv[a], '=');
-            if (eq)
-            {
-              *eq = '\0';
-              if (setenv(argv[a], eq + 1, 1) != 0)
-              {
-                perror("setenv");
-                err = 1;
-              }
-              *eq = '=';
-            }
-            else
-            {
-              if (setenv(argv[a], "", 1) != 0)
-              {
-                perror("setenv");
-                err = 1;
-              }
-            }
-          }
-        }
-
-        last_status = err ? 1 : 0;
-        continue;
-      }
-
-      /* ===== SINGLE COMMAND ===== */
-
-      if (p->num_commands == 1)
-      {
         pid_t pid = fork();
-        if (pid < 0)
+        if (pid < 0) // fork failed
         {
           perror("fork");
           exit(1);
         }
 
-        if (pid == 0)
+        if (pid == 0) // child
         {
-          if (!interactive)
-            close(STDIN_FILENO);
+          char *program = resolve_path(command[0]);
 
-          char *program = resolve_path(argv[0]);
           if (!program)
           {
-            fprintf(stderr, "%s: Command not found\n", argv[0]);
-            _exit(1);
+            fprintf(stderr, "%s: Command not found\n", command[0]);
+            exit(1);
           }
+          execv(program, command);
 
-          execv(program, argv);
-
+          // execv failed
           free(program);
-          fprintf(stderr, "%s: Command not found\n", argv[0]);
-          _exit(1);
+          fprintf(stderr, "%s: Command not found\n", command[0]);
+          exit(1);
         }
-
-        int status;
-        waitpid(pid, &status, 0);
-
-        if (WIFEXITED(status))
-          last_status = WEXITSTATUS(status);
-        else
-          last_status = 1;
+        else // parent
+        {
+          int st = 0;
+          if (waitpid(pid, &st, 0) < 0) // 0 refers to blocking wait
+          {
+            perror("waitpid");
+            exit(1);
+          }
+          if (WIFEXITED(st))
+            last_status = WEXITSTATUS(st);
+          else
+            last_status = 1;
+        }
       }
-
-      /* ===== PIPELINE ===== */
-
       else
       {
-        int n = p->num_commands;
-        int pipes[127][2];
 
-        for (int i = 0; i < n - 1; i++)
+        int commands_number = p->num_commands;
+        int pipes[127][2]; // 2 refers to read end and write end of the pipe
+
+        for (int i = 0; i < commands_number - 1; i++) // n commands, n-1 pipes
         {
           if (pipe(pipes[i]) < 0)
           {
@@ -234,9 +246,7 @@ int main(int argc, char **argv)
           }
         }
 
-        pid_t last_pid = -1;
-
-        for (int i = 0; i < n; i++)
+        for (int i = 0; i < commands_number; i++)
         {
           pid_t pid = fork();
           if (pid < 0)
@@ -247,73 +257,75 @@ int main(int argc, char **argv)
 
           if (pid == 0)
           {
-            if (!interactive)
-              close(STDIN_FILENO);
+            // pipeline read
+            if (i > 0) // only the first command reads from stdin
+            {
+              if (dup2(pipes[i - 1][0], STDIN_FILENO) < 0)
+              {
+                perror("dup2");
+                _exit(1);
+              }
+            }
 
-            if (i > 0)
-              dup2(pipes[i - 1][0], STDIN_FILENO);
+            // pipeline write
+            if (i < commands_number - 1) // only the last command writes to stdout
+            {
+              if (dup2(pipes[i][1], STDOUT_FILENO) < 0)
+              {
+                perror("dup2");
+                _exit(1);
+              }
+            }
 
-            if (i < n - 1)
-              dup2(pipes[i][1], STDOUT_FILENO);
-
-            for (int j = 0; j < n - 1; j++)
+            for (int j = 0; j < commands_number - 1; j++)
             {
               close(pipes[j][0]);
               close(pipes[j][1]);
             }
 
-            char **argv2 = p->commands[i].argv;
-
-            /* builtins inside pipeline run in child */
-
-            if (argv2[0] && strcmp(argv2[0], "env") == 0)
+            char **command = p->commands[i].argv;
+            int b = shell_self_builtin(command, true);
+            if (b != -1)
             {
-              extern char **environ;
-              for (char **e = environ; *e; e++)
-                printf("%s\n", *e);
-
-              fflush(stdout);
-              _exit(0);
+              //  fflush(NULL); // we don't use that cause it will flush all the streams
+              fflush(stdout); // force the output to be flushed
+              _exit(b);
             }
 
-            char *program = resolve_path(argv2[0]);
+            char *program = resolve_path(command[0]);
             if (!program)
             {
-              fprintf(stderr, "%s: Command not found\n", argv2[0]);
+              fprintf(stderr, "%s: Command not found\n", command[0]);
               _exit(1);
             }
 
-            execv(program, argv2);
+            execv(program, command);
 
             free(program);
-            fprintf(stderr, "%s: Command not found\n", argv2[0]);
+            fprintf(stderr, "%s: Command not found\n", command[0]);
             _exit(1);
           }
-
-          if (i == n - 1)
-            last_pid = pid;
         }
 
-        for (int i = 0; i < n - 1; i++)
+        for (int i = 0; i < commands_number - 1; i++)
         {
           close(pipes[i][0]);
           close(pipes[i][1]);
         }
 
-        int status = 0;
-
-        for (int i = 0; i < n; i++)
+        for (int i = 0; i < commands_number; i++)
         {
-          int s;
-          pid_t w = wait(&s);
-          if (w == last_pid)
-            status = s;
+          int st = 0;
+          if (wait(&st) < 0)
+          {
+            perror("wait");
+            exit(1);
+          }
+          if (WIFEXITED(st))
+            last_status = WEXITSTATUS(st);
+          else
+            last_status = 1;
         }
-
-        if (WIFEXITED(status))
-          last_status = WEXITSTATUS(status);
-        else
-          last_status = 1;
       }
     }
 
