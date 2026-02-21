@@ -208,14 +208,14 @@ int main(int argc, char **argv)
           if (!program)
           {
             fprintf(stderr, "%s: Command not found\n", command[0]);
-            exit(1);
+            _exit(1);
           }
           execv(program, command);
 
           // execv failed
           free(program);
           fprintf(stderr, "%s: Command not found\n", command[0]);
-          exit(1);
+          _exit(1);
         }
         else // parent
         {
