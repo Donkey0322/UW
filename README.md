@@ -4,6 +4,8 @@ In this project, you're going to implement the `wmap` system call in xv6. Memory
 
 You will also implement two system calls, `getwmapinfo` and `getpgdirinfo` for debugging and testing purposes. Please note that most of the tests rely on these two system calls. So you will fail most of the tests even if you have everything working but don't implement these system calls correctly.
 
+Most of your codes should be added in `wmap.c`. But you will also modify some process related xv6 original files. 
+
 # Objectives
 
 - To implement `wmap`/`wunmap`/`wpunmap` system calls
