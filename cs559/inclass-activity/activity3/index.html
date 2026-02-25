@@ -1,0 +1,101 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Simple Skeleton Page</title>
+    <style>
+        body {
+            background-color: #f0f0f0; /* Light gray background */
+            margin: 0;
+            padding: 20px;
+            font-family: sans-serif;
+            display: flex;
+            justify-content: center;
+        }
+
+        .container {
+            background-color: #ffffff; /* White box */
+            width: 100%;
+            max-width: 700px; /* Max width constraint */
+            padding: 40px;
+            border-radius: 15px; /* Rounded corners */
+            box-shadow: 0 4px 6px rgba(0,0,0,0.1);
+            box-sizing: border-box;
+        }
+
+        canvas {
+            border: 1px solid #aaa;
+            width: 100%;
+            height: 400px;
+            display: block;
+            margin: 20px 0;
+            background-color: #ccc;
+        }
+
+        p {
+            line-height: 1.6;
+            color: #333;
+        }
+    </style>
+</head>
+<body>
+
+    <div class="container">
+        <h1>In-Class Activity 3</h1>
+        
+        <p>This is an "In-Class" activity. It is designed so that you should have no problem completing it within the class time (it shouldn't take more than 30 minutes).</p>
+
+        <p>The purpose of this activity is to check your understanding of Cardinal Splines and Bezier Cubics.</p>
+
+        <p>You need to both submit the survey <b>and</b> turn the assignment in on GitHub. Inside the survey there is a GitHub classroom link. Don't forget to submit the Survey!</p>
+
+        <p>Remember: the GitHub classroom link will create your repo and invite you to it. <b>You must accept the invitation to your repo.</b> (You will get an Repository Access Issue error until you do. Once you've accepted your invitation, clone your repo and get to work!</p>
+
+        <p>Edit the file <a href="ic.js">ic.js</a>. Make sure your program works. And when you are done, commit and push it back to GitHub. Make sure you turn in the survey (you can submit the survey before you turn in the program!).</p>
+
+        <p>This ICA is a little different than the others. We're asking to you do something more specific. It is similar to what is required for the workbook. In fact, you might have written the code already.</p>
+        
+        <p>Your job: </p>
+
+        <ul>
+            <li>Make a Cardinal Spline through the points.</li>
+            <li>Convert the Cardinal Spline to a sequence of cubic Bezier Segments.</li>
+            <li>Split each of the bezier segments into to (halfway in parameter space is OK).</li>
+            <li>Draw the curve (leave the existing polygon), alternating colors to show the individual segments.</li>
+        </ul>
+
+        <p>A picture of my solution is at the bottom. This might take you more then 50 minutes, but get as far as you can in 50 minutes. You will need all of this for the Workbook.</p>
+
+        <canvas id="myCanvas" height="400" width="600"></canvas>
+        <script src="ic.js" type="module" defer></script>
+
+        <p>Edit the file <a href="ic.js">ic.js</a>.</p>
+
+        <p>Don't forget to save your work, commit it, and push it to GitHub. And to submit the survey on Canvas (if you didn't when you get the Classroom Assignment).</p>
+
+        <p>This activity is due at the end of class. We will accept late assignments until Friday, February 27. To turn it in, you must submit the survey, commit your work, and push it to GitHub.</p>
+
+        <p>You will get full credit for this assignment if you turn in the survey and make at least one push to the repository. We care that you try to figure this out yourself to check your knowledge. If we wanted an answer, we can ask an AI. (We would rather you try to figure it out yourself, and realize that you need to understand the workbook better, than to ask an AI to make a fancy version).</p>
+
+        <details>
+            <summary>Some Hints (if you're really stuck)</summary>
+            <p>I recommend doing this in steps. Breaking a task like this into steps is part of being able to do things like this. So try to come up with this plan on your own before reading mine.</p>
+            <ul>
+                <li>Think about what each cardinal segment would be as a Bezier segment. You need to consider the tangents at each point, and then convert this to how a Bezier would do it.</li>
+                <li>Write a function that converts the list of points into a sequence of Bezier segments.</li>
+                <li>Test this by drawing the Bezier segments.</li>
+                <li>Write a function that splits Bezier segments into two segments.</li>
+                <li>Draw the final result</li>
+            </ul>
+        </details>
+
+    <p>Here's what my solution looks like:</p>
+    <p>
+    <img src="./mikes-version.png"/>
+    </p>
+    </div>
+
+
+</body>
+</html>
