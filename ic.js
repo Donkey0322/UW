@@ -1,7 +1,7 @@
 // In Class Activity 3: Cubic Curve Practice
 //
-// Student: Name
-// Student: NetID
+// Student: Yun-Chen Lee
+// Student: NetID: ylee965
 // AI Use Disclosure:
 //
 
