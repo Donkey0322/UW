@@ -18,46 +18,46 @@ function myTri(t) {
 
 function myTriAL(t) {
   // students should write this!
-  return [0, 0];
+  let st = t * 100;
+
+  if (st < 130) return lerpPt(triPt1, triPt2, st / 130);
+  else if (st < 250) return lerpPt(triPt2, triPt3, (st - 130) / 120);
+  else return lerpPt(triPt3, triPt1, (st - 250) / 50);
 }
 
-
 // note that checking that canvas is the right type of element tells typescript
-// that this is the right type - it's a form of a safe cast 
+// that this is the right type - it's a form of a safe cast
 let canvas = document.getElementById("canvas1");
-if (!(canvas instanceof HTMLCanvasElement))
-    throw new Error("Canvas is not HTML Element");
+if (!(canvas instanceof HTMLCanvasElement)) throw new Error("Canvas is not HTML Element");
 
 let context = canvas.getContext("2d");
 
 function draw(canvas, t) {
-    context.save();
-    context.clearRect(0, 0, canvas.width, canvas.height);
+  context.save();
+  context.clearRect(0, 0, canvas.width, canvas.height);
 
-    context.scale(2, 2);
+  context.scale(2, 2);
 
-    context.strokeStyle = "black";
-    context.lineWidth = 2;
-    context.beginPath();
-    context.moveTo(10, 10);
-    context.lineTo(10 + 120, 10 + 50);
-    context.lineTo(10, 10 + 50);
-    context.closePath();
-    context.stroke();
+  context.strokeStyle = "black";
+  context.lineWidth = 2;
+  context.beginPath();
+  context.moveTo(10, 10);
+  context.lineTo(10 + 120, 10 + 50);
+  context.lineTo(10, 10 + 50);
+  context.closePath();
+  context.stroke();
 
-    let [x, y] = myTri(t);
-    context.fillStyle = "red";
-    context.fillRect(x - 5, y - 5, 10, 10);
+  let [x, y] = myTri(t);
+  context.fillStyle = "red";
+  context.fillRect(x - 5, y - 5, 10, 10);
 
-    let [x2, y2] = myTriAL(t);
-    context.fillStyle = "green";
-    context.fillRect(x2 - 5, y2 - 5, 10, 10);
-    context.restore();
+  let [x2, y2] = myTriAL(t);
+  context.fillStyle = "green";
+  context.fillRect(x2 - 5, y2 - 5, 10, 10);
+  context.restore();
 }
 let rc = new RunCanvas(canvas, draw);
 rc.setupSlider(0, 3, 0.05);
 rc.setValue(0);
-
-
 
 // 2026 Workbook

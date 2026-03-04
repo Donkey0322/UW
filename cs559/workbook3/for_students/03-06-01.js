@@ -32,35 +32,25 @@ function line3(u) {
 }
 function circ(u) {
   let ur = Math.PI * 2 * u;
-  return [
-    50 + 50 * Math.cos(ur),
-    50 + 50 * Math.sin(ur),
-    -50 * Math.sin(ur),
-    50 * Math.cos(ur)
-  ];
+  return [50 + 50 * Math.cos(ur), 50 + 50 * Math.sin(ur), -50 * Math.sin(ur), 50 * Math.cos(ur)];
 }
 export function twoQuarterCircles(u) {
   let pu = Math.PI * u;
   if (u < 0.5)
-    return [
-      50 + 50 * Math.cos(pu),
-      50 * Math.sin(pu),
-      -50 * Math.sin(pu),
-      50 * Math.cos(pu)
-    ];
+    return [50 + 50 * Math.cos(pu), 50 * Math.sin(pu), -50 * Math.sin(pu), 50 * Math.cos(pu)];
   else
     return [
       50 + 50 * Math.cos(pu),
       100 - 50 * Math.sin(pu),
       -50 * Math.sin(pu),
-      -50 * Math.cos(pu)
+      -50 * Math.cos(pu),
     ];
 }
 
 function twoLines(u) {
-    if (u < 0.5) return [20 + 80 * u, 200 * u, 80, 200];
-    else return [20+ 80 * u, 100 - 200 * (u - 0.5), 80, -200];
-  }
+  if (u < 0.5) return [20 + 80 * u, 200 * u, 80, 200];
+  else return [20 + 80 * u, 100 - 200 * (u - 0.5), 80, -200];
+}
 function disconnect(u) {
   if (u < 0.5) return [0, 200 * u, 0, 200];
   else return [20, 100 - 200 * (u - 0.5), 0, -200];
@@ -72,9 +62,7 @@ function disconnect(u) {
  * be the actual functions
  */
 function parabola(u) {
-    return [20+80 * u, 100 - 400 * (u - 0.5) * (u - 0.5), 
-        // student changes these numbers to something else
-        -100,100 ];
+  return [20 + 80 * u, 100 - 400 * (u - 0.5) * (u - 0.5), 80, -800 * (u - 0.5)];
 }
 
 /**
@@ -156,22 +144,19 @@ export function functionGallery(context, t, tangentScale) {
 }
 
 // note that checking that canvas is the right type of element tells typescript
-// that this is the right type - it's a form of a safe cast 
+// that this is the right type - it's a form of a safe cast
 let canvas = document.getElementById("canvas1");
-if (!(canvas instanceof HTMLCanvasElement))
-    throw new Error("Canvas is not HTML Element");
+if (!(canvas instanceof HTMLCanvasElement)) throw new Error("Canvas is not HTML Element");
 
 let context = canvas.getContext("2d");
 
 function draw1(canvas, t) {
-    context.clearRect(0, 0, canvas.width, canvas.height);
-    context.save();
-    context.translate(20, 80);
-    functionGallery(context, t, 0.4);
-    context.restore();
+  context.clearRect(0, 0, canvas.width, canvas.height);
+  context.save();
+  context.translate(20, 80);
+  functionGallery(context, t, 0.4);
+  context.restore();
 }
 runCanvas(canvas, draw1, 0, true, 0, 1, 0.02);
-
-
 
 // 2026 Workbook

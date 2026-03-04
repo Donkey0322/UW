@@ -1,37 +1,118 @@
 // @ts-check
 /* jshint -W069, esversion:6 */
-
-/**
- * drawing function for box 1
- *
- * draw something.
- **/
-
-// note that checking that canvas is the right type of element tells typescript
-// that this is the right type - it's a form of a safe cast 
 let canvas = document.getElementById("canvas1");
 if (!(canvas instanceof HTMLCanvasElement))
     throw new Error("Canvas is not HTML Element");
-
 let context = canvas.getContext("2d");
-
+if (!context)
+    throw new Error("No 2D context");
+const pts = [
+    [50, 150],
+    [350, 150],
+    [350, 50],
+    [200, 100],
+    [50, 50],
+];
+function add(a, b) {
+    return [a[0] + b[0], a[1] + b[1]];
+}
+function sub(a, b) {
+    return [a[0] - b[0], a[1] - b[1]];
+}
+function mul(a, s) {
+    return [a[0] * s, a[1] * s];
+}
+function dist(a, b) {
+    const dx = a[0] - b[0];
+    const dy = a[1] - b[1];
+    return Math.hypot(dx, dy);
+}
+function lerp(a, b, t) {
+    return a + (b - a) * t;
+}
+function lerpPoint(a, b, t) {
+    return [lerp(a[0], b[0], t), lerp(a[1], b[1], t)];
+}
+function evalBezier(P0, P1, P2, P3, u) {
+    const oneMinus = 1 - u;
+    const a = oneMinus * oneMinus * oneMinus;
+    const b = 3 * oneMinus * oneMinus * u;
+    const c = 3 * oneMinus * u * u;
+    const d = u * u * u;
+    return [
+        a * P0[0] + b * P1[0] + c * P2[0] + d * P3[0],
+        a * P0[1] + b * P1[1] + c * P2[1] + d * P3[1],
+    ];
+}
+// Catmull-Rom (s=0.5) segment from P1 to P2, with neighbors P0, P3
+function bezierControls(P0, P1, P2, P3) {
+    const B0 = P1;
+    const B1 = add(P1, mul(sub(P2, P0), 1 / 6));
+    const B2 = sub(P2, mul(sub(P3, P1), 1 / 6));
+    const B3 = P2;
+    return [
+        [B0[0], B0[1]],
+        [B1[0], B1[1]],
+        [B2[0], B2[1]],
+        [B3[0], B3[1]],
+    ];
+}
 context.beginPath();
-
-// change these so that rather than connecting with straight lines,
-// they use cardinal interpolation
-// your points should cycle - to make a loop
-
-context.moveTo(50,150);     // you don't need to change this line
-
-context.lineTo(350,150);    // this line gets replaced by a bezierCurveTo
-context.lineTo(350,50);     // this line gets replaced by a bezierCurveTo
-context.lineTo(200,100);    // this line gets replaced by a bezierCurveTo
-context.lineTo(50,50);      // this line gets replaced by a bezierCurveTo
-context.lineTo(50,150);     // this line gets replaced by a bezierCurveTo
-
+// start at first point
+context.moveTo(pts[0][0], pts[0][1]);
+// draw looped spline
+const segments = [];
+for (let i = 0; i < pts.length; i++) {
+    const P0 = pts[(i - 1 + pts.length) % pts.length];
+    const P1 = pts[i];
+    const P2 = pts[(i + 1) % pts.length];
+    const P3 = pts[(i + 2) % pts.length];
+    const [B0, B1, B2, B3] = bezierControls(P0, P1, P2, P3);
+    segments.push([B0, B1, B2, B3]);
+    context.bezierCurveTo(B1[0], B1[1], B2[0], B2[1], B3[0], B3[1]);
+    context.fillStyle = "red";
+}
 context.closePath();
 context.lineWidth = 3;
 context.stroke();
-
-
-// 2026 Workbook
+context.fillStyle = "red";
+const SAMPLES_PER_SEG = 200;
+const samples = [];
+let total = 0;
+let prev = evalBezier(segments[0][0], segments[0][1], segments[0][2], segments[0][3], 0);
+samples.push({ p: prev, s: 0 });
+for (let i = 0; i < segments.length; i++) {
+    const [P0, P1, P2, P3] = segments[i];
+    for (let j = 1; j <= SAMPLES_PER_SEG; j++) {
+        const u = j / SAMPLES_PER_SEG;
+        const p = evalBezier(P0, P1, P2, P3, u);
+        total += dist(prev, p);
+        samples.push({ p, s: total });
+        prev = p;
+    }
+}
+function pointAtLength(target) {
+    let lo = 0;
+    let hi = samples.length - 1;
+    while (lo + 1 < hi) {
+        const mid = (lo + hi) >> 1;
+        if (samples[mid].s < target)
+            lo = mid;
+        else
+            hi = mid;
+    }
+    const a = samples[lo];
+    const b = samples[hi];
+    const span = b.s - a.s;
+    const t = span > 0 ? (target - a.s) / span : 0;
+    return lerpPoint(a.p, b.p, t);
+}
+const N = 20;
+const step = total / N;
+for (let k = 0; k < N; k++) {
+    const target = step * k; // 0, step, 2step, ...
+    const [x, y] = pointAtLength(target);
+    context.beginPath();
+    context.arc(x, y, 5, 0, Math.PI * 2);
+    context.fill();
+}
