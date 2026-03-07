@@ -1,0 +1,321 @@
+<!DOCTYPE html>
+<html>
+    
+<!-- CS559 Workbook Pages - page content &copy; 2026, Michael Gleicher -->
+<!-- This page is part of a Workbook developed for the 
+    CS559 Computer Graphics Class at the University of Wisconsin
+    https://graphics.cs.wisc.edu/Courses/559-sp2026/ -->
+    <head>
+	<meta name="generator" content="Hugo 0.157.0">
+        <meta charset="UTF-8">
+        <link rel="stylesheet" href="./css/workbook.css">
+        <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/katex@0.16.9/dist/katex.min.css" integrity="sha384-n8MVd4RsNIU0tAv4ct0nTaAbDJwPJzDEaqSD1odI+WdtXRGWt2kTvGFasHpSy3SV" crossorigin="anonymous">
+        <script src="./js/resizeIFrames.js"></script>
+    </head>
+    <body>
+        <div class="container container--outer"><div class="maincolumn">
+
+
+<main class="main list" role="main">
+	<header class="main__header">
+		<h1 class="main__title">Workbook 4: 3D</h1>
+	</header>
+	<div class="content main__content clearfix"><p>In this workbook, we&rsquo;ll move on to 3D graphics. The important thing is to understand the key concepts of how we make pictures that look 3D. However, in terms of how to &ldquo;practice&rdquo; that, we&rsquo;ll use a high-level API that hides a lot of the details. All of the programming we will do will be at a high level - but it is important to understand how things are working underneath (otherwise, the high-level stuff won&rsquo;t make sense when things get tricky).</p>
+<p>In this workbook, we&rsquo;ll use a JavaScript library called <strong>three.js</strong> (generally, we&rsquo;ll just say THREE or three from now on). If I spell out the word three, I am probably referring to the library, not the number.</p>
+<h2 id="workbook-operations">Workbook Operations</h2>
+<p>The workbook uses both type-in forms that rely on browser local storage and &ldquo;page boxes&rdquo; that are files that must be checked in to GitHub.</p>
+<p>Right now, please put your name on the workbook and press the &ldquo;checkpoint&rdquo; button so that we know that you have at least seen this workbook.</p>
+<p><div class="netid">
+<label for="netid">NetID:</label>
+<input 
+  type="text" 
+  id="netid" 
+  class="netid-input sitekey" 
+  placeholder="e.g. bbadger123" 
+  pattern="^[a-zA-Z][a-zA-Z0-9]*$" 
+  title="NetID must start with a letter and contain only letters and numbers."
+  required
+  oninput="validateNetID(this)"
+> <span id="netid-error" class="netid-error"></span>
+<script>
+  function validateNetID(input) {
+    const errorSpan = document.getElementById("netid-error");
+    
+    if (input.value.includes(" ")) {
+      input.value = input.value.replace(/\s/g, "");
+    }
+    
+    
+    
+
+    
+    if (input.validity.patternMismatch) {
+      
+      if (!/^[a-zA-Z]/.test(input.value)) {
+        errorSpan.textContent = "NetID must start with a letter.";
+        errorSpan.style.color = "red";
+      } else {
+        errorSpan.textContent = "NetID can only contain letters and numbers.";
+        errorSpan.style.color = "red";
+      }
+    } else {
+        errorSpan.textContent = ""; 
+        errorSpan.style.color = "black";
+    }
+  }
+</script></div>
+
+<div class="netid">
+<label for="github">GithubID (user name):</label>
+<input 
+  type="text" 
+  id="github" 
+  class="netid-input sitekey" 
+  placeholder="e.g. octocat" 
+  pattern="^[a-zA-Z0-9](?:[a-zA-Z0-9]|-(?=[a-zA-Z0-9])){0,38}$" 
+  title="Github ID must start with a letter and contain only letters and numbers and single hyphens."
+  required
+  oninput="validateGithubID(this)"
+> <span id="github-error" class="netid-error"></span>
+<script>
+  function validateGithubID(input) {
+    const errorSpan = document.getElementById("github-error");
+    
+    if (input.value.includes(" ")) {
+      input.value = input.value.replace(/\s/g, "");
+    }
+    
+    
+    
+
+    
+    if (input.validity.patternMismatch) {
+      
+      if (!/^[a-zA-Z]/.test(input.value)) {
+        errorSpan.textContent = "Github ID must start with a letter.";
+        errorSpan.style.color = "red";
+      } else {
+        errorSpan.textContent = "Github ID can only contain letters and numbers and single hyphens.";
+        errorSpan.style.color = "red";
+      }
+    } else {
+        errorSpan.textContent = ""; 
+        errorSpan.style.color = "black";
+    }
+  }
+</script></div>
+
+<div id="sheets-status-div" class="status-box">
+<strong>Checkpoint Upload:&nbsp;</strong><span class="sheets-status-span" id="sheets-check-span">waiting for check</span>
+<br>
+<p>This only logs the JSON data. It does not commit or push file contents. Make sure that your NetID and Github user name are correct before submitting</p>
+<button id="submit-sheet-button" onclick="submitSheet(event)" class="submit-check">Submit Checkpoint</button>
+</div></p>
+<p>This workbook contains type-ins that are part of the assignment. Some of these have specific rubric checkboxes at the end of the page.</p>
+<p>The checkboxes for boxes and rubric elements are to help students keep track of their work. The <a href="./docs/28/">Last Page (rubric)</a> page has a list of all boxes and rubric items.</p>
+<p>Remember to save your local storage to the JSON file periodically in case something goes wrong. You should also make a checkpoint periodically.</p>
+<p>Remember to commit your work as you edit files in <code>for_students</code> (you should not need to edit files outside of that directory). Remember to push your work to GitHub - at least at the end, or periodically after you commit, to make a backup. And, when you have completed the workbook, remember to use the submit button on the last page to signal us that your workbook is ready for grading.</p>
+<p>We only grade the <code>main</code> branch. It must be pushed to GitHub. And you must use the &ldquo;submit&rdquo; button.</p>
+<h2 id="module-goals">Module Goals</h2>
+<p>The main goals of this module are to introduce you to the basic concepts of 3D computer graphics. We will also see how those concepts are embodied in a modern 3D API, and use that API to practice using the concepts. We want you to learn to use the particular API because it is how we will practice the concepts (both now and in future workbooks).</p>
+<ol>
+
+    
+    
+    
+    
+    
+    
+    
+    
+    
+    
+    
+    
+    
+    
+    
+    
+    
+    
+    
+    
+    
+    
+    
+    
+    
+    
+<li>Provide experience with the basic concepts of 3D Graphics</li>
+    
+<li>Be able to work with standard camera models, lighting models, and primitives used in computer graphics</li>
+    
+<li>Make images and Animations using a high-level 3D API</li>
+    
+<li>Understand standard models for viewing and lighting</li>
+    
+<li>Practice using transformations and 3D, including rotations</li>
+    
+<li>Practice creating and animating hierarchical models</li>
+    
+<li>Experience working with a modern scene graph API</li>
+    
+    
+    
+    
+    
+    
+    
+    
+    
+    
+    
+    
+    
+    
+    
+    
+    
+</ol>
+<p>The idea is that once you&rsquo;ve gotten started, it will be easier to explain both what is happening &ldquo;under the hood&rdquo; as well as fancier things. However, one downside of this strategy is that you may not always understand why you are doing things (since we aren&rsquo;t explaining how things work), and you may wonder why we are limiting ourselves to simple things (because we are saving more complicated stuff for later).</p>
+<p>In the past, we used the lectures and textbook to cover the math. However, as part of my goal of being &ldquo;textbook free&rdquo; this year, I will try to make the workbook self-contained.</p>
+<p>A warning, though: Three does a good job of hiding the details happening underneath. You can do most programming without even seeing the matrices. This is like what we saw with the 2D Canvas. However, understanding the math is critical if you want to do more complicated stuff, or to appreciate the elegance of how things work. Also, if you want to move to a different API, the concepts and math are the same, even if the high-level embodiment is different.</p>
+
+
+<div class="expandbox">
+<details class="myexpand">
+    <summary class="myexpand-head">Accessing the Textbook</summary>
+    <div class="markdown-inner myexpand-content">
+      <p>I talk about the textbook, but we don&rsquo;t really have one this semester. Historically we used: <a href="https://www.routledge.com/Fundamentals-of-Computer-Graphics/Marschner-Shirley/p/book/9780367505035">Fundamentals of Computer Graphics</a>. The book has a long author list (I contributed a chapter).</p>
+<p>You can access the book from the UW Library (so you don&rsquo;t need to buy it):
+<a href="https://search.library.wisc.edu/catalog/9913781252802121/online">Library Link</a>.</p>
+<p>You can buy it from your favorite book publisher. I have a potential conflict of interest, so I cannot recommend which one.</p>
+<p>I actually don&rsquo;t recommend that you buy it.</p>
+<p>The basics, which the book covers concisely, can be found in other references. If you want to look up the matrices or something, you can find it on the web.</p>
+<p>The core of the book - which was written by Peter Shirley (when he was a professor) and revised by Steve Marschner (who is still a professor) - is a concise, mathematically focused introduction to the basics. However, even that doesn&rsquo;t connect well to the practical aspects. Beyond the core, Pete asked colleagues (including me) to add other chapters - so they are inconsistent. I have grown to dislike the chapter I wrote on Curves (I think the way we teach it in the workbook is better).</p>
+
+    </div>
+</details>
+</div>
+<p>I mention the textbook chapters not because I expect you to get the textbook, but to name the topics it covers:</p>
+<ul>
+<li><em>3D Linear Transformations</em> - We saw linear, affine, and projective transformations in 2D. They are basically the same in 3D (except the matrices are bigger). The homogeneous coordinates trick will turn out to be more important in 3D. You can look up the matrices. (Section 6.2 of the book)</li>
+<li><em>Viewing</em> - We&rsquo;ll learn a special transformation that converts things from a 3D world to the 2D screen (which will turn out to just be a different 2D world). It will turn out to be a cool use of homogeneous coordinates. (Chapter 7 of the book).</li>
+<li><em>Scene Graphs</em> - We are using a scene graph API. I think you will learn it better by using a real example API. (Section 12.2 of the book)</li>
+<li><em>The Graphics Pipeline</em> - Understanding how the API and hardware actually do the drawing is valuable for understanding why things are the way they are. We&rsquo;ll talk about it a little now, and a lot more later.</li>
+</ul>
+<h2 id="the-old-lectures">The Old Lectures</h2>
+<p>The topics in this workbook were spread out across multiple workbooks in the past. These workbooks relied on the textbook for the details. But the material was covered well in the lectures, which include the background detail and practical aspects of programming with three.</p>
+<p>You can see the lecture outline <a href="https://pages.graphics.cs.wisc.edu/559-sp23/pages/lecture-materials/#thu-32-intro-to-3d-and-three">here</a></p>
+<p>There are six relevant lectures:</p>
+<p><div style="border: 1px solid #ccc; border-radius: 8px; padding: 10px; margin: 10px 0;"><a href="https://mediaspace.wisc.edu/media/t/1_7sai3xzy" target="_blank" rel="noopener">2023 Video: Lecture 12</a>
+        Introduction to 3D&nbsp; | &nbsp;<a href="https://cs559.github.io/LectureNotesPDFs/2023/12-3D-post.pdf" target="_blank" rel="noopener">Slides</a></div>
+<div style="border: 1px solid #ccc; border-radius: 8px; padding: 10px; margin: 10px 0;"><a href="https://mediaspace.wisc.edu/media/t/1_6xa2xw7n" target="_blank" rel="noopener">2023 Video: Lecture 13</a>
+        More 3D and Three&nbsp; | &nbsp;<a href="https://cs559.github.io/LectureNotesPDFs/2023/13-More3D-post.pdf" target="_blank" rel="noopener">Slides</a></div>
+<div style="border: 1px solid #ccc; border-radius: 8px; padding: 10px; margin: 10px 0;"><a href="https://mediaspace.wisc.edu/media/t/1_upax0voh" target="_blank" rel="noopener">2023 Video: Lecture 14</a>
+        Cameras and Lights&nbsp; | &nbsp;<a href="https://cs559.github.io/LectureNotesPDFs/2023/14-3D3-post.pdf" target="_blank" rel="noopener">Slides</a></div>
+<div style="border: 1px solid #ccc; border-radius: 8px; padding: 10px; margin: 10px 0;"><a href="https://mediaspace.wisc.edu/media/t/1_mazc1p4f" target="_blank" rel="noopener">2023 Video: Lecture 15</a>
+        Rotations&nbsp; | &nbsp;<a href="https://cs559.github.io/LectureNotesPDFs/2023/15-Rotations-post.pdf" target="_blank" rel="noopener">Slides</a></div>
+<div style="border: 1px solid #ccc; border-radius: 8px; padding: 10px; margin: 10px 0;"><a href="https://mediaspace.wisc.edu/media/t/1_yeu5r6ig" target="_blank" rel="noopener">2023 Video: Lecture 16</a>
+        More Rotations&nbsp; | &nbsp;<a href="https://cs559.github.io/LectureNotesPDFs/2023/16-Rotations-Meshes-post.pdf" target="_blank" rel="noopener">Slides</a></div></p>
+<p>The most relevant snippets will be provided on the workbook pages.</p>
+<h2 id="exercises">Exercises</h2>
+<p>This workbook has a lot of small programming exercises and examples. Make sure you understand how they work.</p>
+<p>There are some &ldquo;bigger&rdquo; programming examples where we ask you to make things to check that you understand the concepts. We want you to make things using the parts of 3D graphics that we are learning: you can use fancier features when we learn about them later in the semester. Therefore, there are some ground rules for this workbook (see 
+<a href="#ground-rules" class="anchorlink">Ground Rules</a>
+).</p>
+<p>The &ldquo;big&rdquo; exercises in this workbook are:</p>
+<ul>
+<li>Making a Snowman (on page <a href="./docs/18/">Page &nbsp;18&nbsp; (Snowman)</a>)</li>
+<li>Making a Space-Age Sculpture Museum (on page <a href="./docs/19/">Page &nbsp;19&nbsp; (Space-Age Sculpture Museum)</a>)</li>
+<li>Making a Quad-Copter (and propeller aircraft) (on page <a href="./docs/27/">Page &nbsp;27&nbsp; (Exercise: Quadcopter)</a>)</li>
+</ul>
+<p>There are smaller exercises (including type-in boxes) throughout the workbook. Those are important too.</p>
+<h3 id="ground-rules">Ground Rules</h3>
+<p>For the programming assignment, we are going to ask you to make some pictures by writing programs that use THREE. We want you to focus on using the parts that we&rsquo;ve discussed, not trying to show off that you can figure out the fancier features on your own.</p>
+<p>You must:</p>
+<ul>
+<li>Use no more than one material per primitive object.</li>
+<li>Use solid colors (no textures).</li>
+<li>Use only built-in shapes (do not make your own meshes).</li>
+<li>Do not use reflections.</li>
+<li>You do not need to add shadows (but you can keep the ones we have in the starter code).</li>
+<li>Do not make your own new kinds of materials (by writing shaders).</li>
+<li>If you add object models (in the places that they are allowed), make sure to give proper attribution.</li>
+</ul>
+<p>You&rsquo;ll get to do all of these things later in the class. For now, you can be creative and make sure you understand how to put together the basic pieces.</p>
+<h2 id="get-started">Get Started</h2>
+<p>Don&rsquo;t forget to commit and push as you work. You can submit regular checkpoints as well.</p>
+<a href="./docs/01/">Page &nbsp;1&nbsp; (Introduction: Welcome to 3D)</a>
+</div>
+</main>
+
+                </div>
+                    <div class="sidebar">
+<h2 class="Side_Title">Workbook 4: 3D</h2>
+<p class="Side__Note">Pages:</p>
+<ul class="Side__List">
+    <li class="Side__Item Side__Selected">Index (CS559 Workbook 6 - 3D and Three.js) </li>
+        <li class="Side__Item Side__Unselected"> <a href="./docs/01/">1: Introduction: Welcome to 3D </a></li>
+        <li class="Side__Item Side__Unselected"> <a href="./docs/02/">2: Hello Triangle! (introduction to APIs) </a></li>
+        <li class="Side__Item Side__Unselected"> <a href="./docs/03/">3: Comparing 3D APIs </a></li>
+        <li class="Side__Item Side__Unselected"> <a href="./docs/04/">4: Some 3D Math </a></li>
+        <li class="Side__Item Side__Unselected"> <a href="./docs/05/">5: Three.js preliminaries </a></li>
+        <li class="Side__Item Side__Unselected"> <a href="./docs/06/">6: Basics of Three.js Programming </a></li>
+        <li class="Side__Item Side__Unselected"> <a href="./docs/07/">7: Another three.js example </a></li>
+        <li class="Side__Item Side__Unselected"> <a href="./docs/08/">8: Objects and Primitives </a></li>
+        <li class="Side__Item Side__Unselected"> <a href="./docs/09/">9: Loading Models </a></li>
+        <li class="Side__Item Side__Unselected"> <a href="./docs/10/">10: Transformation in Three.js </a></li>
+        <li class="Side__Item Side__Unselected"> <a href="./docs/11/">11: Lights, Camera, Action! </a></li>
+        <li class="Side__Item Side__Unselected"> <a href="./docs/12/">12: Viewing: from world to screen </a></li>
+        <li class="Side__Item Side__Unselected"> <a href="./docs/13/">13: Camera Transformations </a></li>
+        <li class="Side__Item Side__Unselected"> <a href="./docs/14/">14: Appearance (colors) </a></li>
+        <li class="Side__Item Side__Unselected"> <a href="./docs/15/">15: Lights </a></li>
+        <li class="Side__Item Side__Unselected"> <a href="./docs/16/">16: Materials </a></li>
+        <li class="Side__Item Side__Unselected"> <a href="./docs/17/">17: Animation and THREE </a></li>
+        <li class="Side__Item Side__Unselected"> <a href="./docs/18/">18: Snowman </a></li>
+        <li class="Side__Item Side__Unselected"> <a href="./docs/19/">19: Space-Age Sculpture Museum </a></li>
+        <li class="Side__Item Side__Unselected"> <a href="./docs/20/">20: Transformations in 3D </a></li>
+        <li class="Side__Item Side__Unselected"> <a href="./docs/21/">21: Rotations in 3D </a></li>
+        <li class="Side__Item Side__Unselected"> <a href="./docs/22/">22: Euler Angles Toys </a></li>
+        <li class="Side__Item Side__Unselected"> <a href="./docs/23/">23: Axis Angle Representations </a></li>
+        <li class="Side__Item Side__Unselected"> <a href="./docs/24/">24: Quaternions </a></li>
+        <li class="Side__Item Side__Unselected"> <a href="./docs/25/">25: Rotations: Summary </a></li>
+        <li class="Side__Item Side__Unselected"> <a href="./docs/26/">26: Hierarchical Modeling in THREE </a></li>
+        <li class="Side__Item Side__Unselected"> <a href="./docs/27/">27: Exercise: Quadcopter </a></li>
+        <li class="Side__Item Side__Unselected"> <a href="./docs/28/">28: Last Page (rubric) </a></li>
+        <li class="Side__Item Side__Unselected"><a href="./storepanels/">Local Storage Interface</a></li>
+</ul>
+</div>
+</div>
+<a id="localstore-json-file"href="./wb_localstore_save.json"></a>
+<script>
+     
+async function checkRootFile() {
+  try {
+    const response = await fetch('/wb_localstore_save.json', { method: 'HEAD' });
+    
+    if (!response.ok) {
+      throw new Error('File not found at root');
+    }
+  } catch (error) {
+    alert('Configuration Error: The file "wb_localstore_save.json" must be located at the root of the domain. Make sure that you are running your server from the Workbook directory.');
+    console.error('Root check failed:', error);
+  }
+}
+checkRootFile();
+     
+        const WORKBOOK_CONFIG = {
+            localstorename: "wbsp26",  
+            workbookId: "wbsp26_04",  
+            pageId:     "np",            
+            savefilename: "wb_localstore_save.json",
+            savefilepath: "\/wb_localstore_save.json", 
+            sheetsURL: "https:\/\/script.google.com\/a\/macros\/wisc.edu\/s\/AKfycbzHki6o6swxZjbpZ4sYVMT5fqEjsPJtQJG440ouFr-pRy-q9Il4loO3Y9sP4tUsfFxSYg\/exec",
+            bookname2char: "04",
+            pageType: "\u003cnil\u003e",
+            solution: false
+        };
+</script><script src="./js/localstore.js"></script><script src="./js/check-protocol.js"></script>
+    </body>
+</html>

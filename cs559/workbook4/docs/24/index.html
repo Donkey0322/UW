@@ -1,0 +1,142 @@
+<!DOCTYPE html>
+<html>
+    
+<!-- CS559 Workbook Pages - page content &copy; 2026, Michael Gleicher -->
+<!-- This page is part of a Workbook developed for the 
+    CS559 Computer Graphics Class at the University of Wisconsin
+    https://graphics.cs.wisc.edu/Courses/559-sp2026/ -->
+    <head>
+        <meta charset="UTF-8">
+        <link rel="stylesheet" href="../../css/workbook.css">
+        <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/katex@0.16.9/dist/katex.min.css" integrity="sha384-n8MVd4RsNIU0tAv4ct0nTaAbDJwPJzDEaqSD1odI+WdtXRGWt2kTvGFasHpSy3SV" crossorigin="anonymous">
+        <script src="../../js/resizeIFrames.js"></script>
+    </head>
+    <body>
+        <div class="container container--outer"><div class="maincolumn">
+<main class="main" role="main">
+	<article class="post">
+		<header class="post__header"><h1 class="post__title">Page 24: Quaternions</h1>
+		</header>
+		<div class="content post__content clearfix"><div class="resourcelink">
+    <a href="https://mediaspace.wisc.edu/media/t/1_yeu5r6ig?st=1397">2023 Video Clip: Quaternions</a> [23:17 - 34:06 (10.8 mins)]
+    <br>
+    Part of 2023 <a href="https://mediaspace.wisc.edu/media/t/1_yeu5r6ig">Lecture 16</a>
+    |
+    <a href="https://cs559.github.io/LectureNotesPDFs/2023/16-Rotations-Meshes-post.pdf">Slides</a>
+</div>
+<h2 id="quaternion-basics">Quaternion Basics</h2>
+<p>Quaternions are usually not a topic discussed in an introductory graphics course - but they are an important topic that gets a lot of discussion in graphics more generally. We want to give you the basic idea for three reasons:</p>
+<ol>
+<li>The basic idea isn&rsquo;t that much different from Axis Angle, which you should understand as part of a graphics class. If you have this idea, Quaternions won&rsquo;t seem so magical.</li>
+<li>Internally, this is how THREE.js works. You can see this in the <a href="https://threejs.org/manual/#en/matrix-transformations" target="_blank">matrix transformations</a>. THREE does a great job of hiding the fact that it always stores rotations as quaternions - it does the conversions as necessary.</li>
+<li>Increasingly, Quaternions are the <em>de facto</em> preferred choice for representing rotation in graphics and other fields (like robotics).</li>
+</ol>
+<p>Quaternions are 4-dimensional complex numbers. Technically, in computer graphics we deal with <strong>Unit Quaternions</strong> which are Quaternions (4 numbers) that have unit magnitude. Unit Quaternions can be used to represent rotations.</p>
+<p><strong>A Note About Quaternions:</strong> Quaternions are a cool piece of math. Understanding the math of Quaternions isn&rsquo;t particularly important for using them in Graphics. For graphics, it is almost good enough to say &ldquo;they are 4 numbers that are used to represent rotations.&rdquo; If you want to learn about the math of Quaternions, I recommend the <a href="https://www.youtube.com/watch?v=d4EgbgTm0Bg">Three Blue One Brown Video</a> and/or its <a href="https://eater.net/quaternions">interactive webpage</a>. But be warned: these will teach you about the math behind quaternions - it&rsquo;s kind of under-the-hood stuff.</p>
+<p>Quaternions have a reputation for being hard to understand because to really understand their math, you need to see them as 4-dimensional complex numbers. However, to <strong>use</strong> quaternions, it doesn&rsquo;t matter—they are a way to represent rotations with 4 numbers. We just need to use special operations to combine them and apply them. Learning the math will help us understand how those special operations work. But that is beyond what we&rsquo;ll discuss in class.</p>
+<h2 id="from-axis-angle-to-quaternions">From Axis Angle to Quaternions</h2>
+<p>On the previous page, we saw how effective Axis Angle representations are for achieving smooth rotations. Unlike Euler Angles, Axis Angle representations require us to store 4 numbers to represent a rotation (3 for the axis, 1 for the angle).</p>
+<p>The problem with Axis Angle representation is that there are some things we don&rsquo;t know how to do with them. The biggest one: If we have two Axis Angle rotations, we don&rsquo;t know how to compose them into a single Axis Angle rotation (if the axes are different - if the axes are the same, we can just add the angles). Also, figuring out how to &ldquo;apply&rdquo; the rotation to a point (either doing the transformation directly, or converting it to a matrix) is a lot of work.</p>
+<p>Euler Angles have these same problems (but might be worse for both).</p>
+<p>But with axis angles, there is a simple trick.</p>
+<p>Suppose our axis angle representation is <span class="katex"><span class="katex-html" aria-hidden="true"><span class="base"><span class="strut" style="height:0.9023em;vertical-align:-0.1944em;"></span><span class="mord mathnormal" style="margin-right:0.02778em;">θ</span><span class="mpunct">,</span><span class="mspace" style="margin-right:0.1667em;"></span><span class="mord accent"><span class="vlist-t"><span class="vlist-r"><span class="vlist" style="height:0.7079em;"><span style="top:-3em;"><span class="pstrut" style="height:3em;"></span><span class="mord mathbf" style="margin-right:0.01597em;">v</span></span><span style="top:-3.0134em;"><span class="pstrut" style="height:3em;"></span><span class="accent-body" style="left:-0.2875em;"><span class="mord mathbf">^</span></span></span></span></span></span></span></span></span></span> so <span class="katex"><span class="katex-html" aria-hidden="true"><span class="base"><span class="strut" style="height:0.6944em;"></span><span class="mord mathnormal" style="margin-right:0.02778em;">θ</span></span></span></span> is the angle and <span class="katex"><span class="katex-html" aria-hidden="true"><span class="base"><span class="strut" style="height:0.7079em;"></span><span class="mord accent"><span class="vlist-t"><span class="vlist-r"><span class="vlist" style="height:0.7079em;"><span style="top:-3em;"><span class="pstrut" style="height:3em;"></span><span class="mord mathbf" style="margin-right:0.01597em;">v</span></span><span style="top:-3.0134em;"><span class="pstrut" style="height:3em;"></span><span class="accent-body" style="left:-0.2875em;"><span class="mord mathbf">^</span></span></span></span></span></span></span></span></span></span> is the unit vector of the axis (we can always normalize the axis to get a unit vector).</p>
+<p>We&rsquo;ll create a new set of 4 numbers (one scalar and a 3-vector):</p>
+<span class="katex"><span class="katex-html" aria-hidden="true"><span class="base"><span class="strut" style="height:1.2251em;vertical-align:-0.345em;"></span><span class="mop">cos</span><span class="mspace" style="margin-right:0.1667em;"></span><span class="mord"><span class="mord"><span class="mopen nulldelimiter"></span><span class="mfrac"><span class="vlist-t vlist-t2"><span class="vlist-r"><span class="vlist" style="height:0.8801em;"><span style="top:-2.655em;"><span class="pstrut" style="height:3em;"></span><span class="sizing reset-size6 size3 mtight"><span class="mord mtight"><span class="mord mtight">2</span></span></span></span><span style="top:-3.23em;"><span class="pstrut" style="height:3em;"></span><span class="frac-line" style="border-bottom-width:0.04em;"></span></span><span style="top:-3.394em;"><span class="pstrut" style="height:3em;"></span><span class="sizing reset-size6 size3 mtight"><span class="mord mtight"><span class="mord mathnormal mtight" style="margin-right:0.02778em;">θ</span></span></span></span></span><span class="vlist-s">​</span></span><span class="vlist-r"><span class="vlist" style="height:0.345em;"><span></span></span></span></span></span><span class="mclose nulldelimiter"></span></span></span><span class="mpunct">,</span><span class="mspace" style="margin-right:0.1667em;"></span><span class="mop">sin</span><span class="mspace" style="margin-right:0.1667em;"></span><span class="mord"><span class="mord"><span class="mopen nulldelimiter"></span><span class="mfrac"><span class="vlist-t vlist-t2"><span class="vlist-r"><span class="vlist" style="height:0.8801em;"><span style="top:-2.655em;"><span class="pstrut" style="height:3em;"></span><span class="sizing reset-size6 size3 mtight"><span class="mord mtight"><span class="mord mtight">2</span></span></span></span><span style="top:-3.23em;"><span class="pstrut" style="height:3em;"></span><span class="frac-line" style="border-bottom-width:0.04em;"></span></span><span style="top:-3.394em;"><span class="pstrut" style="height:3em;"></span><span class="sizing reset-size6 size3 mtight"><span class="mord mtight"><span class="mord mathnormal mtight" style="margin-right:0.02778em;">θ</span></span></span></span></span><span class="vlist-s">​</span></span><span class="vlist-r"><span class="vlist" style="height:0.345em;"><span></span></span></span></span></span><span class="mclose nulldelimiter"></span></span></span><span class="mord accent"><span class="vlist-t"><span class="vlist-r"><span class="vlist" style="height:0.7079em;"><span style="top:-3em;"><span class="pstrut" style="height:3em;"></span><span class="mord mathbf" style="margin-right:0.01597em;">v</span></span><span style="top:-3.0134em;"><span class="pstrut" style="height:3em;"></span><span class="accent-body" style="left:-0.2875em;"><span class="mord mathbf">^</span></span></span></span></span></span></span></span></span></span>
+<p>All we did was replace <span class="katex"><span class="katex-html" aria-hidden="true"><span class="base"><span class="strut" style="height:0.6944em;"></span><span class="mord mathnormal" style="margin-right:0.02778em;">θ</span></span></span></span> by <span class="katex"><span class="katex-html" aria-hidden="true"><span class="base"><span class="strut" style="height:1.2251em;vertical-align:-0.345em;"></span><span class="mop">cos</span><span class="mspace" style="margin-right:0.1667em;"></span><span class="mord"><span class="mord"><span class="mopen nulldelimiter"></span><span class="mfrac"><span class="vlist-t vlist-t2"><span class="vlist-r"><span class="vlist" style="height:0.8801em;"><span style="top:-2.655em;"><span class="pstrut" style="height:3em;"></span><span class="sizing reset-size6 size3 mtight"><span class="mord mtight"><span class="mord mtight">2</span></span></span></span><span style="top:-3.23em;"><span class="pstrut" style="height:3em;"></span><span class="frac-line" style="border-bottom-width:0.04em;"></span></span><span style="top:-3.394em;"><span class="pstrut" style="height:3em;"></span><span class="sizing reset-size6 size3 mtight"><span class="mord mtight"><span class="mord mathnormal mtight" style="margin-right:0.02778em;">θ</span></span></span></span></span><span class="vlist-s">​</span></span><span class="vlist-r"><span class="vlist" style="height:0.345em;"><span></span></span></span></span></span><span class="mclose nulldelimiter"></span></span></span></span></span></span> and scaled the vector (<span class="katex"><span class="katex-html" aria-hidden="true"><span class="base"><span class="strut" style="height:0.7079em;"></span><span class="mord accent"><span class="vlist-t"><span class="vlist-r"><span class="vlist" style="height:0.7079em;"><span style="top:-3em;"><span class="pstrut" style="height:3em;"></span><span class="mord mathbf" style="margin-right:0.01597em;">v</span></span><span style="top:-3.0134em;"><span class="pstrut" style="height:3em;"></span><span class="accent-body" style="left:-0.2875em;"><span class="mord mathbf">^</span></span></span></span></span></span></span></span></span></span>) by <span class="katex"><span class="katex-html" aria-hidden="true"><span class="base"><span class="strut" style="height:1.2251em;vertical-align:-0.345em;"></span><span class="mop">sin</span><span class="mspace" style="margin-right:0.1667em;"></span><span class="mord"><span class="mord"><span class="mopen nulldelimiter"></span><span class="mfrac"><span class="vlist-t vlist-t2"><span class="vlist-r"><span class="vlist" style="height:0.8801em;"><span style="top:-2.655em;"><span class="pstrut" style="height:3em;"></span><span class="sizing reset-size6 size3 mtight"><span class="mord mtight"><span class="mord mtight">2</span></span></span></span><span style="top:-3.23em;"><span class="pstrut" style="height:3em;"></span><span class="frac-line" style="border-bottom-width:0.04em;"></span></span><span style="top:-3.394em;"><span class="pstrut" style="height:3em;"></span><span class="sizing reset-size6 size3 mtight"><span class="mord mtight"><span class="mord mathnormal mtight" style="margin-right:0.02778em;">θ</span></span></span></span></span><span class="vlist-s">​</span></span><span class="vlist-r"><span class="vlist" style="height:0.345em;"><span></span></span></span></span></span><span class="mclose nulldelimiter"></span></span></span></span></span></span>.</p>
+<p>Remembering some high school trigonometry, <span class="katex"><span class="katex-html" aria-hidden="true"><span class="base"><span class="strut" style="height:0.8974em;vertical-align:-0.0833em;"></span><span class="mop"><span class="mop">cos</span><span class="msupsub"><span class="vlist-t"><span class="vlist-r"><span class="vlist" style="height:0.8141em;"><span style="top:-3.063em;margin-right:0.05em;"><span class="pstrut" style="height:2.7em;"></span><span class="sizing reset-size6 size3 mtight"><span class="mord mtight">2</span></span></span></span></span></span></span></span><span class="mspace" style="margin-right:0.1667em;"></span><span class="mord"><span class="mord mathnormal" style="margin-right:0.0037em;">α</span></span><span class="mspace" style="margin-right:0.2222em;"></span><span class="mbin">+</span><span class="mspace" style="margin-right:0.2222em;"></span></span><span class="base"><span class="strut" style="height:0.8719em;"></span><span class="mop"><span class="mop">sin</span><span class="msupsub"><span class="vlist-t"><span class="vlist-r"><span class="vlist" style="height:0.8719em;"><span style="top:-3.1208em;margin-right:0.05em;"><span class="pstrut" style="height:2.7em;"></span><span class="sizing reset-size6 size3 mtight"><span class="mord mtight">2</span></span></span></span></span></span></span></span><span class="mspace" style="margin-right:0.1667em;"></span><span class="mord"><span class="mord mathnormal" style="margin-right:0.0037em;">α</span></span><span class="mspace" style="margin-right:0.2778em;"></span><span class="mrel">=</span><span class="mspace" style="margin-right:0.2778em;"></span></span><span class="base"><span class="strut" style="height:0.6444em;"></span><span class="mord">1</span></span></span></span> we can see that this new version of the 4 numbers is going to have magnitude one.</p>
+<p>Now, you might wonder &ldquo;of all the different things we could have done to the 4 numbers of axis angle, why would we ever scale by the sin of the half angle?&rdquo; Sorry, but the answer is way beyond what we&rsquo;ll study in an introductory graphics class.</p>
+<p>But, if you do this non-obvious change, something special happens: we have encoded the rotation as a <strong>unit quaternion.</strong> A unit quaternion is, in one sense, just a set of 4 numbers that have magnitude one. So our scaling change does create one. And once we have a unit quaternion, there are all kinds of things we can do with them because they have a well-defined algebra. Understanding that algebra is the complex math. For now, trust that someone else has figured it out.</p>
+<p>Now, if you want to learn how to <strong>use</strong> quaternions, you can look at a graphics textbook. I recommend Section 3 of Chapter 4 of <em>Real-Time Rendering, 4th Edition</em>. The things you will learn:</p>
+<ul>
+<li>Unit Quaternions can be multiplied together easily. This lets us compose rotations.</li>
+<li>If you have two Unit Quaternions, you can interpolate between them using <em>spherical linear interpolation</em> (or <strong>slerp</strong> for short - yes, that is the term graphics people use).</li>
+<li>For almost everything you need to do with a rotation in computer graphics, there is an efficient and elegant way to do it with Unit Quaternions.</li>
+<li>The math behind Quaternions has to do with high-dimensional complex numbers, so it sounds really fancy. It is quite elegant.</li>
+</ul>
+<p>So, for these reasons, THREE.js (and many other systems) use Unit Quaternions internally for representing rotations. Fortunately, in THREE, they hide the internals well, so you never have to see a Quaternion. You can work with Euler Angles or Axis Angle representations, and it will get converted back and forth as needed.</p>
+<p>For class, you need to know:</p>
+<ul>
+<li>what a unit quaternion is; it&rsquo;s OK to think of it as 4 numbers that have magnitude 1. The &ldquo;a Quaternion is a 4-dimensional complex number&rdquo; is optional (but cool).</li>
+<li>how we store an axis angle form in a unit quaternion</li>
+<li>that there are efficient ways to convert unit quaternion rotations to rotation matrices (you don&rsquo;t need to know the methods, just that they exist)</li>
+<li>that there are ways to multiply quaternions (again, you just need to know they exist) and that this corresponds to composition</li>
+<li>that THREE.js uses unit quaternions internally</li>
+<li>that special methods exist for interpolating quaternions</li>
+</ul>
+<h2 id="summary">Summary</h2>
+<p>Hopefully, you now have a sense of what a Quaternion is and why we use them.</p>
+<a href="../../docs/25/" class="Next__Page">Next: Page &nbsp;25&nbsp;-&nbsp;Rotations: Summary</a>
+
+		</div>
+	</article>
+</main>
+
+                </div>
+                    <div class="sidebar">
+<h2 class="Side_Title">Workbook 4: 3D</h2>
+<p class="Side__Note">Pages:</p>
+<ul class="Side__List">
+    <li class="Side__Item Side__Unselected"><a href="../../">Index (CS559 Workbook 6 - 3D and Three.js)</a></li>
+        <li class="Side__Item Side__Unselected"> <a href="../../docs/01/">1: Introduction: Welcome to 3D </a></li>
+        <li class="Side__Item Side__Unselected"> <a href="../../docs/02/">2: Hello Triangle! (introduction to APIs) </a></li>
+        <li class="Side__Item Side__Unselected"> <a href="../../docs/03/">3: Comparing 3D APIs </a></li>
+        <li class="Side__Item Side__Unselected"> <a href="../../docs/04/">4: Some 3D Math </a></li>
+        <li class="Side__Item Side__Unselected"> <a href="../../docs/05/">5: Three.js preliminaries </a></li>
+        <li class="Side__Item Side__Unselected"> <a href="../../docs/06/">6: Basics of Three.js Programming </a></li>
+        <li class="Side__Item Side__Unselected"> <a href="../../docs/07/">7: Another three.js example </a></li>
+        <li class="Side__Item Side__Unselected"> <a href="../../docs/08/">8: Objects and Primitives </a></li>
+        <li class="Side__Item Side__Unselected"> <a href="../../docs/09/">9: Loading Models </a></li>
+        <li class="Side__Item Side__Unselected"> <a href="../../docs/10/">10: Transformation in Three.js </a></li>
+        <li class="Side__Item Side__Unselected"> <a href="../../docs/11/">11: Lights, Camera, Action! </a></li>
+        <li class="Side__Item Side__Unselected"> <a href="../../docs/12/">12: Viewing: from world to screen </a></li>
+        <li class="Side__Item Side__Unselected"> <a href="../../docs/13/">13: Camera Transformations </a></li>
+        <li class="Side__Item Side__Unselected"> <a href="../../docs/14/">14: Appearance (colors) </a></li>
+        <li class="Side__Item Side__Unselected"> <a href="../../docs/15/">15: Lights </a></li>
+        <li class="Side__Item Side__Unselected"> <a href="../../docs/16/">16: Materials </a></li>
+        <li class="Side__Item Side__Unselected"> <a href="../../docs/17/">17: Animation and THREE </a></li>
+        <li class="Side__Item Side__Unselected"> <a href="../../docs/18/">18: Snowman </a></li>
+        <li class="Side__Item Side__Unselected"> <a href="../../docs/19/">19: Space-Age Sculpture Museum </a></li>
+        <li class="Side__Item Side__Unselected"> <a href="../../docs/20/">20: Transformations in 3D </a></li>
+        <li class="Side__Item Side__Unselected"> <a href="../../docs/21/">21: Rotations in 3D </a></li>
+        <li class="Side__Item Side__Unselected"> <a href="../../docs/22/">22: Euler Angles Toys </a></li>
+        <li class="Side__Item Side__Unselected"> <a href="../../docs/23/">23: Axis Angle Representations </a></li>
+        <li class="Side__Item Side__Selected"> 24: Quaternions </li>
+        <li class="Side__Item Side__Unselected"> <a href="../../docs/25/">25: Rotations: Summary </a></li>
+        <li class="Side__Item Side__Unselected"> <a href="../../docs/26/">26: Hierarchical Modeling in THREE </a></li>
+        <li class="Side__Item Side__Unselected"> <a href="../../docs/27/">27: Exercise: Quadcopter </a></li>
+        <li class="Side__Item Side__Unselected"> <a href="../../docs/28/">28: Last Page (rubric) </a></li>
+        <li class="Side__Item Side__Unselected"><a href="../../storepanels/">Local Storage Interface</a></li>
+</ul>
+</div>
+</div>
+<a id="localstore-json-file"href="../../wb_localstore_save.json"></a>
+<script>
+     
+async function checkRootFile() {
+  try {
+    const response = await fetch('/wb_localstore_save.json', { method: 'HEAD' });
+    
+    if (!response.ok) {
+      throw new Error('File not found at root');
+    }
+  } catch (error) {
+    alert('Configuration Error: The file "wb_localstore_save.json" must be located at the root of the domain. Make sure that you are running your server from the Workbook directory.');
+    console.error('Root check failed:', error);
+  }
+}
+checkRootFile();
+     
+        const WORKBOOK_CONFIG = {
+            localstorename: "wbsp26",  
+            workbookId: "wbsp26_04",  
+            pageId:     "p24",            
+            savefilename: "wb_localstore_save.json",
+            savefilepath: "\/wb_localstore_save.json", 
+            sheetsURL: "https:\/\/script.google.com\/a\/macros\/wisc.edu\/s\/AKfycbzHki6o6swxZjbpZ4sYVMT5fqEjsPJtQJG440ouFr-pRy-q9Il4loO3Y9sP4tUsfFxSYg\/exec",
+            bookname2char: "04",
+            pageType: "uint64",
+            solution: false
+        };
+</script><script src="../../js/localstore.js"></script><script src="../../js/check-protocol.js"></script>
+    </body>
+</html>

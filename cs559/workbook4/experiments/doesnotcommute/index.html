@@ -1,0 +1,276 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+	<meta charset="UTF-8">
+	<meta name="viewport" content="width=device-width, initial-scale=1.0">
+	<title>Rotations Do Not Commute</title>
+	<style>
+		:root {
+			--w: 600px;
+			--cell: 150px;
+			--bg: #f4f6fb;
+			--ink: #1b2230;
+			--muted: #52607a;
+			--line: #b9c3d8;
+			--panel: #ffffff;
+		}
+
+		body {
+			margin: 24px;
+			font-family: "Avenir Next", "Gill Sans", "Trebuchet MS", sans-serif;
+			color: var(--ink);
+			background: radial-gradient(circle at 10% 10%, #ffffff, var(--bg));
+		}
+
+		.demo {
+			width: var(--w);
+			background: var(--panel);
+			border: 1px solid var(--line);
+			box-shadow: 0 10px 30px rgba(27, 34, 48, 0.08);
+			padding: 12px;
+		}
+
+		h1 {
+			font-size: 22px;
+			margin: 0 0 6px 0;
+		}
+
+		.subtitle {
+			margin: 0 0 10px 0;
+			color: var(--muted);
+			font-size: 14px;
+		}
+
+		.col-labels {
+			width: var(--w);
+			display: grid;
+			grid-template-columns: repeat(4, var(--cell));
+			margin-bottom: 4px;
+			font-size: 12px;
+			text-transform: uppercase;
+			letter-spacing: 0.06em;
+			color: #34405a;
+			font-weight: 700;
+		}
+
+		.col-labels div {
+			text-align: center;
+		}
+
+		.canvas-wrap {
+			position: relative;
+			width: var(--w);
+			border: 1px solid var(--line);
+		}
+
+		canvas {
+			display: block;
+			width: var(--w);
+			height: 300px;
+			background: #0c1220;
+		}
+
+		.row-label {
+			position: absolute;
+			left: 6px;
+			font-size: 11px;
+			font-weight: 700;
+			color: #dce5ff;
+			background: rgba(8, 12, 25, 0.78);
+			padding: 2px 6px;
+			border-radius: 4px;
+			letter-spacing: 0.04em;
+		}
+
+		.row-top {
+			top: 6px;
+		}
+
+		.row-bottom {
+			top: 156px;
+		}
+
+		.cell-note {
+			position: absolute;
+			font-size: 10px;
+			color: #c9d5f7;
+			background: rgba(8, 12, 25, 0.75);
+			padding: 1px 5px;
+			border-radius: 3px;
+			letter-spacing: 0.04em;
+			text-transform: uppercase;
+		}
+
+		.legend {
+			margin-top: 8px;
+			font-size: 12px;
+			color: var(--muted);
+		}
+	</style>
+
+	<script type="importmap">
+		{
+			"imports": {
+				"three": "https://unpkg.com/three@0.180.0/build/three.module.js"
+			}
+		}
+	</script>
+</head>
+<body>
+	<div class="demo">
+		<h1>Rotation Order Matters</h1>
+		<p class="subtitle">Top row: rotate about z then x. Bottom row: rotate about x then z.</p>
+
+		<div class="col-labels">
+			<div>Animated Sequence</div>
+			<div>Initial</div>
+			<div>After 1st Rotation</div>
+			<div>After Both Rotations</div>
+		</div>
+
+		<div class="canvas-wrap">
+			<canvas id="rotCanvas" width="600" height="300"></canvas>
+			<div class="row-label row-top">z then x</div>
+			<div class="row-label row-bottom">x then z</div>
+
+			<div class="cell-note" style="left: 6px; top: 134px;">rotate z then x</div>
+			<div class="cell-note" style="left: 156px; top: 134px;">Initial</div>
+			<div class="cell-note" style="left: 306px; top: 134px;">Rotate about Z</div>
+			<div class="cell-note" style="left: 456px; top: 134px;">Rotate about X</div>
+
+			<div class="cell-note" style="left: 6px; top: 284px;">rotate x then z</div>
+			<div class="cell-note" style="left: 156px; top: 284px;">Initial</div>
+			<div class="cell-note" style="left: 306px; top: 284px;">Rotate about X</div>
+			<div class="cell-note" style="left: 456px; top: 284px;">Rotate about Z</div>
+		</div>
+
+		<p class="legend">Animation timing for the first column in each row: hold initial orientation for 1 second, rotate by 90 deg for 1 second, apply the second 90 deg rotation for 1 second, then pause for 1 second before repeating.</p>
+	</div>
+
+	<script type="module">
+		import * as THREE from "three";
+
+		const canvas = document.getElementById("rotCanvas");
+		const renderer = new THREE.WebGLRenderer({ canvas, antialias: true });
+		renderer.setPixelRatio(window.devicePixelRatio || 1);
+		renderer.setSize(600, 300, false);
+		renderer.setScissorTest(true);
+
+		const CELL = 150;
+		const AXES = {
+			x: new THREE.Vector3(1, 0, 0),
+			z: new THREE.Vector3(0, 0, 1)
+		};
+
+		function faceTexture(label, bg) {
+			const c = document.createElement("canvas");
+			c.width = 256;
+			c.height = 256;
+			const ctx = c.getContext("2d");
+			ctx.fillStyle = bg;
+			ctx.fillRect(0, 0, c.width, c.height);
+			ctx.strokeStyle = "#152239";
+			ctx.lineWidth = 14;
+			ctx.strokeRect(8, 8, c.width - 16, c.height - 16);
+			ctx.fillStyle = "#101823";
+			ctx.font = "bold 156px Georgia";
+			ctx.textAlign = "center";
+			ctx.textBaseline = "middle";
+			ctx.fillText(label, c.width / 2, c.height / 2 + 6);
+			return new THREE.CanvasTexture(c);
+		}
+
+		function makeNumberCube() {
+			const mats = [
+				new THREE.MeshStandardMaterial({ map: faceTexture("1", "#ffdfd1") }),
+				new THREE.MeshStandardMaterial({ map: faceTexture("2", "#fff0b3") }),
+				new THREE.MeshStandardMaterial({ map: faceTexture("3", "#d9f7be") }),
+				new THREE.MeshStandardMaterial({ map: faceTexture("4", "#d6e4ff") }),
+				new THREE.MeshStandardMaterial({ map: faceTexture("5", "#efdbff") }),
+				new THREE.MeshStandardMaterial({ map: faceTexture("6", "#ffd6e7") })
+			];
+			const cube = new THREE.Mesh(new THREE.BoxGeometry(1.2, 1.2, 1.2), mats);
+			return cube;
+		}
+
+		function makeCell() {
+			const scene = new THREE.Scene();
+			scene.background = new THREE.Color("#101729");
+
+			const camera = new THREE.PerspectiveCamera(40, 1, 0.1, 100);
+			camera.position.set(2.7, 2.1, 2.8);
+			camera.lookAt(0, 0, 0);
+
+			const ambient = new THREE.AmbientLight("#ffffff", 0.75);
+			const key = new THREE.DirectionalLight("#ffffff", 0.9);
+			key.position.set(3, 5, 6);
+
+			const grid = new THREE.GridHelper(3.6, 6, "#466097", "#243252");
+			grid.position.y = -1.2;
+
+			const axes = new THREE.AxesHelper(1.6);
+
+			const cube = makeNumberCube();
+
+			scene.add(ambient, key, grid, axes, cube);
+			return { scene, camera, cube };
+		}
+
+		function applyRotations(cube, order, angle1, angle2) {
+			cube.quaternion.identity();
+			if (angle1 !== 0) cube.rotateOnWorldAxis(AXES[order[0]], angle1);
+			if (angle2 !== 0) cube.rotateOnWorldAxis(AXES[order[1]], angle2);
+		}
+
+		function anglesForTime(t) {
+			if (t < 1) return { a1: 0, a2: 0 };
+			if (t < 2) return { a1: (t - 1) * (Math.PI / 2), a2: 0 };
+			if (t < 3) return { a1: Math.PI / 2, a2: (t - 2) * (Math.PI / 2) };
+			return { a1: Math.PI / 2, a2: Math.PI / 2 };
+		}
+
+		const cells = [];
+
+		const topOrder = ["z", "x"];
+		const bottomOrder = ["x", "z"];
+
+		// Row 0: z then x
+		cells.push({ row: 0, col: 0, kind: "animated", order: topOrder, cell: makeCell() });
+		cells.push({ row: 0, col: 1, kind: "static", order: topOrder, a1: 0, a2: 0, cell: makeCell() });
+		cells.push({ row: 0, col: 2, kind: "static", order: topOrder, a1: Math.PI / 2, a2: 0, cell: makeCell() });
+		cells.push({ row: 0, col: 3, kind: "static", order: topOrder, a1: Math.PI / 2, a2: Math.PI / 2, cell: makeCell() });
+
+		// Row 1: x then z
+		cells.push({ row: 1, col: 0, kind: "animated", order: bottomOrder, cell: makeCell() });
+		cells.push({ row: 1, col: 1, kind: "static", order: bottomOrder, a1: 0, a2: 0, cell: makeCell() });
+		cells.push({ row: 1, col: 2, kind: "static", order: bottomOrder, a1: Math.PI / 2, a2: 0, cell: makeCell() });
+		cells.push({ row: 1, col: 3, kind: "static", order: bottomOrder, a1: Math.PI / 2, a2: Math.PI / 2, cell: makeCell() });
+
+		function render() {
+			const loopT = (performance.now() / 1000) % 4;
+
+			for (const item of cells) {
+				const { row, col, kind, order, cell } = item;
+				const x = col * CELL;
+				const y = (1 - row) * CELL;
+
+				renderer.setViewport(x, y, CELL, CELL);
+				renderer.setScissor(x, y, CELL, CELL);
+
+				if (kind === "animated") {
+					const { a1, a2 } = anglesForTime(loopT);
+					applyRotations(cell.cube, order, a1, a2);
+				} else {
+					applyRotations(cell.cube, order, item.a1, item.a2);
+				}
+
+				renderer.render(cell.scene, cell.camera);
+			}
+
+			requestAnimationFrame(render);
+		}
+
+		render();
+	</script>
+</body>
+</html>

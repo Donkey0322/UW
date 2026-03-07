@@ -1,0 +1,215 @@
+<!DOCTYPE html>
+<html>
+    
+<!-- CS559 Workbook Pages - page content &copy; 2026, Michael Gleicher -->
+<!-- This page is part of a Workbook developed for the 
+    CS559 Computer Graphics Class at the University of Wisconsin
+    https://graphics.cs.wisc.edu/Courses/559-sp2026/ -->
+    <head>
+        <meta charset="UTF-8">
+        <link rel="stylesheet" href="../../css/workbook.css">
+        <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/katex@0.16.9/dist/katex.min.css" integrity="sha384-n8MVd4RsNIU0tAv4ct0nTaAbDJwPJzDEaqSD1odI+WdtXRGWt2kTvGFasHpSy3SV" crossorigin="anonymous">
+        <script src="../../js/resizeIFrames.js"></script>
+    </head>
+    <body>
+        <div class="container container--outer"><div class="maincolumn">
+<main class="main" role="main">
+	<article class="post">
+		<header class="post__header"><h1 class="post__title">Page 16: Materials</h1>
+		</header>
+		<div class="content post__content clearfix"><p><strong>Materials</strong> are the abstraction in THREE that controls the appearances of object surfaces. You can think of them as the thing that chooses the color for every point on a surface.</p>
+<p>In the real world, the apparent color of a point on an object depends on several things. It depends on the &ldquo;material&rdquo; that the object is made out of at that point (e.g., paper with ink on it, shiny plastic), the light that hits this point, and the shape of the object. When I describe a material (say, shiny gold), I am not just giving a color (dark yellow), but also information about how the surface interacts with light.</p>
+<p>The <code>Material</code> abstraction in THREE combines these aspects. It encodes the &ldquo;material&rdquo; (in the real world sense) of being the &ldquo;stuff&rdquo; the object is made out of. It also encodes the process by which the actual color is determined: how THREE should look at the lights, surface properties, and geometry to determine what color it ultimately appears.</p>
+<p>In the future, we&rsquo;ll learn about how Materials contain programs that tell the graphics hardware how to color each pixel. And we&rsquo;ll see how we can make new materials by writing programs for the hardware.</p>
+<p>For now, we should notice a few parts of what materials can do:</p>
+<ol>
+<li>Materials can have a color. In the future, we&rsquo;ll see how we can use materials to give objects multiple colors.</li>
+<li>Materials can react with lights. The color that we see in the image is the interaction of the lights and the material (and is affected by the object shape).</li>
+<li>Materials can provide advanced effects that consider other objects - such as shadows and reflections. But we aren&rsquo;t going to do that now. Materials provide <strong>local</strong> effects - the color of the point depends only on that point (and the lights), not what happens at other points. And they sometimes provide global effects (like shadows and reflections) that depend on other objects.</li>
+</ol>
+<p>So, for now, think about materials as things like &ldquo;shiny red plastic&rdquo; or &ldquo;wood with blue (matte or not-shiny) paint&rdquo;. In the future, we can add other things like wood grain patterns and mirror reflections.</p>
+<p>One thing to notice: because Materials have the programs the hardware uses for coloring pixels, they are specialized to the kind of objects being drawn. Since we will always be drawing meshes, we&rsquo;ll use the Mesh materials.</p>
+<h2 id="threes-built-in-materials">THREE&rsquo;s built-in Materials</h2>
+<p>THREE provides a bunch of built-in materials. Here&rsquo;s a demo that shows many of them off. In all cases, we have the same object (a &ldquo;knot&rdquo;) that is the same green color. All of the windows have the same light (a little ambient lighting and a point light).
+<div style="border: 2px solid black; padding: 0px 5px 0px 5px; margin: 0;border-radius: 5px;">
+    <a href="../../docs/16/materials.html" class="boxtitlelink">materials.html</a>
+    <iframe
+        title="materials.html"
+        src="../../docs/16/materials.html"
+        class="includebox includebox-standard"
+        width="100%"
+        height="100%"
+        scrolling="no"
+        frameborder="0"
+    ></iframe>
+</div>
+</p>
+<p>The actual material class names are named <code>Mesh</code> because they are designed to work with <code>Mesh</code> objects. Here&rsquo;s a description of what you are seeing:</p>
+<ul>
+<li>BasicMaterial - (actually class <code>MeshBasicMaterial</code>) colors the pixels with the object&rsquo;s color, ignoring any lighting. All pixels on the object are the same green color.</li>
+<li><code>MeshLambertMaterial</code> - computes a simple dull appearance. This is a very basic lighting model. We&rsquo;ll learn the math in class.</li>
+<li><code>MeshPhongMaterial</code> - this uses the classic lighting model that we have taught in graphics classes historically. We&rsquo;ll learn the math for this one. It lets us control various aspects of the appearance. It mixes the dull appearance of the Lambert model with some shininess.</li>
+<li><code>Phong 2</code> - uses <code>MeshPhongMaterial</code>, but with different parameters than the previous object in order to show off different kinds of shininess.</li>
+<li><code>MeshStandardMaterial</code> - a fancier material that is easier to control than the Phong model (determine the parameters to get specific appearances). Since we don&rsquo;t have to implement it ourselves, we might as well use the fancier thing since it looks better. It has lots of parameters to control advanced effects.</li>
+<li><code>MeshPhysicalMaterial</code> - an even fancier material.</li>
+<li><code>MeshToonMaterial</code> - a special material that tries to mimic &ldquo;cartoon&rdquo; drawing.</li>
+<li><code>MeshNormalMaterial</code> - a special material for debugging that colors based on the direction of the normal vector at each point.</li>
+<li><code>MeshDepthMaterial</code> - a special debugging material that chooses the color based on depth. It really isn&rsquo;t very visible to the eye (but can be used for analysis).</li>
+</ul>
+<p>Materials have different properties (like color or shininess). Those properties can be set either for the whole object, or can be provided as a &ldquo;map&rdquo; that allows us to control how different parts of the object look. For now, we won&rsquo;t consider maps - we&rsquo;ll learn about them later in the class.</p>
+<p>Here is a demo that allows you to experiment with the different parameters of the Phong model to get a sense of what they do. The Phong model mixes a dull (diffuse) appearance with a shiny highlight. The parameters control the amount of each.
+<div style="border: 2px solid black; padding: 0px 5px 0px 5px; margin: 0;border-radius: 5px;">
+    <a href="../../docs/16/phong.html" class="boxtitlelink">phong.html</a>
+    <iframe
+        title="phong.html"
+        src="../../docs/16/phong.html"
+        class="includebox includebox-standard"
+        width="100%"
+        height="100%"
+        scrolling="no"
+        frameborder="0"
+    ></iframe>
+</div>
+
+The shininess value controls the sharpness of the &ldquo;shiny&rdquo; highlight. The Diffuse intensity controls the amount of &ldquo;dull&rdquo; color. The specular color chooses the color of the highlight. In three, you can pick any color - but usually, we always pick either white (so the highlights are white, like shiny plastic) or the object color (so the highlights are brighter versions of the main color, like metallic objects).</p>
+<p>In general, the fancier models (Standard and Physical) look more realistic than Phong. However, we will use Phong a lot in class because (1) we will learn the math as it gives the foundations; (2) it is easier to control since it has fewer parameters; and (3) it gives the quaint &ldquo;old-fashioned computer graphics&rdquo; look.</p>
+<p>Here are the main properties of <code>MeshStandardMaterial</code> that we will use to get different appearances (see the <a href="https://threejs.org/docs/#api/en/materials/MeshStandardMaterial" target="_blank">documentation</a> for a full list):</p>
+<ul>
+<li><code>color</code></li>
+<li><code>emissive</code> - this is basically the &ldquo;ambient lighting&rdquo;</li>
+<li><code>metalness</code> - is the material metallic or not</li>
+<li><code>roughness</code> - how shiny is the object</li>
+</ul>
+<p>In the exercise, you can try these out.</p>
+<p>Soon, we&rsquo;ll learn the details, but for now, experiment with different settings to get some intuitions on how to create different appearances.</p>
+<h2 id="exercise-materials">Exercise: Materials</h2>
+<p>Make each sphere have a different, non-white, material. Use different settings of <code>MeshStandardMaterial</code> and other models. Experiment with different values to get different appearances. To get the points for this exercise, the materials should be non-white, and should appear different. Note: there is a point light source near (but to the right of) the camera and a directional light source shining down (both lights are white).</p>
+<p>
+
+
+
+
+All you need to change are the 9 materials. The program is in 
+<a href="../../for_students/04-16-01.js" class="box-html" data-tag="ex-materials">04-16-01.js</a>
+ (<a href="../../for_students/04-16-01.html" class="box-html" data-tag="ex-materials">04-16-01.html</a>).</p>
+
+<div id="box-04-16-01" style="border: 2px solid black; padding: 0px 5px 0px 5px; margin: 0;border-radius: 5px;">
+    <span class="boxframename">04-16-01</span>&nbsp;
+    <input type="checkbox" id="check-04-16-01">
+    &nbsp;<span class="boxframekind tooltip-trigger">rubric<span class="tooltip-box" style="text-align:left">
+Kinds of boxes:<br>
+<span ><b>view</b> - look at the box and experiment with it</span><br/>
+<span ><b>examine</b> - look at the code for the box</span><br/>
+<span ><b>edit</b> - change the box's content</span><br/>
+<span style="color: yellow;"><b>rubric</b> - several steps are suggested in the rubric</span>
+<span ><b>page</b> - form elements on page in rubric</span><br/>
+</span></span>&nbsp;&nbsp;
+        <a href=../../for_students/04-16-01.html class="boxtitlelink">04-16-01.html</a>
+        &nbsp;&nbsp;<a href="../../for_students/04-16-01.js" class="boxtitlelink">04-16-01.js</a>
+    <iframe
+        title="ex-materials"
+        src="../../for_students/04-16-01.html"
+        class="includebox includebox-standard"
+        width="100%"
+        height="100%"
+        scrolling="no"
+        frameborder="0"
+        id="box-iframe-04-16-01"
+    ></iframe>
+    <div class="box-rubric-container">
+        <table class="frame-rubric-table">
+            <thead><tr>
+                <td></td>
+                <td><span class="boxframekind tooltip-trigger">Kind<span class="tooltip-box" style="text-align:left">
+Kind of rubric items:<br/>
+<b>standard</b> - expected from all students<br/>
+<b>advanced</b> - used to get a better grade<br/>
+<b>creative</b> - an opportunity to do something creative<br/>
+<b>optional</b> - not required, but encouraged
+</span>
+</span></span></td>
+                <td>Description</td>
+            </tr></thead>
+        <tbody><tr>
+                <td><input type="checkbox" class="sitekey" id="check-04-16-01-0"></td>
+                <td>standard</td>
+                <td>give each sphere a different, non-white material (1/2 pt each, 1/2 pt for all different)</td>
+            </tr></tbody>
+        </table>
+    </div>
+</div>
+<a href="../../docs/17/" class="Next__Page">Next: Page &nbsp;17&nbsp;-&nbsp;Animation and THREE</a>
+
+		</div>
+	</article>
+</main>
+
+                </div>
+                    <div class="sidebar">
+<h2 class="Side_Title">Workbook 4: 3D</h2>
+<p class="Side__Note">Pages:</p>
+<ul class="Side__List">
+    <li class="Side__Item Side__Unselected"><a href="../../">Index (CS559 Workbook 6 - 3D and Three.js)</a></li>
+        <li class="Side__Item Side__Unselected"> <a href="../../docs/01/">1: Introduction: Welcome to 3D </a></li>
+        <li class="Side__Item Side__Unselected"> <a href="../../docs/02/">2: Hello Triangle! (introduction to APIs) </a></li>
+        <li class="Side__Item Side__Unselected"> <a href="../../docs/03/">3: Comparing 3D APIs </a></li>
+        <li class="Side__Item Side__Unselected"> <a href="../../docs/04/">4: Some 3D Math </a></li>
+        <li class="Side__Item Side__Unselected"> <a href="../../docs/05/">5: Three.js preliminaries </a></li>
+        <li class="Side__Item Side__Unselected"> <a href="../../docs/06/">6: Basics of Three.js Programming </a></li>
+        <li class="Side__Item Side__Unselected"> <a href="../../docs/07/">7: Another three.js example </a></li>
+        <li class="Side__Item Side__Unselected"> <a href="../../docs/08/">8: Objects and Primitives </a></li>
+        <li class="Side__Item Side__Unselected"> <a href="../../docs/09/">9: Loading Models </a></li>
+        <li class="Side__Item Side__Unselected"> <a href="../../docs/10/">10: Transformation in Three.js </a></li>
+        <li class="Side__Item Side__Unselected"> <a href="../../docs/11/">11: Lights, Camera, Action! </a></li>
+        <li class="Side__Item Side__Unselected"> <a href="../../docs/12/">12: Viewing: from world to screen </a></li>
+        <li class="Side__Item Side__Unselected"> <a href="../../docs/13/">13: Camera Transformations </a></li>
+        <li class="Side__Item Side__Unselected"> <a href="../../docs/14/">14: Appearance (colors) </a></li>
+        <li class="Side__Item Side__Unselected"> <a href="../../docs/15/">15: Lights </a></li>
+        <li class="Side__Item Side__Selected"> 16: Materials </li>
+        <li class="Side__Item Side__Unselected"> <a href="../../docs/17/">17: Animation and THREE </a></li>
+        <li class="Side__Item Side__Unselected"> <a href="../../docs/18/">18: Snowman </a></li>
+        <li class="Side__Item Side__Unselected"> <a href="../../docs/19/">19: Space-Age Sculpture Museum </a></li>
+        <li class="Side__Item Side__Unselected"> <a href="../../docs/20/">20: Transformations in 3D </a></li>
+        <li class="Side__Item Side__Unselected"> <a href="../../docs/21/">21: Rotations in 3D </a></li>
+        <li class="Side__Item Side__Unselected"> <a href="../../docs/22/">22: Euler Angles Toys </a></li>
+        <li class="Side__Item Side__Unselected"> <a href="../../docs/23/">23: Axis Angle Representations </a></li>
+        <li class="Side__Item Side__Unselected"> <a href="../../docs/24/">24: Quaternions </a></li>
+        <li class="Side__Item Side__Unselected"> <a href="../../docs/25/">25: Rotations: Summary </a></li>
+        <li class="Side__Item Side__Unselected"> <a href="../../docs/26/">26: Hierarchical Modeling in THREE </a></li>
+        <li class="Side__Item Side__Unselected"> <a href="../../docs/27/">27: Exercise: Quadcopter </a></li>
+        <li class="Side__Item Side__Unselected"> <a href="../../docs/28/">28: Last Page (rubric) </a></li>
+        <li class="Side__Item Side__Unselected"><a href="../../storepanels/">Local Storage Interface</a></li>
+</ul>
+</div>
+</div>
+<a id="localstore-json-file"href="../../wb_localstore_save.json"></a>
+<script>
+     
+async function checkRootFile() {
+  try {
+    const response = await fetch('/wb_localstore_save.json', { method: 'HEAD' });
+    
+    if (!response.ok) {
+      throw new Error('File not found at root');
+    }
+  } catch (error) {
+    alert('Configuration Error: The file "wb_localstore_save.json" must be located at the root of the domain. Make sure that you are running your server from the Workbook directory.');
+    console.error('Root check failed:', error);
+  }
+}
+checkRootFile();
+     
+        const WORKBOOK_CONFIG = {
+            localstorename: "wbsp26",  
+            workbookId: "wbsp26_04",  
+            pageId:     "p16",            
+            savefilename: "wb_localstore_save.json",
+            savefilepath: "\/wb_localstore_save.json", 
+            sheetsURL: "https:\/\/script.google.com\/a\/macros\/wisc.edu\/s\/AKfycbzHki6o6swxZjbpZ4sYVMT5fqEjsPJtQJG440ouFr-pRy-q9Il4loO3Y9sP4tUsfFxSYg\/exec",
+            bookname2char: "04",
+            pageType: "uint64",
+            solution: false
+        };
+</script><script src="../../js/localstore.js"></script><script src="../../js/check-protocol.js"></script>
+    </body>
+</html>

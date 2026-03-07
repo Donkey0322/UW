@@ -1,0 +1,141 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg id="Layer_1" data-name="Layer 1" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 412.55 168.54">
+  <defs>
+    <style>
+      .cls-1, .cls-2, .cls-3, .cls-4, .cls-5 {
+        stroke-miterlimit: 10;
+      }
+
+      .cls-1, .cls-2, .cls-3, .cls-5 {
+        stroke: #231f20;
+      }
+
+      .cls-1, .cls-4, .cls-5 {
+        fill: none;
+      }
+
+      .cls-6, .cls-7, .cls-8 {
+        fill: #231f20;
+      }
+
+      .cls-2 {
+        stroke-width: 2px;
+      }
+
+      .cls-2, .cls-3 {
+        fill: #fff200;
+      }
+
+      .cls-3, .cls-5 {
+        stroke-width: 4px;
+      }
+
+      .cls-4 {
+        stroke: #a0a0a0;
+      }
+
+      .cls-7 {
+        font-size: 12px;
+      }
+
+      .cls-7, .cls-8 {
+        font-family: 'Segoe UI', Roboto, Helvetica, Arial, sans-serif;
+        font-kerning: normal;
+      }
+
+      .cls-8 {
+        font-size: 10px;
+      }
+    </style>
+  </defs>
+  <line class="cls-5" x1="396" y1="23.54" x2="396" y2="104.54"/>
+  <line class="cls-3" x1="387" y1="24.67" x2="328.5" y2="103.42"/>
+  <g>
+    <line class="cls-1" x1="76.5" y1="77.54" x2="109.94" y2="77.54"/>
+    <polygon class="cls-6" points="117 77.54 107.05 81.61 109.41 77.54 107.05 73.48 117 77.54"/>
+  </g>
+  <g>
+    <line class="cls-1" x1="58.5" y1="59.54" x2="58.5" y2="26.1"/>
+    <polygon class="cls-6" points="58.5 19.04 62.57 28.99 58.5 26.63 54.44 28.99 58.5 19.04"/>
+  </g>
+  <g>
+    <line class="cls-1" x1="40.5" y1="77.54" x2="7.06" y2="77.54"/>
+    <polygon class="cls-6" points="0 77.54 9.95 73.48 7.59 77.54 9.95 81.61 0 77.54"/>
+  </g>
+  <g>
+    <line class="cls-1" x1="58.5" y1="95.54" x2="58.5" y2="128.98"/>
+    <polygon class="cls-6" points="58.5 136.04 54.43 126.09 58.5 128.46 62.56 126.09 58.5 136.04"/>
+  </g>
+  <g>
+    <line class="cls-1" x1="71.23" y1="64.82" x2="94.87" y2="41.17"/>
+    <polygon class="cls-6" points="99.87 36.18 95.71 46.09 94.5 41.54 89.96 40.34 99.87 36.18"/>
+  </g>
+  <g>
+    <line class="cls-1" x1="45.77" y1="64.82" x2="22.13" y2="41.17"/>
+    <polygon class="cls-6" points="17.13 36.18 27.04 40.34 22.5 41.54 21.3 46.09 17.13 36.18"/>
+  </g>
+  <g>
+    <line class="cls-1" x1="45.77" y1="90.27" x2="22.13" y2="113.92"/>
+    <polygon class="cls-6" points="17.13 118.91 21.29 109 22.5 113.54 27.04 114.75 17.13 118.91"/>
+  </g>
+  <g>
+    <line class="cls-1" x1="71.23" y1="90.27" x2="94.87" y2="113.92"/>
+    <polygon class="cls-6" points="99.87 118.91 89.96 114.75 94.5 113.54 95.7 109 99.87 118.91"/>
+  </g>
+  <g>
+    <line class="cls-1" x1="166.5" y1="19.04" x2="166.5" y2="97.48"/>
+    <polygon class="cls-6" points="166.5 104.54 162.43 94.59 166.5 96.96 170.56 94.59 166.5 104.54"/>
+  </g>
+  <g>
+    <line class="cls-1" x1="184.5" y1="19.04" x2="184.5" y2="97.48"/>
+    <polygon class="cls-6" points="184.5 104.54 180.43 94.59 184.5 96.96 188.56 94.59 184.5 104.54"/>
+  </g>
+  <g>
+    <line class="cls-1" x1="202.5" y1="19.04" x2="202.5" y2="97.48"/>
+    <polygon class="cls-6" points="202.5 104.54 198.43 94.59 202.5 96.96 206.56 94.59 202.5 104.54"/>
+  </g>
+  <g>
+    <line class="cls-1" x1="220.5" y1="19.04" x2="220.5" y2="97.48"/>
+    <polygon class="cls-6" points="220.5 104.54 216.43 94.59 220.5 96.96 224.56 94.59 220.5 104.54"/>
+  </g>
+  <g>
+    <line class="cls-1" x1="238.5" y1="19.04" x2="238.5" y2="97.48"/>
+    <polygon class="cls-6" points="238.5 104.54 234.43 94.59 238.5 96.96 242.56 94.59 238.5 104.54"/>
+  </g>
+  <g>
+    <line class="cls-1" x1="256.5" y1="19.04" x2="256.5" y2="97.48"/>
+    <polygon class="cls-6" points="256.5 104.54 252.43 94.59 256.5 96.96 260.56 94.59 256.5 104.54"/>
+  </g>
+  <g>
+    <line class="cls-1" x1="148.5" y1="19.04" x2="148.5" y2="97.48"/>
+    <polygon class="cls-6" points="148.5 104.54 144.43 94.59 148.5 96.96 152.56 94.59 148.5 104.54"/>
+  </g>
+  <g>
+    <line class="cls-1" x1="391.5" y1="23.54" x2="328.1" y2="112.3"/>
+    <polygon class="cls-6" points="324 118.04 326.47 107.58 328.41 111.87 333.09 112.31 324 118.04"/>
+  </g>
+  <g>
+    <line class="cls-1" x1="391.5" y1="23.54" x2="349.54" y2="111.67"/>
+    <polygon class="cls-6" points="346.5 118.04 347.11 107.31 349.76 111.19 354.45 110.81 346.5 118.04"/>
+  </g>
+  <g>
+    <line class="cls-1" x1="391.5" y1="23.54" x2="370.64" y2="111.18"/>
+    <polygon class="cls-6" points="369 118.04 367.35 107.42 370.76 110.66 375.26 109.31 369 118.04"/>
+  </g>
+  <g>
+    <line class="cls-1" x1="391.5" y1="23.54" x2="391.5" y2="110.98"/>
+    <polygon class="cls-6" points="391.5 118.04 387.43 108.09 391.5 110.46 395.56 108.09 391.5 118.04"/>
+  </g>
+  <circle class="cls-2" cx="58.5" cy="77.54" r="6.75"/>
+  <circle class="cls-2" cx="391.5" cy="23.54" r="6.75"/>
+  <line class="cls-4" x1="130.5" y1="14.54" x2="130.5" y2="167.54"/>
+  <line class="cls-4" x1="274.5" y1="14.54" x2="274.5" y2="167.54"/>
+  <text class="cls-7" transform="translate(31.31 10.04)">Point Light</text>
+  <text class="cls-7" transform="translate(160.95 10.04)">Directional Light</text>
+  <text class="cls-7" transform="translate(320.69 10.04)">Spot Light</text>
+  <text class="cls-8" x="0" y="154.04">Outward in all directions from</text>
+  <text class="cls-8" x="0" y="166.04">a point.</text>
+  <text class="cls-8" x="139.5" y="154.04">All rays in the same direction.</text>
+  <text class="cls-8" x="283.5" y="154.04">Cone shaped beam from point.</text>
+  <text class="cls-8" x="283.5" y="166.04">Like a point light with bounds.</text>
+</svg>

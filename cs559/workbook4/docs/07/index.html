@@ -1,0 +1,157 @@
+<!DOCTYPE html>
+<html>
+    
+<!-- CS559 Workbook Pages - page content &copy; 2026, Michael Gleicher -->
+<!-- This page is part of a Workbook developed for the 
+    CS559 Computer Graphics Class at the University of Wisconsin
+    https://graphics.cs.wisc.edu/Courses/559-sp2026/ -->
+    <head>
+        <meta charset="UTF-8">
+        <link rel="stylesheet" href="../../css/workbook.css">
+        <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/katex@0.16.9/dist/katex.min.css" integrity="sha384-n8MVd4RsNIU0tAv4ct0nTaAbDJwPJzDEaqSD1odI+WdtXRGWt2kTvGFasHpSy3SV" crossorigin="anonymous">
+        <script src="../../js/resizeIFrames.js"></script>
+    </head>
+    <body>
+        <div class="container container--outer"><div class="maincolumn">
+<main class="main" role="main">
+	<article class="post">
+		<header class="post__header"><h1 class="post__title">Page 7: Another three.js example</h1>
+		</header>
+		<div class="content post__content clearfix"><p>On this page, we&rsquo;ll connect some of the most basic things in graphics to their concepts in Three.js.</p>
+<h2 id="threejss-coordinate-system">Three.js&rsquo;s coordinate system</h2>
+<p>Three.js is a scene graph API where we place graphics objects into the world, and then have it draw that world.</p>
+<p>Three.js uses a right-handed coordinate system. For us, we&rsquo;ll always think about y going up, so that the &ldquo;ground&rdquo; is the x-z plane.</p>
+<p>This &ldquo;y-up&rdquo; model is also how we&rsquo;ll view the screen. You can think of the screen as a box. The x-axis goes to the right. The y-axis goes up (so it&rsquo;s like in math class, not like 2D Canvas). Because we do right-handed coordinates, the z-axis comes out of the screen.</p>
+<p>Three.js&rsquo;s world is pretty arbitrary: we can put objects wherever we want. There is an origin (0,0,0) where objects get placed by default. But we can position things anywhere we like. Similarly, the size of things (the units of the axes) is up to us.</p>
+<p>Three.js lets us do whatever we want - the &ldquo;world coordinates&rdquo; are up to us. We just need to provide the transformation between world and screen. This is what the camera does.</p>
+<h2 id="box-1-the-basic-abstractions">Box 1: The Basic Abstractions</h2>
+<p>In order to work with Three.js, we need to work with a few kinds of objects:</p>
+<ul>
+<li><code>Renderer</code> - this is the connection to an image that we draw into (like the rectangle on the web page as a DOM element). We will generally use the <a href="https://threejs.org/docs/#WebGLRenderer" target="_blank">WebGLRenderer</a> since it uses the built-in browser drawing functionality. We usually let the <code>Renderer</code> create the Canvas in the browser because the renderer will configure it correctly.</li>
+<li><code>Scene</code> - this is the object that stores the world. It is little more than a list of objects (which themselves can have a list of objects, in order to make hierarchies).</li>
+<li><code>Camera</code> - this is the transformation from the world to the image (where the image is the rectangle in a <code>Renderer</code>).</li>
+<li><code>Geometry</code> - this is a collection of triangles, usually held in a special format so it can be drawn efficiently.</li>
+<li><code>Material</code> - this is an object that describes how an object looks, including how it interacts with lights.</li>
+<li><code>Object3D</code> - these are the objects in the world. Both the regular objects that we see and the lights and cameras.</li>
+<li><code>Mesh</code> - this is a specific kind of <code>Object3D</code> that turns a <code>Geometry</code> (a collection of triangles) into something we can place in the world.</li>
+<li><code>Light</code> - this is a special kind of <code>Object3D</code> that we generally do not see directly, but that instead is used by materials to determine how much light they are receiving (and therefore how they look).</li>
+</ul>
+<p>
+In our programs, we can use as many or as few of these as we want. Here is an example of a scene that has a ground plane (gray square - it actually is a box, just very thin), a few cubes, and a few lights. We will make two pictures of this one world. The code is in 
+<a href="../../for_students/04-07-01.js" class="box-html" data-tag="eg-camera">04-07-01.js</a>
+ (<a href="../../for_students/04-07-01.html" class="box-html" data-tag="eg-camera">04-07-01.html</a>). You probably want to read along.</p>
+
+<div id="box-04-07-01" style="border: 2px solid black; padding: 0px 5px 0px 5px; margin: 0;border-radius: 5px;">
+    <span class="boxframename">04-07-01</span>&nbsp;
+    <input type="checkbox" id="check-04-07-01">
+    &nbsp;<span class="boxframekind tooltip-trigger">view<span class="tooltip-box" style="text-align:left">
+Kinds of boxes:<br>
+<span style="color: yellow;"><b>view</b> - look at the box and experiment with it</span><br/>
+<span ><b>examine</b> - look at the code for the box</span><br/>
+<span ><b>edit</b> - change the box's content</span><br/>
+<span ><b>rubric</b> - several steps are suggested in the rubric</span>
+<span ><b>page</b> - form elements on page in rubric</span><br/>
+</span></span>&nbsp;&nbsp;
+        <a href=../../for_students/04-07-01.html class="boxtitlelink">04-07-01.html</a>
+        &nbsp;&nbsp;<a href="../../for_students/04-07-01.js" class="boxtitlelink">04-07-01.js</a>
+    <iframe
+        title="eg-camera"
+        src="../../for_students/04-07-01.html"
+        class="includebox includebox-standard"
+        width="100%"
+        height="100%"
+        scrolling="no"
+        frameborder="0"
+        id="box-iframe-04-07-01"
+    ></iframe>
+</div>
+<p>On the left you see a scene with the ground and the three cubes. We also put in an <a href="https://threejs.org/docs/#api/en/helpers/AxesHelper" target="_blank">AxesHelper</a> so that you can see what the coordinate system is (we&rsquo;ve left the <code>AxesHelper</code> at the origin, so this represents the &ldquo;world&rdquo; coordinates). Red = x, green = y, blue = z. Since the axes are there, you can tell that the camera is placed above the ground, and some distance along the X and Z axes. The small orange markings in the upper right is an artifact of the &ldquo;camera helper&rdquo; that we&rsquo;ll discuss in a moment.</p>
+<p>On the right, you can see a second picture of the same scene taken with a different camera. This camera is slightly farther away so you can actually see where the first camera is. Normally, we don&rsquo;t see cameras. But we&rsquo;ve added a <a href="https://threejs.org/docs/#api/en/helpers/CameraHelper" target="_blank">CameraHelper</a> object to the scene that is attached to the first camera and will draw the red and orange lines so we can see where the camera is. The orange markings in the first image represent the first camera looking at itself. We&rsquo;ve also added a <code>LightHelper</code> so you can see where the light source is.</p>
+<p>There are some things to notice in this example:</p>
+<ol>
+<li>We used all of the key abstractions of Three.js: Renderer, Scene, Geometry, Material, Object3D (Mesh), Camera, and Light. We were able to make a picture without having to understand the details of how things work.</li>
+<li>We made one world, and then used multiple cameras to take pictures of it.</li>
+<li>We made one box geometry (a cube) and created multiple meshes from it. (There was a second box geometry for the ground plane.) Remember that in Three.js a <code>Geometry</code> is a collection of triangles, and a <code>Mesh</code> is a graphics object that combines a <code>Geometry</code> with the information needed to draw it. Many meshes can share a single geometry.</li>
+<li>We used position and scaling to perform transformations to put the objects into the scene.</li>
+<li>We had to make a separate renderer for each Canvas (rectangular area) on the screen. Each one gets drawn separately (with its own <code>render</code> call).</li>
+<li>We can use helpers to help us see lights and cameras.</li>
+<li>We work in the world coordinate system. The center of the world is at 0,0,0. We position objects relative to that, and as big as we want. To make the correct things show up, we need to position the camera appropriately.</li>
+</ol>
+<p>In this workbook we&rsquo;ll focus on understanding how to use these pieces to make pictures and animations. In the future, we will start to understand how they work.</p>
+<h2 id="summary-the-basic-abstractions">Summary: The Basic Abstractions</h2>
+<p>In the Three.js API, we have objects that correspond to the basic abstractions in computer graphics. We create a world (with a right-handed coordinate system) and place objects into it. We give them surface properties (to determine how they look), and put lights in. Then we place cameras that take pictures of the world.</p>
+<a href="../../docs/08/" class="Next__Page">Next: Page &nbsp;8&nbsp;-&nbsp;Objects and Primitives</a>
+
+		</div>
+	</article>
+</main>
+
+                </div>
+                    <div class="sidebar">
+<h2 class="Side_Title">Workbook 4: 3D</h2>
+<p class="Side__Note">Pages:</p>
+<ul class="Side__List">
+    <li class="Side__Item Side__Unselected"><a href="../../">Index (CS559 Workbook 6 - 3D and Three.js)</a></li>
+        <li class="Side__Item Side__Unselected"> <a href="../../docs/01/">1: Introduction: Welcome to 3D </a></li>
+        <li class="Side__Item Side__Unselected"> <a href="../../docs/02/">2: Hello Triangle! (introduction to APIs) </a></li>
+        <li class="Side__Item Side__Unselected"> <a href="../../docs/03/">3: Comparing 3D APIs </a></li>
+        <li class="Side__Item Side__Unselected"> <a href="../../docs/04/">4: Some 3D Math </a></li>
+        <li class="Side__Item Side__Unselected"> <a href="../../docs/05/">5: Three.js preliminaries </a></li>
+        <li class="Side__Item Side__Unselected"> <a href="../../docs/06/">6: Basics of Three.js Programming </a></li>
+        <li class="Side__Item Side__Selected"> 7: Another three.js example </li>
+        <li class="Side__Item Side__Unselected"> <a href="../../docs/08/">8: Objects and Primitives </a></li>
+        <li class="Side__Item Side__Unselected"> <a href="../../docs/09/">9: Loading Models </a></li>
+        <li class="Side__Item Side__Unselected"> <a href="../../docs/10/">10: Transformation in Three.js </a></li>
+        <li class="Side__Item Side__Unselected"> <a href="../../docs/11/">11: Lights, Camera, Action! </a></li>
+        <li class="Side__Item Side__Unselected"> <a href="../../docs/12/">12: Viewing: from world to screen </a></li>
+        <li class="Side__Item Side__Unselected"> <a href="../../docs/13/">13: Camera Transformations </a></li>
+        <li class="Side__Item Side__Unselected"> <a href="../../docs/14/">14: Appearance (colors) </a></li>
+        <li class="Side__Item Side__Unselected"> <a href="../../docs/15/">15: Lights </a></li>
+        <li class="Side__Item Side__Unselected"> <a href="../../docs/16/">16: Materials </a></li>
+        <li class="Side__Item Side__Unselected"> <a href="../../docs/17/">17: Animation and THREE </a></li>
+        <li class="Side__Item Side__Unselected"> <a href="../../docs/18/">18: Snowman </a></li>
+        <li class="Side__Item Side__Unselected"> <a href="../../docs/19/">19: Space-Age Sculpture Museum </a></li>
+        <li class="Side__Item Side__Unselected"> <a href="../../docs/20/">20: Transformations in 3D </a></li>
+        <li class="Side__Item Side__Unselected"> <a href="../../docs/21/">21: Rotations in 3D </a></li>
+        <li class="Side__Item Side__Unselected"> <a href="../../docs/22/">22: Euler Angles Toys </a></li>
+        <li class="Side__Item Side__Unselected"> <a href="../../docs/23/">23: Axis Angle Representations </a></li>
+        <li class="Side__Item Side__Unselected"> <a href="../../docs/24/">24: Quaternions </a></li>
+        <li class="Side__Item Side__Unselected"> <a href="../../docs/25/">25: Rotations: Summary </a></li>
+        <li class="Side__Item Side__Unselected"> <a href="../../docs/26/">26: Hierarchical Modeling in THREE </a></li>
+        <li class="Side__Item Side__Unselected"> <a href="../../docs/27/">27: Exercise: Quadcopter </a></li>
+        <li class="Side__Item Side__Unselected"> <a href="../../docs/28/">28: Last Page (rubric) </a></li>
+        <li class="Side__Item Side__Unselected"><a href="../../storepanels/">Local Storage Interface</a></li>
+</ul>
+</div>
+</div>
+<a id="localstore-json-file"href="../../wb_localstore_save.json"></a>
+<script>
+     
+async function checkRootFile() {
+  try {
+    const response = await fetch('/wb_localstore_save.json', { method: 'HEAD' });
+    
+    if (!response.ok) {
+      throw new Error('File not found at root');
+    }
+  } catch (error) {
+    alert('Configuration Error: The file "wb_localstore_save.json" must be located at the root of the domain. Make sure that you are running your server from the Workbook directory.');
+    console.error('Root check failed:', error);
+  }
+}
+checkRootFile();
+     
+        const WORKBOOK_CONFIG = {
+            localstorename: "wbsp26",  
+            workbookId: "wbsp26_04",  
+            pageId:     "p07",            
+            savefilename: "wb_localstore_save.json",
+            savefilepath: "\/wb_localstore_save.json", 
+            sheetsURL: "https:\/\/script.google.com\/a\/macros\/wisc.edu\/s\/AKfycbzHki6o6swxZjbpZ4sYVMT5fqEjsPJtQJG440ouFr-pRy-q9Il4loO3Y9sP4tUsfFxSYg\/exec",
+            bookname2char: "04",
+            pageType: "uint64",
+            solution: false
+        };
+</script><script src="../../js/localstore.js"></script><script src="../../js/check-protocol.js"></script>
+    </body>
+</html>

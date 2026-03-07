@@ -1,0 +1,220 @@
+<!DOCTYPE html>
+<html>
+    
+<!-- CS559 Workbook Pages - page content &copy; 2026, Michael Gleicher -->
+<!-- This page is part of a Workbook developed for the 
+    CS559 Computer Graphics Class at the University of Wisconsin
+    https://graphics.cs.wisc.edu/Courses/559-sp2026/ -->
+    <head>
+        <meta charset="UTF-8">
+        <link rel="stylesheet" href="../../css/workbook.css">
+        <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/katex@0.16.9/dist/katex.min.css" integrity="sha384-n8MVd4RsNIU0tAv4ct0nTaAbDJwPJzDEaqSD1odI+WdtXRGWt2kTvGFasHpSy3SV" crossorigin="anonymous">
+        <script src="../../js/resizeIFrames.js"></script>
+    </head>
+    <body>
+        <div class="container container--outer"><div class="maincolumn">
+<main class="main" role="main">
+	<article class="post">
+		<header class="post__header"><h1 class="post__title">Page 27: Exercise: Quadcopter</h1>
+		</header>
+		<div class="content post__content clearfix"><p>You have made a quadcopter in 2D on a previous assignment. We&rsquo;ll do the same thing again, with a few twists.</p>
+<p>
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+<strong>Summary:</strong> In 
+<a href="../../for_students/04-27-01.js" class="box-html" data-tag="ex-quadcopter">04-27-01.js</a>
+, turn the flying donut into a quadcopter/aircraft (with spinning rotors/propellers).</p>
+<p>First, since this is 3D, we won&rsquo;t just see the vehicle from above, so you have a little more freedom in what you make. It needs to have multiple (spinning) propellers, but it could be a traditional helicopter (with a vertical rotor in the tail) or even a multi-engined propeller airplane.</p>
+<p>Second, in addition to the aircraft, you need to have a &ldquo;radar dish&rdquo; on the ground that always points towards the aircraft. This object should stay in the same place on the ground, but rotate so that it is always pointing towards the aircraft (tracking it). As the aircraft moves, the radar rotates. It doesn&rsquo;t have to be a radar dish (you can be creative - it could be a telescope that looks at the aircraft, or &hellip;), but it does have to have an obvious &ldquo;top&rdquo; that always points towards the aircraft.</p>
+<p>The goal of the assignment is to have you make a hierarchical object (aircraft with propellers) that flies around in 3D, and be able to point one object at the other. Other bells and whistles are nice (and can earn advanced points).</p>
+<p>Some requirements:</p>
+<ol>
+<li>The aircraft can be simple in shape, but it must have an obvious front that faces forward when flying.</li>
+<li>The propellers can be simple (a thin box can work), but they must have an obvious center that they spin around, and they must spin as the aircraft flies.</li>
+<li>Your scene must have a ground plane.</li>
+<li>Your scene must have at least one aircraft that flies in a circle. You can have the other aircraft fly in more complicated ways (see advanced points).</li>
+<li>You should have at least two aircraft flying. Both should have spinning propellers. It is OK if the two are the same, but you get advanced points if they are different.</li>
+<li>For each aircraft there should be an object on the ground that tracks it (points toward it as it flies around). These can be radar dishes, but they can have a different shape as well. Whatever they are, it should be obvious which direction they are pointing and that they &ldquo;track&rdquo; the aircraft (they continually point towards it as the aircraft flies around).</li>
+</ol>
+<p><em>Note: it is better to have one aircraft, with a functional radar dish, than two aircraft and no radar dish. Of course, it&rsquo;s best to have two of each. Once you make one, it shouldn&rsquo;t be too hard to add another.</em></p>
+<p>The starter code provides some lighting, a simple ground plane, and OrbitCamera controls. You are welcome to improve the lighting, and make the ground more interesting.</p>
+<p><strong>Try getting things to work with simple shapes first.</strong> It is better to have a simple helicopter made of blocks that has a block propeller that spins properly, than a fancy-shaped object that doesn&rsquo;t fly correctly.</p>
+<p><em>(optional)</em> You may load geometry from a file (using, for example THREE&rsquo;s <code>OBJLoader</code>). However, if you do this, you <strong>must</strong> describe in the text area where the OBJ file comes from, and you must list it in the attributions text area on the last page. If you do not create the file yourself, be sure to give proper attribution, and confirm that it comes from a source that allows you to use it (e.g., it has a Creative Commons license). Don&rsquo;t forget to add any geometry files to the repository. Please do not give big files, or things that use features we haven&rsquo;t discussed in class yet (like textures). You may only add object files (i.e., <code>.obj</code>). If you choose to load geometry from a file, look at the previous workbook for tips. You will have plenty of opportunity to use loaded objects in later workbooks.</p>
+<p>If you&rsquo;re curious how to make a radar dish, you can use the <a href="https://threejs.org/docs/#api/en/geometries/LatheGeometry" target="_blank">lathe</a> example. Or you can make it some other way. A cone would work at a minimum. It is more important that the object has the right behavior (it clearly points toward an aircraft). A hint: <code>lookAt</code> is your friend.</p>
+<p>You should complete this assignment in 
+<a href="../../for_students/04-27-01.js" class="box-html" data-tag="ex-quadcopter">04-27-01.js</a>
+ (<a href="../../for_students/04-27-01.html" class="box-html" data-tag="ex-quadcopter">04-27-01.html</a>). We&rsquo;ve given you some code to start: a basic ground plane, a camera, some lights, even a simple animation loop. We&rsquo;ve put the <code>OrbitControls</code> for the camera into the scene. You don&rsquo;t have to use what we&rsquo;ve put there (you can take out things if you want to put in better stuff - especially for the ground and lighting). However, please include <code>OrbitControls</code> in your result.</p>
+
+<div id="box-04-27-01" style="border: 2px solid black; padding: 0px 5px 0px 5px; margin: 0;border-radius: 5px;">
+    <span class="boxframename">04-27-01</span>&nbsp;
+    <input type="checkbox" id="check-04-27-01">
+    &nbsp;<span class="boxframekind tooltip-trigger">rubric<span class="tooltip-box" style="text-align:left">
+Kinds of boxes:<br>
+<span ><b>view</b> - look at the box and experiment with it</span><br/>
+<span ><b>examine</b> - look at the code for the box</span><br/>
+<span ><b>edit</b> - change the box's content</span><br/>
+<span style="color: yellow;"><b>rubric</b> - several steps are suggested in the rubric</span>
+<span ><b>page</b> - form elements on page in rubric</span><br/>
+</span></span>&nbsp;&nbsp;
+        <a href=../../for_students/04-27-01.html class="boxtitlelink">04-27-01.html</a>
+        &nbsp;&nbsp;<a href="../../for_students/04-27-01.js" class="boxtitlelink">04-27-01.js</a>
+    <iframe
+        title="ex-quadcopter"
+        src="../../for_students/04-27-01.html"
+        class="includebox includebox-standard"
+        width="100%"
+        height="100%"
+        scrolling="no"
+        frameborder="0"
+        id="box-iframe-04-27-01"
+    ></iframe>
+    <div class="box-rubric-container">
+        <table class="frame-rubric-table">
+            <thead><tr>
+                <td></td>
+                <td><span class="boxframekind tooltip-trigger">Kind<span class="tooltip-box" style="text-align:left">
+Kind of rubric items:<br/>
+<b>standard</b> - expected from all students<br/>
+<b>advanced</b> - used to get a better grade<br/>
+<b>creative</b> - an opportunity to do something creative<br/>
+<b>optional</b> - not required, but encouraged
+</span>
+</span></span></td>
+                <td>Description</td>
+            </tr></thead>
+        <tbody><tr>
+                <td><input type="checkbox" class="sitekey" id="check-04-27-01-0"></td>
+                <td>standard</td>
+                <td>Some aircraft that isn’t a donut</td>
+            </tr><tr>
+                <td><input type="checkbox" class="sitekey" id="check-04-27-01-1"></td>
+                <td>standard</td>
+                <td>Spinning propellers</td>
+            </tr><tr>
+                <td><input type="checkbox" class="sitekey" id="check-04-27-01-2"></td>
+                <td>standard</td>
+                <td>Flies in a circle pointing forward</td>
+            </tr><tr>
+                <td><input type="checkbox" class="sitekey" id="check-04-27-01-3"></td>
+                <td>standard</td>
+                <td>Radar dish (some object points at aircraft using lookat)</td>
+            </tr><tr>
+                <td><input type="checkbox" class="sitekey" id="check-04-27-01-4"></td>
+                <td>advanced</td>
+                <td>multiple aircraft, both moving with propellers</td>
+            </tr><tr>
+                <td><input type="checkbox" class="sitekey" id="check-04-27-01-5"></td>
+                <td>creative</td>
+                <td>creative motion or design</td>
+            </tr></tbody>
+        </table>
+    </div>
+</div>
+<p>Please build everything using THREE.js &ldquo;from scratch&rdquo; (using the starter code). Later, we&rsquo;ll introduce you to some framework code that should help in making bigger projects.</p>
+<p>We will reward exceptional projects. From the last quadcopter assignment, we saw that people can be very creative. We will reward cool stuff (after you show the basics). It is more important to have spinning propellers on flying aircraft than fancier things.</p>
+<ol>
+<li>Have interesting aircraft, potentially with multiple types. This means more than just finding a shape and loading it from a file (although loading geometry is allowed).</li>
+<li>Have the aircraft have interesting behaviors. One has to fly in a circle. Others can fly in more complex patterns. For example, have a quadcopter that takes off, picks a random place to fly to, turns to face that direction, flies in that direction and lands when it gets to its destination. You could give it a spotlight that shines at its destination so we know where it&rsquo;s going.</li>
+</ol>
+<p>Describe your advanced/creative features here:
+<div class="input-group">
+    <label for="quadcopter-features" style="vertical-align: top;">Quadcopter Features</label>
+    <textarea id="quadcopter-features" class="" rows="3" cols="60" placeholder="Type Here..."></textarea>
+</div></p>
+<a href="../../docs/28/" class="Next__Page">Next: Page &nbsp;28&nbsp;-&nbsp;Last Page (rubric)</a>
+
+		</div>
+	</article>
+</main>
+
+                </div>
+                    <div class="sidebar">
+<h2 class="Side_Title">Workbook 4: 3D</h2>
+<p class="Side__Note">Pages:</p>
+<ul class="Side__List">
+    <li class="Side__Item Side__Unselected"><a href="../../">Index (CS559 Workbook 6 - 3D and Three.js)</a></li>
+        <li class="Side__Item Side__Unselected"> <a href="../../docs/01/">1: Introduction: Welcome to 3D </a></li>
+        <li class="Side__Item Side__Unselected"> <a href="../../docs/02/">2: Hello Triangle! (introduction to APIs) </a></li>
+        <li class="Side__Item Side__Unselected"> <a href="../../docs/03/">3: Comparing 3D APIs </a></li>
+        <li class="Side__Item Side__Unselected"> <a href="../../docs/04/">4: Some 3D Math </a></li>
+        <li class="Side__Item Side__Unselected"> <a href="../../docs/05/">5: Three.js preliminaries </a></li>
+        <li class="Side__Item Side__Unselected"> <a href="../../docs/06/">6: Basics of Three.js Programming </a></li>
+        <li class="Side__Item Side__Unselected"> <a href="../../docs/07/">7: Another three.js example </a></li>
+        <li class="Side__Item Side__Unselected"> <a href="../../docs/08/">8: Objects and Primitives </a></li>
+        <li class="Side__Item Side__Unselected"> <a href="../../docs/09/">9: Loading Models </a></li>
+        <li class="Side__Item Side__Unselected"> <a href="../../docs/10/">10: Transformation in Three.js </a></li>
+        <li class="Side__Item Side__Unselected"> <a href="../../docs/11/">11: Lights, Camera, Action! </a></li>
+        <li class="Side__Item Side__Unselected"> <a href="../../docs/12/">12: Viewing: from world to screen </a></li>
+        <li class="Side__Item Side__Unselected"> <a href="../../docs/13/">13: Camera Transformations </a></li>
+        <li class="Side__Item Side__Unselected"> <a href="../../docs/14/">14: Appearance (colors) </a></li>
+        <li class="Side__Item Side__Unselected"> <a href="../../docs/15/">15: Lights </a></li>
+        <li class="Side__Item Side__Unselected"> <a href="../../docs/16/">16: Materials </a></li>
+        <li class="Side__Item Side__Unselected"> <a href="../../docs/17/">17: Animation and THREE </a></li>
+        <li class="Side__Item Side__Unselected"> <a href="../../docs/18/">18: Snowman </a></li>
+        <li class="Side__Item Side__Unselected"> <a href="../../docs/19/">19: Space-Age Sculpture Museum </a></li>
+        <li class="Side__Item Side__Unselected"> <a href="../../docs/20/">20: Transformations in 3D </a></li>
+        <li class="Side__Item Side__Unselected"> <a href="../../docs/21/">21: Rotations in 3D </a></li>
+        <li class="Side__Item Side__Unselected"> <a href="../../docs/22/">22: Euler Angles Toys </a></li>
+        <li class="Side__Item Side__Unselected"> <a href="../../docs/23/">23: Axis Angle Representations </a></li>
+        <li class="Side__Item Side__Unselected"> <a href="../../docs/24/">24: Quaternions </a></li>
+        <li class="Side__Item Side__Unselected"> <a href="../../docs/25/">25: Rotations: Summary </a></li>
+        <li class="Side__Item Side__Unselected"> <a href="../../docs/26/">26: Hierarchical Modeling in THREE </a></li>
+        <li class="Side__Item Side__Selected"> 27: Exercise: Quadcopter </li>
+        <li class="Side__Item Side__Unselected"> <a href="../../docs/28/">28: Last Page (rubric) </a></li>
+        <li class="Side__Item Side__Unselected"><a href="../../storepanels/">Local Storage Interface</a></li>
+</ul>
+</div>
+</div>
+<a id="localstore-json-file"href="../../wb_localstore_save.json"></a>
+<script>
+     
+async function checkRootFile() {
+  try {
+    const response = await fetch('/wb_localstore_save.json', { method: 'HEAD' });
+    
+    if (!response.ok) {
+      throw new Error('File not found at root');
+    }
+  } catch (error) {
+    alert('Configuration Error: The file "wb_localstore_save.json" must be located at the root of the domain. Make sure that you are running your server from the Workbook directory.');
+    console.error('Root check failed:', error);
+  }
+}
+checkRootFile();
+     
+        const WORKBOOK_CONFIG = {
+            localstorename: "wbsp26",  
+            workbookId: "wbsp26_04",  
+            pageId:     "p27",            
+            savefilename: "wb_localstore_save.json",
+            savefilepath: "\/wb_localstore_save.json", 
+            sheetsURL: "https:\/\/script.google.com\/a\/macros\/wisc.edu\/s\/AKfycbzHki6o6swxZjbpZ4sYVMT5fqEjsPJtQJG440ouFr-pRy-q9Il4loO3Y9sP4tUsfFxSYg\/exec",
+            bookname2char: "04",
+            pageType: "uint64",
+            solution: false
+        };
+</script><script src="../../js/localstore.js"></script><script src="../../js/check-protocol.js"></script>
+    </body>
+</html>

@@ -1,0 +1,171 @@
+<!DOCTYPE html>
+<html>
+    
+<!-- CS559 Workbook Pages - page content &copy; 2026, Michael Gleicher -->
+<!-- This page is part of a Workbook developed for the 
+    CS559 Computer Graphics Class at the University of Wisconsin
+    https://graphics.cs.wisc.edu/Courses/559-sp2026/ -->
+    <head>
+        <meta charset="UTF-8">
+        <link rel="stylesheet" href="../../css/workbook.css">
+        <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/katex@0.16.9/dist/katex.min.css" integrity="sha384-n8MVd4RsNIU0tAv4ct0nTaAbDJwPJzDEaqSD1odI+WdtXRGWt2kTvGFasHpSy3SV" crossorigin="anonymous">
+        <script src="../../js/resizeIFrames.js"></script>
+    </head>
+    <body>
+        <div class="container container--outer"><div class="maincolumn">
+<main class="main" role="main">
+	<article class="post">
+		<header class="post__header"><h1 class="post__title">Page 13: Camera Transformations</h1>
+		</header>
+		<div class="content post__content clearfix"><p>We divided viewing into two parts: projection converts the 3D world in front of the camera into the image area; the camera transform puts the right parts of the 3D world in front of the camera. On this page, we focus on the camera transformation.</p>
+<p>We can think of the camera as a coordinate system (or rigid body) with its focal or eye point at the center of the coordinate system at the origin. Positioning and aiming the camera is the same as positioning and orienting any other rigid body. However, the ways we talk about determining the configuration may be different. With a camera, we often like to describe it by what it sees (where it is pointing) rather than its orientation.</p>
+<h2 id="the-lookat-transformation">The lookat transformation</h2>
+<p>The &ldquo;lookat&rdquo; transformation determines the rotation of a rigid body such that its negative z axis is pointing towards a particular position.</p>
+<p>Often this transformation is described as &ldquo;Lookfrom/Lookat/VUp&rdquo;, since in order to fully specify the configuration we need all three pieces of information.</p>
+<ul>
+<li><strong>Look from</strong> - this is the position of the eye point. We can simply place the camera center at this point.</li>
+<li><strong>Look at</strong> - is a point in the world that should appear in the center of the image. The negative z axis should start at the eye (look from) point and go through this point.</li>
+<li><strong>Up Vector (Vup)</strong> - determines the orientation around the viewing direction.</li>
+</ul>
+<p>The up vector may require some explanation. If you position the center of the coordinate system at the look from point and point the Z axis towards the look at point, the camera can still &ldquo;roll&rdquo; around its Z axis. We need some way to specify this last degree of freedom. The up vector (called Vup) specifies this by giving a vector in the &ldquo;world&rdquo; (the coordinate system that we specified the other points in). The up vector in the world should appear vertical in the image. Note that the up vector is a vector (a direction), not a position.</p>
+<p>Here&rsquo;s a demo that allows you to experiment with it. In the left view, we visualize a second camera using three&rsquo;s <code>CameraHelper</code> object. Notice that we can see the viewing pyramid, the square of image area which forms the top of the frustum, and a blue triangle that reminds us which side of the camera is &ldquo;on top&rdquo;. On the right is the image taken by that camera.</p>
+<div style="border: 2px solid black; padding: 0px 5px 0px 5px; margin: 0;border-radius: 5px;">
+    <a href="../../docs/13/lookat.html" class="boxtitlelink">lookat.html</a>
+    <iframe
+        title="lookat.html"
+        src="../../docs/13/lookat.html"
+        class="includebox includebox-standard"
+        width="100%"
+        height="100%"
+        scrolling="no"
+        frameborder="0"
+    ></iframe>
+</div>
+
+<p>The setup of the second camera is determined by a Look From, Look At, V Up computation. The demo lets us control all three. Try moving the points and changing the vector (if the vector has zero length, there will be a problem). Notice how no matter how you move things around, the purple dot is always in the center of the camera2 image (since the camera is looking at it). Also notice how the teal line is always pointing upwards in the resulting image, since it defines the up direction.</p>
+<p>The lookat computation computes a rigid body transformation. It can be used for anything that needs a rigid transformation. For example, here we try it with an orthographic camera. This is mainly so that you can see how the viewing area is a rectangular box, not a frustum. The box looks a little distorted because we are viewing it in perspective in the camera 1 view.</p>
+<div style="border: 2px solid black; padding: 0px 5px 0px 5px; margin: 0;border-radius: 5px;">
+    <a href="../../docs/13/lookat_ortho.html" class="boxtitlelink">lookat_ortho.html</a>
+    <iframe
+        title="lookat_ortho.html"
+        src="../../docs/13/lookat_ortho.html"
+        class="includebox includebox-standard"
+        width="100%"
+        height="100%"
+        scrolling="no"
+        frameborder="0"
+    ></iframe>
+</div>
+
+<p>This should also give you more of a sense of how orthographic cameras work.</p>
+<p>Of course, we can use lookat to provide the transformation for any object. Here, I asked Gemini to make a plane that points along the Z axis.</p>
+<div style="border: 2px solid black; padding: 0px 5px 0px 5px; margin: 0;border-radius: 5px;">
+    <a href="../../docs/13/lookat_airplane.html" class="boxtitlelink">lookat_airplane.html</a>
+    <iframe
+        title="lookat_airplane.html"
+        src="../../docs/13/lookat_airplane.html"
+        class="includebox includebox-standard"
+        width="100%"
+        height="100%"
+        scrolling="no"
+        frameborder="0"
+    ></iframe>
+</div>
+
+<p>Here, the plane is designed to face the positive Z axis, but since the lookat transformation aligns the negative Z axis, the plane points the wrong way. This mistake is so common that in three, they give an option to treat lookat for cameras differently than other objects. The demo actually tells three to treat the plane like a camera.</p>
+<h2 id="the-math-of-lookat">The Math of Lookat</h2>
+<p>Deriving the lookat transformation is a rite of passage for graphics students. But it is hard to motivate since three implements it so well for us. The reason it is a nice exercise is that it shows how we can construct a rotation matrix using vector operations. We never need to compute angles. You can watch me do it in a video.</p>
+<div class="resourcelink">
+    <a href="https://mediaspace.wisc.edu/media/t/1_yeu5r6ig?st=2495">2023 Video Clip: Look At Matrices/Operations</a> [41:35 - 47:37 (6.0 mins)]
+    <br>
+    Part of 2023 <a href="https://mediaspace.wisc.edu/media/t/1_yeu5r6ig">Lecture 16</a>
+    |
+    <a href="https://cs559.github.io/LectureNotesPDFs/2023/16-Rotations-Meshes-post.pdf">Slides</a>
+</div>
+<p>Briefly:</p>
+<ol>
+<li>We use the look from point as the translation.</li>
+<li>We use the vector from the at point to the from point as the Z axis (we need to normalize it). This forms the third column of the matrix.</li>
+<li>We determine the &ldquo;right&rdquo; direction (X axis) by taking the cross product of the Z axis (that we just computed) and the Y up vector. Normalizing this vector gives the new X axis, which forms the first column of the matrix.</li>
+<li>We determine the Y axis by taking the cross product of the X and Z axes. This gives us the 2nd column of the matrix.</li>
+</ol>
+<p>Being able to build matrices like this is a valuable skill - even though you may never need to build lookat yourself (since it&rsquo;s built into three in a very general way).</p>
+<h2 id="lookat-in-three">Lookat in Three</h2>
+<p>Three implements lookat as the <code>lookat</code> function. <code>Object3D</code> has a <code>lookat</code> method (<a href="https://threejs.org/docs/?q=lookat#Object3D.lookA">documentation</a>). This only takes the lookat point as an argument: it uses the object&rsquo;s center as lookfrom, and each object stores its upvector as <code>object.up</code>. It also provides the traditional lookfrom, lookat, up vector formulation as a matrix operation.</p>
+<h2 id="summary">Summary</h2>
+<p>Lookat is a convenient way to specify a camera. And three provides it in a convenient way that lets us control any object.</p>
+<a href="../../docs/14/" class="Next__Page">Next: Page &nbsp;14&nbsp;-&nbsp;Appearance (colors)</a>
+
+		</div>
+	</article>
+</main>
+
+                </div>
+                    <div class="sidebar">
+<h2 class="Side_Title">Workbook 4: 3D</h2>
+<p class="Side__Note">Pages:</p>
+<ul class="Side__List">
+    <li class="Side__Item Side__Unselected"><a href="../../">Index (CS559 Workbook 6 - 3D and Three.js)</a></li>
+        <li class="Side__Item Side__Unselected"> <a href="../../docs/01/">1: Introduction: Welcome to 3D </a></li>
+        <li class="Side__Item Side__Unselected"> <a href="../../docs/02/">2: Hello Triangle! (introduction to APIs) </a></li>
+        <li class="Side__Item Side__Unselected"> <a href="../../docs/03/">3: Comparing 3D APIs </a></li>
+        <li class="Side__Item Side__Unselected"> <a href="../../docs/04/">4: Some 3D Math </a></li>
+        <li class="Side__Item Side__Unselected"> <a href="../../docs/05/">5: Three.js preliminaries </a></li>
+        <li class="Side__Item Side__Unselected"> <a href="../../docs/06/">6: Basics of Three.js Programming </a></li>
+        <li class="Side__Item Side__Unselected"> <a href="../../docs/07/">7: Another three.js example </a></li>
+        <li class="Side__Item Side__Unselected"> <a href="../../docs/08/">8: Objects and Primitives </a></li>
+        <li class="Side__Item Side__Unselected"> <a href="../../docs/09/">9: Loading Models </a></li>
+        <li class="Side__Item Side__Unselected"> <a href="../../docs/10/">10: Transformation in Three.js </a></li>
+        <li class="Side__Item Side__Unselected"> <a href="../../docs/11/">11: Lights, Camera, Action! </a></li>
+        <li class="Side__Item Side__Unselected"> <a href="../../docs/12/">12: Viewing: from world to screen </a></li>
+        <li class="Side__Item Side__Selected"> 13: Camera Transformations </li>
+        <li class="Side__Item Side__Unselected"> <a href="../../docs/14/">14: Appearance (colors) </a></li>
+        <li class="Side__Item Side__Unselected"> <a href="../../docs/15/">15: Lights </a></li>
+        <li class="Side__Item Side__Unselected"> <a href="../../docs/16/">16: Materials </a></li>
+        <li class="Side__Item Side__Unselected"> <a href="../../docs/17/">17: Animation and THREE </a></li>
+        <li class="Side__Item Side__Unselected"> <a href="../../docs/18/">18: Snowman </a></li>
+        <li class="Side__Item Side__Unselected"> <a href="../../docs/19/">19: Space-Age Sculpture Museum </a></li>
+        <li class="Side__Item Side__Unselected"> <a href="../../docs/20/">20: Transformations in 3D </a></li>
+        <li class="Side__Item Side__Unselected"> <a href="../../docs/21/">21: Rotations in 3D </a></li>
+        <li class="Side__Item Side__Unselected"> <a href="../../docs/22/">22: Euler Angles Toys </a></li>
+        <li class="Side__Item Side__Unselected"> <a href="../../docs/23/">23: Axis Angle Representations </a></li>
+        <li class="Side__Item Side__Unselected"> <a href="../../docs/24/">24: Quaternions </a></li>
+        <li class="Side__Item Side__Unselected"> <a href="../../docs/25/">25: Rotations: Summary </a></li>
+        <li class="Side__Item Side__Unselected"> <a href="../../docs/26/">26: Hierarchical Modeling in THREE </a></li>
+        <li class="Side__Item Side__Unselected"> <a href="../../docs/27/">27: Exercise: Quadcopter </a></li>
+        <li class="Side__Item Side__Unselected"> <a href="../../docs/28/">28: Last Page (rubric) </a></li>
+        <li class="Side__Item Side__Unselected"><a href="../../storepanels/">Local Storage Interface</a></li>
+</ul>
+</div>
+</div>
+<a id="localstore-json-file"href="../../wb_localstore_save.json"></a>
+<script>
+     
+async function checkRootFile() {
+  try {
+    const response = await fetch('/wb_localstore_save.json', { method: 'HEAD' });
+    
+    if (!response.ok) {
+      throw new Error('File not found at root');
+    }
+  } catch (error) {
+    alert('Configuration Error: The file "wb_localstore_save.json" must be located at the root of the domain. Make sure that you are running your server from the Workbook directory.');
+    console.error('Root check failed:', error);
+  }
+}
+checkRootFile();
+     
+        const WORKBOOK_CONFIG = {
+            localstorename: "wbsp26",  
+            workbookId: "wbsp26_04",  
+            pageId:     "p13",            
+            savefilename: "wb_localstore_save.json",
+            savefilepath: "\/wb_localstore_save.json", 
+            sheetsURL: "https:\/\/script.google.com\/a\/macros\/wisc.edu\/s\/AKfycbzHki6o6swxZjbpZ4sYVMT5fqEjsPJtQJG440ouFr-pRy-q9Il4loO3Y9sP4tUsfFxSYg\/exec",
+            bookname2char: "04",
+            pageType: "uint64",
+            solution: false
+        };
+</script><script src="../../js/localstore.js"></script><script src="../../js/check-protocol.js"></script>
+    </body>
+</html>

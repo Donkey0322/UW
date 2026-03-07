@@ -1,0 +1,215 @@
+<!DOCTYPE html>
+<html>
+    
+<!-- CS559 Workbook Pages - page content &copy; 2026, Michael Gleicher -->
+<!-- This page is part of a Workbook developed for the 
+    CS559 Computer Graphics Class at the University of Wisconsin
+    https://graphics.cs.wisc.edu/Courses/559-sp2026/ -->
+    <head>
+        <meta charset="UTF-8">
+        <link rel="stylesheet" href="../../css/workbook.css">
+        <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/katex@0.16.9/dist/katex.min.css" integrity="sha384-n8MVd4RsNIU0tAv4ct0nTaAbDJwPJzDEaqSD1odI+WdtXRGWt2kTvGFasHpSy3SV" crossorigin="anonymous">
+        <script src="../../js/resizeIFrames.js"></script>
+    </head>
+    <body>
+        <div class="container container--outer"><div class="maincolumn">
+<main class="main" role="main">
+	<article class="post">
+		<header class="post__header"><h1 class="post__title">Page 26: Hierarchical Modeling in THREE</h1>
+		</header>
+		<div class="content post__content clearfix"><p>We discussed hierarchical modeling in 2D. In 3D it is even more important.</p>
+<p>One of the differences in class is that for 3D, we will be doing hierarchical modeling in three: an API that builds an explicit scene graph.</p>
+<p>The Graphics in 5 Minutes video on hierarchical modeling can give you the key ideas:
+<div class="resourcelink">Graphics in 5 minues <a href="https://www.youtube.com/watch?v=4iNJdWXsFQ4&amp;list=PLWfDJ5nla8UpwShx-lzLJqcp575fKpsSO&amp;index=2">Hierarchical modeling in 5 minutes</a></div></p>
+<p>In the 2023 lectures, I show how we can use the hierarchical modeling concepts in three as a way to compose transformations (for example, to control the center of rotation):
+<div class="resourcelink">
+    <a href="https://mediaspace.wisc.edu/media/t/1_upax0voh?st=525">2023 Video Clip: Center of Rotation and Examples</a> [8:45 - 19:43 (11.0 mins)]
+    <br>
+    Part of 2023 <a href="https://mediaspace.wisc.edu/media/t/1_upax0voh">Lecture 14</a>
+    |
+    <a href="https://cs559.github.io/LectureNotesPDFs/2023/14-3D3-post.pdf">Slides</a>
+</div></p>
+<h2 id="hierarchy-in-threejs">Hierarchy in three.js</h2>
+<p>In THREE, objects (instances of <code>Object3D</code>) can contain other objects. Rather than adding an object directly to the scene, we can add an object to another object. This parent object can be added to the scene (or to another object). In order to be in the scene, an object either needs to be added to the scene, or added to some object who has a parent that is part of the scene (recursively).</p>
+<p>In THREE, every object (technically, every instance of <code>Object3D</code>, which is the base class for just about everything), has its own transformation associated with it.</p>
+<p>This transformation is relative to the object&rsquo;s <em>parent</em>. If the object is simply placed in the scene, the transformation is relative to the scene (the scene is not actually an <code>Object3D</code>). However, if the object is a child of some other object, then its transformation is relative to that object. If you transform the parent, the children are transformed as well.</p>
+<p>When an object has a parent, its transformation is composed with the parent transformation. In class we talked about how this trickles along the tree of object containment.</p>
+<p>In THREE, there are special <code>Group</code> objects (<a href="https://threejs.org/docs/#Group" target="_blank">documentation for `Group`</a>). These objects have no geometry themselves - they exist only to serve as the parents for other objects.</p>
+<p>The THREE <a href="https://threejs.org/docs/#Object3D" target="_blank">documentation for `Object3D`</a> says:
+<em>Note that this can be used for grouping objects via the .add( object ) method which adds the object as a child, however it is better to use Group for this.</em></p>
+<p>It is unclear why it is better, or when you have to use a group rather than simply adding a child object to some regular object.</p>
+<p>
+Here&rsquo;s an example 
+<a href="../../for_students/04-26-01.js" class="box-html" data-tag="eg-two-cubes">04-26-01.js</a>
+ that creates a simple hierarchy. We use the class framework (you will learn about it in the future) because it makes the sliders easy. Don&rsquo;t worry about <code>SliderCube</code> for now - think of it as making a normal THREE cube, except that it has its parameters connected to sliders. Similarly, the <code>GrWorld</code> has the THREE <code>Scene</code> and <code>Renderer</code> inside of it (it takes care of setting everything up for us).</p>
+<p>The important part is that it makes 2 cubes (a green one and a cyan one). The cubes are <code>obj0</code> and <code>obj1</code> (they were created inside of framework objects, and pulled out around line 49). You can change their position and scale using the sliders.</p>
+<p>In the code it does <code>obj0.add(obj1);</code> which is the normal three hierarchy building. <code>obj0</code> and <code>obj1</code> are THREE <code>Object3D</code> objects (<code>Mesh</code> - if you want to be precise).</p>
+
+<div id="box-04-26-01" style="border: 2px solid black; padding: 0px 5px 0px 5px; margin: 0;border-radius: 5px;">
+    <span class="boxframename">04-26-01</span>&nbsp;
+    <input type="checkbox" id="check-04-26-01">
+    &nbsp;<span class="boxframekind tooltip-trigger">view<span class="tooltip-box" style="text-align:left">
+Kinds of boxes:<br>
+<span style="color: yellow;"><b>view</b> - look at the box and experiment with it</span><br/>
+<span ><b>examine</b> - look at the code for the box</span><br/>
+<span ><b>edit</b> - change the box's content</span><br/>
+<span ><b>rubric</b> - several steps are suggested in the rubric</span>
+<span ><b>page</b> - form elements on page in rubric</span><br/>
+</span></span>&nbsp;&nbsp;
+        <a href=../../for_students/04-26-01.html class="boxtitlelink">04-26-01.html</a>
+        &nbsp;&nbsp;<a href="../../for_students/04-26-01.js" class="boxtitlelink">04-26-01.js</a>
+    <iframe
+        title="eg-two-cubes"
+        src="../../for_students/04-26-01.html"
+        class="includebox includebox-standard"
+        width="100%"
+        height="100%"
+        scrolling="no"
+        frameborder="0"
+        id="box-iframe-04-26-01"
+    ></iframe>
+</div>
+<p>Notice how the green cube is in the &ldquo;world&rdquo; coordinate system ((0,0,0) is the center of the ground plane). It has height 1, so its center is 1 unit above the floor (which means it floats, since it is 1 unit in size). The cyan cube is in the green cube&rsquo;s coordinate system - it sits on top of the green cube since its center is 1 unit above the green cube. You can change these with the sliders. Notice that scale does affect the children: when you change the scale of green cube, the cyan cube is affected. Its position and scale depend on the coordinate system them are in.</p>
+<p>One detail: the green cube is added to the <code>Scene</code> (technically, it is added to <code>world</code> which has a <code>Scene</code> inside of it), the cyan cube is added to the green cube. Each object is just added to its &ldquo;parent&rdquo;.</p>
+<h2 id="other-compositions">Other Compositions</h2>
+<p>Notice that in the previous example, the cubes rotate around their centers. In THREE, objects rotate and scale around their centers. If we were making transformations ourselves, we could change that (by composing translations and the rotate/scale - hopefully you remember how to do that). Using THREE, we will need to use hierarchy as a mechanism to achieve this.</p>
+<p>So, if I want to rotate an object (the cyan cube) around a point other than its center, what I need to do is make another object (a <code>Group</code> is good for this), place this new object&rsquo;s center where a want to rotate around, and then place the original object (cyan) properly in the coordinate system of the new object.</p>
+
+<p>Here&rsquo;s an example ( 
+<a href="../../for_students/04-26-02.js" class="box-html" data-tag="eg-two-groups">04-26-02.js</a>
+. Typically, you can&rsquo;t see groups, so I&rsquo;ve added lines for the X,Y and Z axes of the group so you can see where it is.</p>
+
+<div id="box-04-26-02" style="border: 2px solid black; padding: 0px 5px 0px 5px; margin: 0;border-radius: 5px;">
+    <span class="boxframename">04-26-02</span>&nbsp;
+    <input type="checkbox" id="check-04-26-02">
+    &nbsp;<span class="boxframekind tooltip-trigger">view<span class="tooltip-box" style="text-align:left">
+Kinds of boxes:<br>
+<span style="color: yellow;"><b>view</b> - look at the box and experiment with it</span><br/>
+<span ><b>examine</b> - look at the code for the box</span><br/>
+<span ><b>edit</b> - change the box's content</span><br/>
+<span ><b>rubric</b> - several steps are suggested in the rubric</span>
+<span ><b>page</b> - form elements on page in rubric</span><br/>
+</span></span>&nbsp;&nbsp;
+        <a href=../../for_students/04-26-02.html class="boxtitlelink">04-26-02.html</a>
+        &nbsp;&nbsp;<a href="../../for_students/04-26-02.js" class="boxtitlelink">04-26-02.js</a>
+    <iframe
+        title="eg-two-groups"
+        src="../../for_students/04-26-02.html"
+        class="includebox includebox-standard"
+        width="100%"
+        height="100%"
+        scrolling="no"
+        frameborder="0"
+        id="box-iframe-04-26-02"
+    ></iframe>
+</div>
+<p>Notice that rotating the cyan cube still rotates it about its center - if we want to rotate the cyan cube around its corner, we use the rotation of the group. The group has been strategically place such that its center is where the corner of the cyan cube will go (and the cyan cube is place in the group so its corner is at the origin). We actually use the same positive/negative transformations we used to create rotation around center transformations.</p>
+<div class="highlight"><div style="color:#272822;background-color:#fafafa;-moz-tab-size:4;-o-tab-size:4;tab-size:4;-webkit-text-size-adjust:none;">
+<table style="border-spacing:0;padding:0;margin:0;border:0;"><tr><td style="vertical-align:top;padding:0;margin:0;border:0;">
+<pre tabindex="0" style="color:#272822;background-color:#fafafa;-moz-tab-size:4;-o-tab-size:4;tab-size:4;-webkit-text-size-adjust:none;"><code><span style="white-space:pre;-webkit-user-select:none;user-select:none;margin-right:0.4em;padding:0 0.4em 0 0.4em;color:#7f7f7f">68
+</span><span style="white-space:pre;-webkit-user-select:none;user-select:none;margin-right:0.4em;padding:0 0.4em 0 0.4em;color:#7f7f7f">69
+</span><span style="white-space:pre;-webkit-user-select:none;user-select:none;margin-right:0.4em;padding:0 0.4em 0 0.4em;color:#7f7f7f">70
+</span><span style="white-space:pre;-webkit-user-select:none;user-select:none;margin-right:0.4em;padding:0 0.4em 0 0.4em;color:#7f7f7f">71
+</span><span style="white-space:pre;-webkit-user-select:none;user-select:none;margin-right:0.4em;padding:0 0.4em 0 0.4em;color:#7f7f7f">72
+</span><span style="white-space:pre;-webkit-user-select:none;user-select:none;margin-right:0.4em;padding:0 0.4em 0 0.4em;color:#7f7f7f">73
+</span></code></pre></td>
+<td style="vertical-align:top;padding:0;margin:0;border:0;;width:100%">
+<pre tabindex="0" style="color:#272822;background-color:#fafafa;-moz-tab-size:4;-o-tab-size:4;tab-size:4;-webkit-text-size-adjust:none;"><code class="language-javascript" data-lang="javascript"><span style="display:flex;"><span>  <span style="color:#75715e">// place the green cube in the center of the group plane, touching the floor
+</span></span></span><span style="display:flex;"><span>  <span style="color:#00a8c8">let</span> <span style="color:#75af00">cube0</span> <span style="color:#f92672">=</span> <span style="color:#00a8c8">new</span> <span style="color:#75af00">SliderCube</span><span style="color:#111">(</span><span style="color:#d88200">&#34;green&#34;</span><span style="color:#111">,</span><span style="color:#ae81ff">0</span><span style="color:#111">,</span><span style="color:#ae81ff">0.5</span><span style="color:#111">,</span><span style="color:#ae81ff">0</span><span style="color:#111">);</span>
+</span></span><span style="display:flex;"><span>  <span style="color:#75715e">// place the group at the top corner of the cube (local coordinates)
+</span></span></span><span style="display:flex;"><span>  <span style="color:#00a8c8">let</span> <span style="color:#75af00">group</span> <span style="color:#f92672">=</span> <span style="color:#00a8c8">new</span> <span style="color:#75af00">SliderGroup</span><span style="color:#111">(.</span><span style="color:#ae81ff">5</span><span style="color:#111">,.</span><span style="color:#ae81ff">5</span><span style="color:#111">,.</span><span style="color:#ae81ff">5</span><span style="color:#111">);</span>
+</span></span><span style="display:flex;"><span>  <span style="color:#75715e">// place the second cube so its corner is at the origin of the groups coordinate system
+</span></span></span><span style="display:flex;"><span>  <span style="color:#00a8c8">let</span> <span style="color:#75af00">cube1</span> <span style="color:#f92672">=</span> <span style="color:#00a8c8">new</span> <span style="color:#75af00">SliderCube</span><span style="color:#111">(</span><span style="color:#d88200">&#34;cyan&#34;</span><span style="color:#111">,</span> <span style="color:#f92672">-</span><span style="color:#ae81ff">0.5</span><span style="color:#111">,</span> <span style="color:#ae81ff">0.5</span><span style="color:#111">,</span> <span style="color:#f92672">-</span><span style="color:#ae81ff">0.5</span><span style="color:#111">);</span></span></span></code></pre></td></tr></table>
+</div>
+</div>
+<p>Notice how the green cube is placed above the table (the last three parameters are the initial x,y, and z). The group is place at the top corner of the cube (since that&rsquo;s where we want to rotate around). The cyan cube is placed relative to the group.</p>
+<p>In general, an object lives in the coordinate system of its parent. We position objects in their parent&rsquo;s coordinate system.</p>
+<p>Understanding this is important. This diagram might help:</p>
+<figure class="">
+        <a href="../../docs/26/blue-green-stack.svg">
+            <img src="../../docs/26/blue-green-stack.svg" alt="blue-green-stack.svg" />
+        </a>
+    </figure>
+
+
+<p>For now, try to understand how we use hierarchy in THREE to achieve the transformations we want.</p>
+<h2 id="what-about-saverestore">What about save/restore</h2>
+<p>When we did hierarchical modeling in 2D Canvas, we had to worry about saving and restoring transformations. We talked about how we use the &ldquo;transformation stack&rdquo; to implement hierarchy.</p>
+<p>When we use a scene graph API like THREE, the steps of applying and saving transformations are taken care of as part of the scene graph traversal process. Basically, in order to do drawing, the tree must be traversed to visit all objects. As part of this process, the transformations are applied appropriately. The algorithm for doing this involves saving the state before descending down the tree to a child node, and restoring the state when returning to a higher level node in the tree. This is usually (but not always) implemented using a matrix stack. You can learn about this elsewhere. But for now, THREE will take care of it for us.</p>
+<h2 id="summary-hierarchical-modeling-in-threejs">Summary: Hierarchical Modeling in THREE.JS</h2>
+<p>Now we&rsquo;ve seen how hierarchical modeling works in THREE. On the next pages, you&rsquo;ll get to try it.</p>
+<a href="../../docs/27/" class="Next__Page">Next: Page &nbsp;27&nbsp;-&nbsp;Exercise: Quadcopter</a>
+
+		</div>
+	</article>
+</main>
+
+                </div>
+                    <div class="sidebar">
+<h2 class="Side_Title">Workbook 4: 3D</h2>
+<p class="Side__Note">Pages:</p>
+<ul class="Side__List">
+    <li class="Side__Item Side__Unselected"><a href="../../">Index (CS559 Workbook 6 - 3D and Three.js)</a></li>
+        <li class="Side__Item Side__Unselected"> <a href="../../docs/01/">1: Introduction: Welcome to 3D </a></li>
+        <li class="Side__Item Side__Unselected"> <a href="../../docs/02/">2: Hello Triangle! (introduction to APIs) </a></li>
+        <li class="Side__Item Side__Unselected"> <a href="../../docs/03/">3: Comparing 3D APIs </a></li>
+        <li class="Side__Item Side__Unselected"> <a href="../../docs/04/">4: Some 3D Math </a></li>
+        <li class="Side__Item Side__Unselected"> <a href="../../docs/05/">5: Three.js preliminaries </a></li>
+        <li class="Side__Item Side__Unselected"> <a href="../../docs/06/">6: Basics of Three.js Programming </a></li>
+        <li class="Side__Item Side__Unselected"> <a href="../../docs/07/">7: Another three.js example </a></li>
+        <li class="Side__Item Side__Unselected"> <a href="../../docs/08/">8: Objects and Primitives </a></li>
+        <li class="Side__Item Side__Unselected"> <a href="../../docs/09/">9: Loading Models </a></li>
+        <li class="Side__Item Side__Unselected"> <a href="../../docs/10/">10: Transformation in Three.js </a></li>
+        <li class="Side__Item Side__Unselected"> <a href="../../docs/11/">11: Lights, Camera, Action! </a></li>
+        <li class="Side__Item Side__Unselected"> <a href="../../docs/12/">12: Viewing: from world to screen </a></li>
+        <li class="Side__Item Side__Unselected"> <a href="../../docs/13/">13: Camera Transformations </a></li>
+        <li class="Side__Item Side__Unselected"> <a href="../../docs/14/">14: Appearance (colors) </a></li>
+        <li class="Side__Item Side__Unselected"> <a href="../../docs/15/">15: Lights </a></li>
+        <li class="Side__Item Side__Unselected"> <a href="../../docs/16/">16: Materials </a></li>
+        <li class="Side__Item Side__Unselected"> <a href="../../docs/17/">17: Animation and THREE </a></li>
+        <li class="Side__Item Side__Unselected"> <a href="../../docs/18/">18: Snowman </a></li>
+        <li class="Side__Item Side__Unselected"> <a href="../../docs/19/">19: Space-Age Sculpture Museum </a></li>
+        <li class="Side__Item Side__Unselected"> <a href="../../docs/20/">20: Transformations in 3D </a></li>
+        <li class="Side__Item Side__Unselected"> <a href="../../docs/21/">21: Rotations in 3D </a></li>
+        <li class="Side__Item Side__Unselected"> <a href="../../docs/22/">22: Euler Angles Toys </a></li>
+        <li class="Side__Item Side__Unselected"> <a href="../../docs/23/">23: Axis Angle Representations </a></li>
+        <li class="Side__Item Side__Unselected"> <a href="../../docs/24/">24: Quaternions </a></li>
+        <li class="Side__Item Side__Unselected"> <a href="../../docs/25/">25: Rotations: Summary </a></li>
+        <li class="Side__Item Side__Selected"> 26: Hierarchical Modeling in THREE </li>
+        <li class="Side__Item Side__Unselected"> <a href="../../docs/27/">27: Exercise: Quadcopter </a></li>
+        <li class="Side__Item Side__Unselected"> <a href="../../docs/28/">28: Last Page (rubric) </a></li>
+        <li class="Side__Item Side__Unselected"><a href="../../storepanels/">Local Storage Interface</a></li>
+</ul>
+</div>
+</div>
+<a id="localstore-json-file"href="../../wb_localstore_save.json"></a>
+<script>
+     
+async function checkRootFile() {
+  try {
+    const response = await fetch('/wb_localstore_save.json', { method: 'HEAD' });
+    
+    if (!response.ok) {
+      throw new Error('File not found at root');
+    }
+  } catch (error) {
+    alert('Configuration Error: The file "wb_localstore_save.json" must be located at the root of the domain. Make sure that you are running your server from the Workbook directory.');
+    console.error('Root check failed:', error);
+  }
+}
+checkRootFile();
+     
+        const WORKBOOK_CONFIG = {
+            localstorename: "wbsp26",  
+            workbookId: "wbsp26_04",  
+            pageId:     "p26",            
+            savefilename: "wb_localstore_save.json",
+            savefilepath: "\/wb_localstore_save.json", 
+            sheetsURL: "https:\/\/script.google.com\/a\/macros\/wisc.edu\/s\/AKfycbzHki6o6swxZjbpZ4sYVMT5fqEjsPJtQJG440ouFr-pRy-q9Il4loO3Y9sP4tUsfFxSYg\/exec",
+            bookname2char: "04",
+            pageType: "uint64",
+            solution: false
+        };
+</script><script src="../../js/localstore.js"></script><script src="../../js/check-protocol.js"></script>
+    </body>
+</html>

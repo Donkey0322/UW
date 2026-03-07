@@ -1,0 +1,177 @@
+<!DOCTYPE html>
+<html>
+    
+<!-- CS559 Workbook Pages - page content &copy; 2026, Michael Gleicher -->
+<!-- This page is part of a Workbook developed for the 
+    CS559 Computer Graphics Class at the University of Wisconsin
+    https://graphics.cs.wisc.edu/Courses/559-sp2026/ -->
+    <head>
+        <meta charset="UTF-8">
+        <link rel="stylesheet" href="../../css/workbook.css">
+        <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/katex@0.16.9/dist/katex.min.css" integrity="sha384-n8MVd4RsNIU0tAv4ct0nTaAbDJwPJzDEaqSD1odI+WdtXRGWt2kTvGFasHpSy3SV" crossorigin="anonymous">
+        <script src="../../js/resizeIFrames.js"></script>
+    </head>
+    <body>
+        <div class="container container--outer"><div class="maincolumn">
+<main class="main" role="main">
+	<article class="post">
+		<header class="post__header"><h1 class="post__title">Page 8: Objects and Primitives</h1>
+		</header>
+		<div class="content post__content clearfix"><p>We&rsquo;ve seen how in three we create a scene and put objects in it. On this page, we consider what those objects are.</p>
+<p>In three.js, almost everything is an <code>Object3D</code>. This class is the parent of almost everything. Even <code>Scene</code> objects are a special type of <code>Object3D</code>. The objects that we see, cameras, and lights are all types of <code>Object3D</code>. This uniformity is one of the nice things in three&rsquo;s design: the <code>Object3D</code> class provides a lot of functionality.</p>
+<p><code>Object3D</code> objects can be built into hierarchies: <em>any</em> <code>Object3D</code> can be the parent of other objects. Three does not require special group objects, although there is a <code>Group</code> class (for making group objects that have no geometry themselves).</p>
+<h2 id="visible-objects">Visible Objects</h2>
+<p>I don&rsquo;t have a good word for the &ldquo;regular objects&rdquo; (things that aren&rsquo;t cameras or lights or other special things) that are the &ldquo;stuff&rdquo; we put in our world to look at.</p>
+<p>In three, most objects are made as collections of triangles. Three&rsquo;s terminology regarding this is somewhat confusing. In computer graphics, the term <em>mesh</em> is used to refer to a collection of related (usually connected) triangles. We&rsquo;ll learn more about meshes in the future. For now, we&rsquo;re focused on using them in three.</p>
+<p>In three.js, a collection of triangles is called a <em>Geometry</em>, and a <code>Mesh</code> is an <code>Object3D</code> that contains a Geometry and a <code>Material</code>. In other words, a <code>Mesh</code> is a graphics object that contains a <code>BufferGeometry</code>.</p>
+<p>The actual class name for a Geometry in three is <code>BufferGeometry</code>.</p>
+
+
+<div class="expandbox">
+<details class="myexpand">
+    <summary class="myexpand-head">The history of Geometry and Buffer Geometry</summary>
+    <div class="markdown-inner myexpand-content">
+      <p>There is some history here: in the past, three had a <code>Geometry</code> class that was different from <code>BufferGeometry</code>. However, <code>Geometry</code> was deprecated, and there is only <code>BufferGeometry</code> in modern versions of three. As the name implies, <code>BufferGeometry</code> is designed to store collections of triangles in &ldquo;buffers&rdquo; - efficient data structures designed to have memory layouts that are compatible with graphics hardware.</p>
+<p>From a class design perspective, this was a big loss. The original <code>Geometry</code> class was a very general representation that allowed us to explore many different aspects of mesh representation. <code>BufferGeometry</code> is designed to be an efficient connection to the graphics hardware.</p>
+
+    </div>
+</details>
+</div>
+<p>The <code>Mesh</code> is the closest thing to a &ldquo;primitive&rdquo; in three. Almost everything that we see in three will be a <code>Mesh</code>. Most of the built-in object types are built on top of <code>Mesh</code>. That is, they work by defining a set of triangles as a <code>BufferGeometry</code>.</p>
+<p>Here are several &ldquo;built-in&rdquo; object types from three (thanks to Gemini for making the display):</p>
+<div style="border: 2px solid black; padding: 0px 5px 0px 5px; margin: 0;border-radius: 5px;">
+    <a href="../../experiments/primitives/index.html" class="boxtitlelink">experiments/primitives/index.html</a>
+    <iframe
+        title="experiments/primitives/index.html"
+        src="../../experiments/primitives/index.html"
+        class="includebox includebox-standard"
+        width="100%"
+        height="100%"
+        scrolling="no"
+        frameborder="0"
+    ></iframe>
+</div>
+
+<p>Any one of these shapes can be created by creating a three object and adding it to a scene. If we look inside this program (I encourage you to do so), we can see that it has made a list of all the objects the program will create:</p>
+<div class="highlight"><div style="color:#272822;background-color:#fafafa;-moz-tab-size:4;-o-tab-size:4;tab-size:4;-webkit-text-size-adjust:none;">
+<table style="border-spacing:0;padding:0;margin:0;border:0;"><tr><td style="vertical-align:top;padding:0;margin:0;border:0;">
+<pre tabindex="0" style="color:#272822;background-color:#fafafa;-moz-tab-size:4;-o-tab-size:4;tab-size:4;-webkit-text-size-adjust:none;"><code><span style="white-space:pre;-webkit-user-select:none;user-select:none;margin-right:0.4em;padding:0 0.4em 0 0.4em;color:#7f7f7f">25
+</span><span style="white-space:pre;-webkit-user-select:none;user-select:none;margin-right:0.4em;padding:0 0.4em 0 0.4em;color:#7f7f7f">26
+</span><span style="white-space:pre;-webkit-user-select:none;user-select:none;margin-right:0.4em;padding:0 0.4em 0 0.4em;color:#7f7f7f">27
+</span><span style="white-space:pre;-webkit-user-select:none;user-select:none;margin-right:0.4em;padding:0 0.4em 0 0.4em;color:#7f7f7f">28
+</span><span style="white-space:pre;-webkit-user-select:none;user-select:none;margin-right:0.4em;padding:0 0.4em 0 0.4em;color:#7f7f7f">29
+</span><span style="white-space:pre;-webkit-user-select:none;user-select:none;margin-right:0.4em;padding:0 0.4em 0 0.4em;color:#7f7f7f">30
+</span><span style="white-space:pre;-webkit-user-select:none;user-select:none;margin-right:0.4em;padding:0 0.4em 0 0.4em;color:#7f7f7f">31
+</span><span style="white-space:pre;-webkit-user-select:none;user-select:none;margin-right:0.4em;padding:0 0.4em 0 0.4em;color:#7f7f7f">32
+</span><span style="white-space:pre;-webkit-user-select:none;user-select:none;margin-right:0.4em;padding:0 0.4em 0 0.4em;color:#7f7f7f">33
+</span><span style="white-space:pre;-webkit-user-select:none;user-select:none;margin-right:0.4em;padding:0 0.4em 0 0.4em;color:#7f7f7f">34
+</span><span style="white-space:pre;-webkit-user-select:none;user-select:none;margin-right:0.4em;padding:0 0.4em 0 0.4em;color:#7f7f7f">35
+</span><span style="white-space:pre;-webkit-user-select:none;user-select:none;margin-right:0.4em;padding:0 0.4em 0 0.4em;color:#7f7f7f">36
+</span><span style="white-space:pre;-webkit-user-select:none;user-select:none;margin-right:0.4em;padding:0 0.4em 0 0.4em;color:#7f7f7f">37
+</span><span style="white-space:pre;-webkit-user-select:none;user-select:none;margin-right:0.4em;padding:0 0.4em 0 0.4em;color:#7f7f7f">38
+</span></code></pre></td>
+<td style="vertical-align:top;padding:0;margin:0;border:0;;width:100%">
+<pre tabindex="0" style="color:#272822;background-color:#fafafa;-moz-tab-size:4;-o-tab-size:4;tab-size:4;-webkit-text-size-adjust:none;"><code class="language-javascript" data-lang="javascript"><span style="display:flex;"><span><span style="color:#00a8c8">const</span> <span style="color:#75af00">geoData</span> <span style="color:#f92672">=</span> <span style="color:#111">[</span>
+</span></span><span style="display:flex;"><span>    <span style="color:#111">{</span> <span style="color:#75af00">name</span><span style="color:#f92672">:</span> <span style="color:#d88200">&#39;Box&#39;</span><span style="color:#111">,</span> <span style="color:#75af00">geo</span><span style="color:#f92672">:</span> <span style="color:#00a8c8">new</span> <span style="color:#75af00">THREE</span><span style="color:#111">.</span><span style="color:#75af00">BoxGeometry</span><span style="color:#111">(</span><span style="color:#ae81ff">1</span><span style="color:#111">,</span> <span style="color:#ae81ff">1</span><span style="color:#111">,</span> <span style="color:#ae81ff">1</span><span style="color:#111">)</span> <span style="color:#111">},</span>
+</span></span><span style="display:flex;"><span>    <span style="color:#111">{</span> <span style="color:#75af00">name</span><span style="color:#f92672">:</span> <span style="color:#d88200">&#39;Sphere&#39;</span><span style="color:#111">,</span> <span style="color:#75af00">geo</span><span style="color:#f92672">:</span> <span style="color:#00a8c8">new</span> <span style="color:#75af00">THREE</span><span style="color:#111">.</span><span style="color:#75af00">SphereGeometry</span><span style="color:#111">(</span><span style="color:#ae81ff">0.7</span><span style="color:#111">,</span> <span style="color:#ae81ff">32</span><span style="color:#111">,</span> <span style="color:#ae81ff">32</span><span style="color:#111">)</span> <span style="color:#111">},</span>
+</span></span><span style="display:flex;"><span>    <span style="color:#111">{</span> <span style="color:#75af00">name</span><span style="color:#f92672">:</span> <span style="color:#d88200">&#39;Cylinder&#39;</span><span style="color:#111">,</span> <span style="color:#75af00">geo</span><span style="color:#f92672">:</span> <span style="color:#00a8c8">new</span> <span style="color:#75af00">THREE</span><span style="color:#111">.</span><span style="color:#75af00">CylinderGeometry</span><span style="color:#111">(</span><span style="color:#ae81ff">0.5</span><span style="color:#111">,</span> <span style="color:#ae81ff">0.5</span><span style="color:#111">,</span> <span style="color:#ae81ff">1</span><span style="color:#111">,</span> <span style="color:#ae81ff">32</span><span style="color:#111">)</span> <span style="color:#111">},</span>
+</span></span><span style="display:flex;"><span>    <span style="color:#111">{</span> <span style="color:#75af00">name</span><span style="color:#f92672">:</span> <span style="color:#d88200">&#39;Cone&#39;</span><span style="color:#111">,</span> <span style="color:#75af00">geo</span><span style="color:#f92672">:</span> <span style="color:#00a8c8">new</span> <span style="color:#75af00">THREE</span><span style="color:#111">.</span><span style="color:#75af00">ConeGeometry</span><span style="color:#111">(</span><span style="color:#ae81ff">0.6</span><span style="color:#111">,</span> <span style="color:#ae81ff">1</span><span style="color:#111">,</span> <span style="color:#ae81ff">32</span><span style="color:#111">)</span> <span style="color:#111">},</span>
+</span></span><span style="display:flex;"><span>    <span style="color:#111">{</span> <span style="color:#75af00">name</span><span style="color:#f92672">:</span> <span style="color:#d88200">&#39;Torus&#39;</span><span style="color:#111">,</span> <span style="color:#75af00">geo</span><span style="color:#f92672">:</span> <span style="color:#00a8c8">new</span> <span style="color:#75af00">THREE</span><span style="color:#111">.</span><span style="color:#75af00">TorusGeometry</span><span style="color:#111">(</span><span style="color:#ae81ff">0.5</span><span style="color:#111">,</span> <span style="color:#ae81ff">0.2</span><span style="color:#111">,</span> <span style="color:#ae81ff">16</span><span style="color:#111">,</span> <span style="color:#ae81ff">100</span><span style="color:#111">)</span> <span style="color:#111">},</span>
+</span></span><span style="display:flex;"><span>    <span style="color:#111">{</span> <span style="color:#75af00">name</span><span style="color:#f92672">:</span> <span style="color:#d88200">&#39;Knot&#39;</span><span style="color:#111">,</span> <span style="color:#75af00">geo</span><span style="color:#f92672">:</span> <span style="color:#00a8c8">new</span> <span style="color:#75af00">THREE</span><span style="color:#111">.</span><span style="color:#75af00">TorusKnotGeometry</span><span style="color:#111">(</span><span style="color:#ae81ff">0.4</span><span style="color:#111">,</span> <span style="color:#ae81ff">0.15</span><span style="color:#111">,</span> <span style="color:#ae81ff">100</span><span style="color:#111">,</span> <span style="color:#ae81ff">16</span><span style="color:#111">)</span> <span style="color:#111">},</span>
+</span></span><span style="display:flex;"><span>    <span style="color:#111">{</span> <span style="color:#75af00">name</span><span style="color:#f92672">:</span> <span style="color:#d88200">&#39;Dodeca&#39;</span><span style="color:#111">,</span> <span style="color:#75af00">geo</span><span style="color:#f92672">:</span> <span style="color:#00a8c8">new</span> <span style="color:#75af00">THREE</span><span style="color:#111">.</span><span style="color:#75af00">DodecahedronGeometry</span><span style="color:#111">(</span><span style="color:#ae81ff">0.7</span><span style="color:#111">)</span> <span style="color:#111">},</span>
+</span></span><span style="display:flex;"><span>    <span style="color:#111">{</span> <span style="color:#75af00">name</span><span style="color:#f92672">:</span> <span style="color:#d88200">&#39;Icosa&#39;</span><span style="color:#111">,</span> <span style="color:#75af00">geo</span><span style="color:#f92672">:</span> <span style="color:#00a8c8">new</span> <span style="color:#75af00">THREE</span><span style="color:#111">.</span><span style="color:#75af00">IcosahedronGeometry</span><span style="color:#111">(</span><span style="color:#ae81ff">0.7</span><span style="color:#111">)</span> <span style="color:#111">},</span>
+</span></span><span style="display:flex;"><span>    <span style="color:#111">{</span> <span style="color:#75af00">name</span><span style="color:#f92672">:</span> <span style="color:#d88200">&#39;Octa&#39;</span><span style="color:#111">,</span> <span style="color:#75af00">geo</span><span style="color:#f92672">:</span> <span style="color:#00a8c8">new</span> <span style="color:#75af00">THREE</span><span style="color:#111">.</span><span style="color:#75af00">OctahedronGeometry</span><span style="color:#111">(</span><span style="color:#ae81ff">0.7</span><span style="color:#111">)</span> <span style="color:#111">},</span>
+</span></span><span style="display:flex;"><span>    <span style="color:#111">{</span> <span style="color:#75af00">name</span><span style="color:#f92672">:</span> <span style="color:#d88200">&#39;Capsule&#39;</span><span style="color:#111">,</span> <span style="color:#75af00">geo</span><span style="color:#f92672">:</span> <span style="color:#00a8c8">new</span> <span style="color:#75af00">THREE</span><span style="color:#111">.</span><span style="color:#75af00">CapsuleGeometry</span><span style="color:#111">(</span><span style="color:#ae81ff">0.4</span><span style="color:#111">,</span> <span style="color:#ae81ff">0.6</span><span style="color:#111">,</span> <span style="color:#ae81ff">4</span><span style="color:#111">,</span> <span style="color:#ae81ff">16</span><span style="color:#111">)</span> <span style="color:#111">},</span>
+</span></span><span style="display:flex;"><span>    <span style="color:#111">{</span> <span style="color:#75af00">name</span><span style="color:#f92672">:</span> <span style="color:#d88200">&#39;Ring&#39;</span><span style="color:#111">,</span> <span style="color:#75af00">geo</span><span style="color:#f92672">:</span> <span style="color:#00a8c8">new</span> <span style="color:#75af00">THREE</span><span style="color:#111">.</span><span style="color:#75af00">RingGeometry</span><span style="color:#111">(</span><span style="color:#ae81ff">0.3</span><span style="color:#111">,</span> <span style="color:#ae81ff">0.7</span><span style="color:#111">,</span> <span style="color:#ae81ff">32</span><span style="color:#111">)</span> <span style="color:#111">},</span>
+</span></span><span style="display:flex;"><span>    <span style="color:#111">{</span> <span style="color:#75af00">name</span><span style="color:#f92672">:</span> <span style="color:#d88200">&#39;Plane&#39;</span><span style="color:#111">,</span> <span style="color:#75af00">geo</span><span style="color:#f92672">:</span> <span style="color:#00a8c8">new</span> <span style="color:#75af00">THREE</span><span style="color:#111">.</span><span style="color:#75af00">PlaneGeometry</span><span style="color:#111">(</span><span style="color:#ae81ff">1</span><span style="color:#111">,</span> <span style="color:#ae81ff">1</span><span style="color:#111">)</span> <span style="color:#111">}</span>
+</span></span><span style="display:flex;"><span><span style="color:#111">];</span></span></span></code></pre></td></tr></table>
+</div>
+</div>
+<p>You can see that each kind of object is created by making a new instance.</p>
+<p>The <code>Geometry</code> (the mesh, or collection of triangles) is defined when the object is created. Typically, this is done once when the object is created: to change the object or move it around, we transform it. Many of the three objects provide the ability to re-create their underlying geometry, so if you want to change a parameter (like the thickness of the <code>Knot</code> or the height of the <code>Cone</code>), you can rebuild the object. But in general, this is an expensive operation.</p>
+<p>As a preview of things to come: the collection of triangles needs to be built into data structures that can be efficiently passed to the graphics hardware, and transferred to the hardware (so it is in the graphics memory). Therefore, we don&rsquo;t want to change it often. This is true even if you want to make a small change to the collection of triangles.</p>
+<h2 id="meshes">Meshes</h2>
+<p>A three <code>Mesh</code> pairs a <code>BufferGeometry</code> with a <code>Material</code>.. You can think of this as: in order to have an object in the world, it needs to have a shape (as a collection of triangles), and it needs to have the &ldquo;stuff&rdquo; it is made out of in order to determine how it will appear.</p>
+<p>A <code>Mesh</code> (and any object, like the built-in shapes) is a subclass (or kind) of <code>Object3D</code>. So all of the <code>Object3D</code> functionality is available. For example, each <code>Object3D</code> holds a transformation that relates it to its parent object. This also implies that any <code>Object3D</code> can have a parent object (so we can build a hierarchy).</p>
+<h2 id="key-points">Key Points</h2>
+<p>On this page we learned a bit about the geometric objects we can make in three.</p>
+<ol>
+<li>We use <code>Mesh</code> objects that pair a <code>BufferGeometry</code> with a <code>Material</code></li>
+<li>We generally try to make the geometry (triangle collection) at the beginning and not change it.</li>
+<li>Three&rsquo;s built-in shapes are generally types of meshes - they just make their geometry at construction time.</li>
+</ol>
+<a href="../../docs/09/" class="Next__Page">Next: Page &nbsp;9&nbsp;-&nbsp;Loading Models</a>
+
+		</div>
+	</article>
+</main>
+
+                </div>
+                    <div class="sidebar">
+<h2 class="Side_Title">Workbook 4: 3D</h2>
+<p class="Side__Note">Pages:</p>
+<ul class="Side__List">
+    <li class="Side__Item Side__Unselected"><a href="../../">Index (CS559 Workbook 6 - 3D and Three.js)</a></li>
+        <li class="Side__Item Side__Unselected"> <a href="../../docs/01/">1: Introduction: Welcome to 3D </a></li>
+        <li class="Side__Item Side__Unselected"> <a href="../../docs/02/">2: Hello Triangle! (introduction to APIs) </a></li>
+        <li class="Side__Item Side__Unselected"> <a href="../../docs/03/">3: Comparing 3D APIs </a></li>
+        <li class="Side__Item Side__Unselected"> <a href="../../docs/04/">4: Some 3D Math </a></li>
+        <li class="Side__Item Side__Unselected"> <a href="../../docs/05/">5: Three.js preliminaries </a></li>
+        <li class="Side__Item Side__Unselected"> <a href="../../docs/06/">6: Basics of Three.js Programming </a></li>
+        <li class="Side__Item Side__Unselected"> <a href="../../docs/07/">7: Another three.js example </a></li>
+        <li class="Side__Item Side__Selected"> 8: Objects and Primitives </li>
+        <li class="Side__Item Side__Unselected"> <a href="../../docs/09/">9: Loading Models </a></li>
+        <li class="Side__Item Side__Unselected"> <a href="../../docs/10/">10: Transformation in Three.js </a></li>
+        <li class="Side__Item Side__Unselected"> <a href="../../docs/11/">11: Lights, Camera, Action! </a></li>
+        <li class="Side__Item Side__Unselected"> <a href="../../docs/12/">12: Viewing: from world to screen </a></li>
+        <li class="Side__Item Side__Unselected"> <a href="../../docs/13/">13: Camera Transformations </a></li>
+        <li class="Side__Item Side__Unselected"> <a href="../../docs/14/">14: Appearance (colors) </a></li>
+        <li class="Side__Item Side__Unselected"> <a href="../../docs/15/">15: Lights </a></li>
+        <li class="Side__Item Side__Unselected"> <a href="../../docs/16/">16: Materials </a></li>
+        <li class="Side__Item Side__Unselected"> <a href="../../docs/17/">17: Animation and THREE </a></li>
+        <li class="Side__Item Side__Unselected"> <a href="../../docs/18/">18: Snowman </a></li>
+        <li class="Side__Item Side__Unselected"> <a href="../../docs/19/">19: Space-Age Sculpture Museum </a></li>
+        <li class="Side__Item Side__Unselected"> <a href="../../docs/20/">20: Transformations in 3D </a></li>
+        <li class="Side__Item Side__Unselected"> <a href="../../docs/21/">21: Rotations in 3D </a></li>
+        <li class="Side__Item Side__Unselected"> <a href="../../docs/22/">22: Euler Angles Toys </a></li>
+        <li class="Side__Item Side__Unselected"> <a href="../../docs/23/">23: Axis Angle Representations </a></li>
+        <li class="Side__Item Side__Unselected"> <a href="../../docs/24/">24: Quaternions </a></li>
+        <li class="Side__Item Side__Unselected"> <a href="../../docs/25/">25: Rotations: Summary </a></li>
+        <li class="Side__Item Side__Unselected"> <a href="../../docs/26/">26: Hierarchical Modeling in THREE </a></li>
+        <li class="Side__Item Side__Unselected"> <a href="../../docs/27/">27: Exercise: Quadcopter </a></li>
+        <li class="Side__Item Side__Unselected"> <a href="../../docs/28/">28: Last Page (rubric) </a></li>
+        <li class="Side__Item Side__Unselected"><a href="../../storepanels/">Local Storage Interface</a></li>
+</ul>
+</div>
+</div>
+<a id="localstore-json-file"href="../../wb_localstore_save.json"></a>
+<script>
+     
+async function checkRootFile() {
+  try {
+    const response = await fetch('/wb_localstore_save.json', { method: 'HEAD' });
+    
+    if (!response.ok) {
+      throw new Error('File not found at root');
+    }
+  } catch (error) {
+    alert('Configuration Error: The file "wb_localstore_save.json" must be located at the root of the domain. Make sure that you are running your server from the Workbook directory.');
+    console.error('Root check failed:', error);
+  }
+}
+checkRootFile();
+     
+        const WORKBOOK_CONFIG = {
+            localstorename: "wbsp26",  
+            workbookId: "wbsp26_04",  
+            pageId:     "p08",            
+            savefilename: "wb_localstore_save.json",
+            savefilepath: "\/wb_localstore_save.json", 
+            sheetsURL: "https:\/\/script.google.com\/a\/macros\/wisc.edu\/s\/AKfycbzHki6o6swxZjbpZ4sYVMT5fqEjsPJtQJG440ouFr-pRy-q9Il4loO3Y9sP4tUsfFxSYg\/exec",
+            bookname2char: "04",
+            pageType: "uint64",
+            solution: false
+        };
+</script><script src="../../js/localstore.js"></script><script src="../../js/check-protocol.js"></script>
+    </body>
+</html>

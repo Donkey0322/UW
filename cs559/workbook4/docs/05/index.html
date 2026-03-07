@@ -1,0 +1,257 @@
+<!DOCTYPE html>
+<html>
+    
+<!-- CS559 Workbook Pages - page content &copy; 2026, Michael Gleicher -->
+<!-- This page is part of a Workbook developed for the 
+    CS559 Computer Graphics Class at the University of Wisconsin
+    https://graphics.cs.wisc.edu/Courses/559-sp2026/ -->
+    <head>
+        <meta charset="UTF-8">
+        <link rel="stylesheet" href="../../css/workbook.css">
+        <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/katex@0.16.9/dist/katex.min.css" integrity="sha384-n8MVd4RsNIU0tAv4ct0nTaAbDJwPJzDEaqSD1odI+WdtXRGWt2kTvGFasHpSy3SV" crossorigin="anonymous">
+        <script src="../../js/resizeIFrames.js"></script>
+    </head>
+    <body>
+        <div class="container container--outer"><div class="maincolumn">
+<main class="main" role="main">
+	<article class="post">
+		<header class="post__header"><h1 class="post__title">Page 5: Three.js preliminaries</h1>
+		</header>
+		<div class="content post__content clearfix"><p>On this page, we&rsquo;ll just deal with the mechanics of using the THREE.js library, and some of the issues specific to using the library in the way we&rsquo;ve been programming in class.</p>
+<p>There are a few reasons why Three is different from using the APIs we&rsquo;ve used so far&hellip;</p>
+<ol>
+<li>Three is an external library that we need to load in as a JavaScript module (in contrast with using built-in APIs). This will force us to confront how JavaScript deals with modules, and how the browser can help us load them from different places.</li>
+<li>Three uses a variety of JavaScript programming conventions that might seem a little weird at first. But once you get used to them, they make programming using a complex API much easier.</li>
+<li>Three is a pretty big API with lots of features and parts. While we want you to focus on learning the graphics concepts, you will need to deal with the API in order to practice them.</li>
+</ol>
+<h2 id="readings-about-threejs">Readings About Three.JS</h2>
+<p>Over the course of this assignment, you will probably need to read some of the <a href="https://threejs.org/docs" target="_blank">THREE.js Documentation (current)</a>. When you wonder what you can do with a class like <code>BufferGeometry</code>, or what a function like <code>DataTextureLoader.load</code> does, this is the place to look.</p>
+<p><strong>Learning THREE:</strong>
+The official documentation can be found <a href="https://threejs.org/docs" target="_blank">here</a>. This is mainly a reference. Once you get started, you can look up the details of the things you need.</p>
+
+
+<div class="expandbox">
+<details class="myexpand">
+    <summary class="myexpand-head">A Note on THREE versions</summary>
+    <div class="markdown-inner myexpand-content">
+      <p>In class, we use the same version of THREE for the whole semester to avoid switching versions in the middle. That way the workbooks all use the same, consistent version.</p>
+<p>For Spring 2026, we chose version r180. This is already not the most recent release (you can see what changed on the <a href="https://github.com/mrdoob/three.js/releases">THREE Releases Page</a>). The differences probably do not matter for class.</p>
+
+    </div>
+</details>
+</div>
+<p>Be warned: a lot of the fancier stuff may not make sense until we&rsquo;ve talked about what is happening &ldquo;under the hood&rdquo;. The documentation dives into details quite quickly. The workbook is designed to guide you through the basics. We suggest you use the official documentation as a reference to get the details as you need them.</p>
+<p>The workbook and lectures should give you enough of an idea of how THREE works to complete the workbook, but you might find it helpful to see other materials or examples. The workbook&rsquo;s version of the library does not include THREE.js in its entirety, mostly excluding many of the examples. We only included enough to get you through the workbooks. You can download the entire library if you wish, but please don&rsquo;t add it to your git repo if you do.</p>
+<p>While there are a lot of THREE resources around the web, and the API documentation is pretty complete, things tend not to be that well-organized or beginner-friendly. If you find good additional resources, please post them on Piazza. Here are some things I found useful (if you find others, post them on Piazza!):</p>
+<ul>
+<li>
+<p><a href="https://threejs.org/manual/#en/creating-a-scene" target="_blank">THREE.js Getting Started</a> - Shows you the minimal steps for creating a scene with THREE. It&rsquo;s a bit redundant with this workbook, but seeing things in someone else&rsquo;s words may be useful.</p>
+</li>
+<li>
+<p><a href="https://medium.com/@benjamin.c.coleman/the-beginners-guide-to-beginning-three-js-c36b8947c2aa" target="_blank">THREE.js Tutorial</a> - This is very similar to the way we&rsquo;ll introduce things in this workbook. Read this to see our topics explained in different words.</p>
+</li>
+<li>
+<p><a href="https://tympanus.net/codrops/2016/04/26/the-aviator-animating-basic-3d-scene-threejs/" target="_blank">Aviator Game</a> - This is a complicated example that builds things up from scratch. It&rsquo;s a bit of a fancy application to start with, but you can see how the author builds something pretty cool using the pieces we&rsquo;ll learn about.</p>
+</li>
+<li>
+<p><a href="https://discoverthreejs.com/" target="_blank">Discover ThreeJS</a> - This is an online textbook that walks through learning THREE, and does a nice job of connecting to the graphics background (in places). In particular, the <a href="https://discoverthreejs.com/book/first-steps/built-in-geometries/" target="_blank">the threejs built-in geometry tutorial (with train)</a> talks about using the built-in geometries, and <a href="https://discoverthreejs.com/book/first-steps/transformations/" target="_blank">the threejs transformations tutorial</a> discusses transformations.</p>
+</li>
+</ul>
+<h2 id="accessing-threejs">Accessing Three.js</h2>
+<p>Here is the spinning cube again:</p>
+<div style="border: 2px solid black; padding: 0px 5px 0px 5px; margin: 0;border-radius: 5px;">
+    <a href="../../multiplepages/eg-three-check.html" class="boxtitlelink">multiplepages/eg-three-check.html</a>
+    <iframe
+        title="multiplepages/eg-three-check.html"
+        src="../../multiplepages/eg-three-check.html"
+        class="includebox includebox-standard"
+        width="100%"
+        height="100%"
+        scrolling="no"
+        frameborder="0"
+    ></iframe>
+</div>
+
+<p>On this page, we&rsquo;ll focus on some of the &ldquo;non-graphics&rdquo; aspects of the program. The program is &ldquo;eg-three-check.js&rdquo; (look at it in VS Code, not in the browser) if you want to see the whole thing. We&rsquo;ll walk through it line by line.</p>
+<p>The first thing we need to consider is how we &ldquo;load&rdquo; and refer to three.</p>
+<div class="highlight"><pre tabindex="0" style="color:#272822;background-color:#fafafa;-moz-tab-size:4;-o-tab-size:4;tab-size:4;-webkit-text-size-adjust:none;"><code class="language-js" data-lang="js"><span style="display:flex;"><span><span style="color:#00a8c8">import</span> <span style="color:#f92672">*</span> <span style="color:#75af00">as</span> <span style="color:#75af00">T</span> <span style="color:#75af00">from</span> <span style="color:#d88200">&#34;three&#34;</span><span style="color:#111">;</span></span></span></code></pre></div>
+<p>This statement imports three into the namespace of our program as the symbol <code>T</code>. For the rest of the file, I can refer to <code>T</code> to access the three library. You can think of <code>T</code> like an object (with methods and member variables), but it is really a special kind of thing (a module) that just happens to use similar syntax to an object. I could have used any symbol I wanted. I chose <code>T</code> since it is compact. This was very important when I wanted to project code on a small screen. Sometimes, I prefer to use a more descriptive symbol.</p>
+<p>The <code>*</code> is a wildcard. It means we want to import everything from the module. The <code>T</code> symbol has access to everything.</p>
+<p>The <code>&quot;three&quot;</code> tells the import what to load, and where to load it from. However, you might notice that it doesn&rsquo;t give much information. Typically, the &ldquo;from&rdquo; target gives a complete specification, but here we just give the &ldquo;bare&rdquo; name. (&ldquo;Bare&rdquo; is a technical term: JavaScript calls this a &ldquo;bare&rdquo; specifier.) With a bare specifier, something else is responsible for resolving what it is. In our case, we will use the web browser: the HTML file that loads this JavaScript file will set things up using a technique called <code>importmap.</code></p>
+<p>If you look at the HTML file that loads the JavaScript (it&rsquo;s <a href="../../multiplepages/eg-three-check.html" class="for_students">multiplepages/eg-three-check.html</a>
+), which you might prefer to open in your IDE, you will see the lines:</p>
+<div class="highlight"><pre tabindex="0" style="color:#272822;background-color:#fafafa;-moz-tab-size:4;-o-tab-size:4;tab-size:4;-webkit-text-size-adjust:none;"><code class="language-html" data-lang="html"><span style="display:flex;"><span><span style="color:#111">&lt;</span><span style="color:#f92672">script</span> <span style="color:#75af00">type</span><span style="color:#f92672">=</span><span style="color:#d88200">&#34;importmap&#34;</span><span style="color:#111">&gt;</span>
+</span></span><span style="display:flex;"><span>      <span style="color:#111">{</span>
+</span></span><span style="display:flex;"><span>          <span style="color:#d88200">&#34;imports&#34;</span><span style="color:#f92672">:</span> <span style="color:#111">{</span>
+</span></span><span style="display:flex;"><span>              <span style="color:#d88200">&#34;three&#34;</span><span style="color:#f92672">:</span> <span style="color:#d88200">&#34;https://unpkg.com/three@0.180.0/build/three.module.js&#34;</span><span style="color:#111">,</span>
+</span></span><span style="display:flex;"><span>              <span style="color:#d88200">&#34;three/&#34;</span><span style="color:#f92672">:</span> <span style="color:#d88200">&#34;https://unpkg.com/three@0.180.0/&#34;</span>
+</span></span><span style="display:flex;"><span>         <span style="color:#111">}</span>
+</span></span><span style="display:flex;"><span>      <span style="color:#111">}</span>
+</span></span><span style="display:flex;"><span><span style="color:#111">&lt;/</span><span style="color:#f92672">script</span><span style="color:#111">&gt;</span></span></span></code></pre></div>
+<p>The actual importmap includes some other things as well - but I want to focus on three.</p>
+<p>What this tells the browser is that when a JavaScript program asks for a module named &ldquo;three&rdquo;, it should access it from the path <a href="https://unpkg.com/three@0.180.0/build/three.module.js">https://unpkg.com/three@0.180.0/build/three.module.js</a>. This fetches three from the web (using the unpkg content delivery network). The first line &ldquo;three&rdquo; gives us the main library file. The second line &ldquo;three/&rdquo; allows us to access other parts of the library if we need them.</p>
+<p>Internally, three requires importmaps so it can refer to its different pieces. See <a href="https://sbcode.net/threejs/importmap/">Using Import Maps</a> for more details.</p>
+<p>There are some catches here. One is that our JavaScript program only knows what and where three is because the HTML page that loads it tells us. That means the program will only work if it is loaded by something that provides that information. For example, if you load the JavaScript file into VSCode, VSCode won&rsquo;t know what &ldquo;three&rdquo; means unless we tell it, so you won&rsquo;t get hints and type checking. To tell it, we provide VSCode with a &ldquo;jsconfig.json&rdquo; file (we&rsquo;ve included it as part of the workbook). This way we can use the type information that three provides so we can use the TypeScript type checker (see <a href="https://cs559.github.io/559Tutorials/javascript/typed-js/" target="_blank">Typed JavaScript and CS559</a>). We&rsquo;ve included the type information as part of the workbook.</p>
+<h2 id="three-and-html">THREE and HTML</h2>
+<p>THREE actually draws on a Canvas element. HTML Canvas elements provide multiple APIs to allow drawing on them in different ways. In earlier workbooks, we used <code>getContext</code> to get the 2D Canvas API. Internally three will access the appropriate &ldquo;context&rdquo; (or API) to draw on it in 3D.</p>
+<p>By default, THREE will create the canvas element for us. If it does, we need to put it on the web page. We can do this using the following code:</p>
+<div class="highlight"><div style="color:#272822;background-color:#fafafa;-moz-tab-size:4;-o-tab-size:4;tab-size:4;-webkit-text-size-adjust:none;">
+<table style="border-spacing:0;padding:0;margin:0;border:0;"><tr><td style="vertical-align:top;padding:0;margin:0;border:0;">
+<pre tabindex="0" style="color:#272822;background-color:#fafafa;-moz-tab-size:4;-o-tab-size:4;tab-size:4;-webkit-text-size-adjust:none;"><code><span style="white-space:pre;-webkit-user-select:none;user-select:none;margin-right:0.4em;padding:0 0.4em 0 0.4em;color:#7f7f7f">15
+</span><span style="white-space:pre;-webkit-user-select:none;user-select:none;margin-right:0.4em;padding:0 0.4em 0 0.4em;color:#7f7f7f">16
+</span><span style="white-space:pre;-webkit-user-select:none;user-select:none;margin-right:0.4em;padding:0 0.4em 0 0.4em;color:#7f7f7f">17
+</span></code></pre></td>
+<td style="vertical-align:top;padding:0;margin:0;border:0;;width:100%">
+<pre tabindex="0" style="color:#272822;background-color:#fafafa;-moz-tab-size:4;-o-tab-size:4;tab-size:4;-webkit-text-size-adjust:none;"><code class="language-javascript" data-lang="javascript"><span style="display:flex;"><span><span style="color:#00a8c8">let</span> <span style="color:#75af00">renderer</span> <span style="color:#f92672">=</span> <span style="color:#00a8c8">new</span> <span style="color:#75af00">T</span><span style="color:#111">.</span><span style="color:#75af00">WebGLRenderer</span><span style="color:#111">();</span>
+</span></span><span style="display:flex;"><span><span style="color:#75af00">renderer</span><span style="color:#111">.</span><span style="color:#75af00">setSize</span><span style="color:#111">(</span><span style="color:#ae81ff">200</span><span style="color:#111">,</span> <span style="color:#ae81ff">200</span><span style="color:#111">);</span>
+</span></span><span style="display:flex;"><span><span style="color:#111">document</span><span style="color:#111">.</span><span style="color:#75af00">getElementById</span><span style="color:#111">(</span><span style="color:#d88200">&#34;div1&#34;</span><span style="color:#111">).</span><span style="color:#75af00">appendChild</span><span style="color:#111">(</span><span style="color:#75af00">renderer</span><span style="color:#111">.</span><span style="color:#75af00">domElement</span><span style="color:#111">);</span></span></span></code></pre></td></tr></table>
+</div>
+</div>
+<p>This creates a <code>WebGLRenderer</code> object, which has a property that is an <code>HTMLCanvasElement</code> (where the drawing will happen). The call to <code>setSize</code> sets the size of the Canvas (in HTML pixels). The last line finds a container element called <code>three1</code> (it&rsquo;s a <code>&lt;div&gt;</code>) that we put into the HTML where we want to put the newly created canvas and inserts it into the container.</p>
+<p>The <code>WebGLRenderer</code> object is the object that will take care of drawing for us. We&rsquo;ll see it more later.</p>
+<p>If we had a Canvas already, we could tell THREE to use it instead. So here is a Canvas in HTML:</p>
+<p>
+
+<div id="box-04-05-01" style="border: 2px solid black; padding: 0px 5px 0px 5px; margin: 0;border-radius: 5px;">
+    <span class="boxframename">04-05-01</span>&nbsp;
+    <input type="checkbox" id="check-04-05-01">
+    &nbsp;<span class="boxframekind tooltip-trigger">view<span class="tooltip-box" style="text-align:left">
+Kinds of boxes:<br>
+<span style="color: yellow;"><b>view</b> - look at the box and experiment with it</span><br/>
+<span ><b>examine</b> - look at the code for the box</span><br/>
+<span ><b>edit</b> - change the box's content</span><br/>
+<span ><b>rubric</b> - several steps are suggested in the rubric</span>
+<span ><b>page</b> - form elements on page in rubric</span><br/>
+</span></span>&nbsp;&nbsp;
+        <a href=../../for_students/04-05-01.html class="boxtitlelink">04-05-01.html</a>
+        &nbsp;&nbsp;<a href="../../for_students/04-05-01.js" class="boxtitlelink">04-05-01.js</a>
+    <iframe
+        title="eg-three-cube"
+        src="../../for_students/04-05-01.html"
+        class="includebox includebox-standard"
+        width="100%"
+        height="100%"
+        scrolling="no"
+        frameborder="0"
+        id="box-iframe-04-05-01"
+    ></iframe>
+</div></p>
+<p>And the code looks like:</p>
+<div class="highlight"><div style="color:#272822;background-color:#fafafa;-moz-tab-size:4;-o-tab-size:4;tab-size:4;-webkit-text-size-adjust:none;">
+<table style="border-spacing:0;padding:0;margin:0;border:0;"><tr><td style="vertical-align:top;padding:0;margin:0;border:0;">
+<pre tabindex="0" style="color:#272822;background-color:#fafafa;-moz-tab-size:4;-o-tab-size:4;tab-size:4;-webkit-text-size-adjust:none;"><code><span style="white-space:pre;-webkit-user-select:none;user-select:none;margin-right:0.4em;padding:0 0.4em 0 0.4em;color:#7f7f7f">18
+</span><span style="white-space:pre;-webkit-user-select:none;user-select:none;margin-right:0.4em;padding:0 0.4em 0 0.4em;color:#7f7f7f">19
+</span><span style="white-space:pre;-webkit-user-select:none;user-select:none;margin-right:0.4em;padding:0 0.4em 0 0.4em;color:#7f7f7f">20
+</span><span style="white-space:pre;-webkit-user-select:none;user-select:none;margin-right:0.4em;padding:0 0.4em 0 0.4em;color:#7f7f7f">21
+</span><span style="white-space:pre;-webkit-user-select:none;user-select:none;margin-right:0.4em;padding:0 0.4em 0 0.4em;color:#7f7f7f">22
+</span><span style="white-space:pre;-webkit-user-select:none;user-select:none;margin-right:0.4em;padding:0 0.4em 0 0.4em;color:#7f7f7f">23
+</span></code></pre></td>
+<td style="vertical-align:top;padding:0;margin:0;border:0;;width:100%">
+<pre tabindex="0" style="color:#272822;background-color:#fafafa;-moz-tab-size:4;-o-tab-size:4;tab-size:4;-webkit-text-size-adjust:none;"><code class="language-javascript" data-lang="javascript"><span style="display:flex;"><span><span style="color:#00a8c8">let</span> <span style="color:#75af00">canvas</span> <span style="color:#f92672">=</span> <span style="color:#111">document</span><span style="color:#111">.</span><span style="color:#75af00">getElementById</span><span style="color:#111">(</span><span style="color:#d88200">&#34;canvas1&#34;</span><span style="color:#111">);</span>
+</span></span><span style="display:flex;"><span><span style="color:#00a8c8">if</span> <span style="color:#111">(</span><span style="color:#f92672">!</span><span style="color:#111">(</span><span style="color:#75af00">canvas</span> <span style="color:#00a8c8">instanceof</span> <span style="color:#75af00">HTMLCanvasElement</span><span style="color:#111">))</span>
+</span></span><span style="display:flex;"><span>  <span style="color:#00a8c8">throw</span> <span style="color:#00a8c8">new</span> <span style="color:#111">Error</span><span style="color:#111">(</span><span style="color:#d88200">&#34;Canvas is not HTML Element&#34;</span><span style="color:#111">);</span>
+</span></span><span style="display:flex;"><span>
+</span></span><span style="display:flex;"><span><span style="color:#75715e">// Set up the renderer, which will create the Canvas for us
+</span></span></span><span style="display:flex;"><span><span style="color:#00a8c8">let</span> <span style="color:#75af00">renderer</span> <span style="color:#f92672">=</span> <span style="color:#00a8c8">new</span> <span style="color:#75af00">T</span><span style="color:#111">.</span><span style="color:#75af00">WebGLRenderer</span><span style="color:#111">({</span> <span style="color:#75af00">canvas</span><span style="color:#f92672">:</span> <span style="color:#75af00">canvas</span> <span style="color:#111">});</span></span></span></code></pre></td></tr></table>
+</div>
+</div>
+<p>Basically, we have to find the Canvas and pass it to the constructor of the renderer. Notice how we check to make sure the canvas really is a Canvas. We have to do this because it could be any other type of element or even <code>undefined</code> if no such element exists on the webpage.</p>
+<p>You can view the full code in 
+<a href="../../for_students/04-05-01.js" class="box-html" data-tag="eg-three-cube">04-05-01.js</a>
+ (<a href="../../for_students/04-05-01.html" class="box-html" data-tag="eg-three-cube">04-05-01.html</a>).</p>
+<h2 id="parameter-passing">Parameter Passing</h2>
+<p>There is one subtle thing here that is a common paradigm in THREE programming (in fact, in JavaScript programming in general). Note how we pass the parameters to the <code>WebGLRenderer</code> constructor as an object <code>{&quot;canvas&quot;:canvas}</code>. Since JavaScript doesn&rsquo;t support keyword arguments (like Python), we need some mechanism for specifying the parameters we want, without having to include the parameters that should take default values. So instead of passing a list of parameters, we pass an object that contains all of the parameters we want to control.</p>
+<p>For example, suppose we have a function like:</p>
+<div class="highlight"><pre tabindex="0" style="color:#272822;background-color:#fafafa;-moz-tab-size:4;-o-tab-size:4;tab-size:4;-webkit-text-size-adjust:none;"><code class="language-js" data-lang="js"><span style="display:flex;"><span><span style="color:#00a8c8">function</span> <span style="color:#75af00">foo</span><span style="color:#111">(</span><span style="color:#75af00">a</span> <span style="color:#f92672">=</span> <span style="color:#ae81ff">1</span><span style="color:#111">,</span> <span style="color:#75af00">b</span> <span style="color:#f92672">=</span> <span style="color:#ae81ff">2</span><span style="color:#111">,</span> <span style="color:#75af00">c</span> <span style="color:#f92672">=</span> <span style="color:#ae81ff">3</span><span style="color:#111">,</span> <span style="color:#75af00">d</span> <span style="color:#f92672">=</span> <span style="color:#ae81ff">4</span><span style="color:#111">)</span> <span style="color:#111">{</span>
+</span></span><span style="display:flex;"><span>  <span style="color:#75715e">// do something with a, b, c and d
+</span></span></span><span style="display:flex;"><span><span style="color:#111">}</span></span></span></code></pre></div>
+<p>and we want to call it with the default parameters for everything except <code>d</code>. In this case, we&rsquo;re stuck. If we wanted <code>d=7</code>, we would need to write <code>foo(1,2,3,7)</code>. If this were Python, we could write <code>foo(d=7)</code>, but it&rsquo;s not. So instead we define the function to take one object that holds the parameters:</p>
+<div class="highlight"><pre tabindex="0" style="color:#272822;background-color:#fafafa;-moz-tab-size:4;-o-tab-size:4;tab-size:4;-webkit-text-size-adjust:none;"><code class="language-js" data-lang="js"><span style="display:flex;"><span><span style="color:#00a8c8">function</span> <span style="color:#75af00">foo</span><span style="color:#111">(</span><span style="color:#75af00">object</span><span style="color:#111">)</span> <span style="color:#111">{</span>
+</span></span><span style="display:flex;"><span>  <span style="color:#00a8c8">let</span> <span style="color:#75af00">a</span> <span style="color:#f92672">=</span> <span style="color:#d88200">&#34;a&#34;</span> <span style="color:#00a8c8">in</span> <span style="color:#75af00">object</span> <span style="color:#f92672">?</span> <span style="color:#75af00">object</span><span style="color:#111">.</span><span style="color:#75af00">a</span> <span style="color:#f92672">:</span> <span style="color:#ae81ff">1</span><span style="color:#111">;</span>
+</span></span><span style="display:flex;"><span>  <span style="color:#00a8c8">let</span> <span style="color:#75af00">b</span> <span style="color:#f92672">=</span> <span style="color:#d88200">&#34;b&#34;</span> <span style="color:#00a8c8">in</span> <span style="color:#75af00">object</span> <span style="color:#f92672">?</span> <span style="color:#75af00">object</span><span style="color:#111">.</span><span style="color:#75af00">b</span> <span style="color:#f92672">:</span> <span style="color:#ae81ff">2</span><span style="color:#111">;</span>
+</span></span><span style="display:flex;"><span>  <span style="color:#00a8c8">let</span> <span style="color:#75af00">c</span> <span style="color:#f92672">=</span> <span style="color:#d88200">&#34;c&#34;</span> <span style="color:#00a8c8">in</span> <span style="color:#75af00">object</span> <span style="color:#f92672">?</span> <span style="color:#75af00">object</span><span style="color:#111">.</span><span style="color:#75af00">c</span> <span style="color:#f92672">:</span> <span style="color:#ae81ff">3</span><span style="color:#111">;</span>
+</span></span><span style="display:flex;"><span>  <span style="color:#00a8c8">let</span> <span style="color:#75af00">d</span> <span style="color:#f92672">=</span> <span style="color:#d88200">&#34;d&#34;</span> <span style="color:#00a8c8">in</span> <span style="color:#75af00">object</span> <span style="color:#f92672">?</span> <span style="color:#75af00">object</span><span style="color:#111">.</span><span style="color:#75af00">d</span> <span style="color:#f92672">:</span> <span style="color:#ae81ff">4</span><span style="color:#111">;</span>
+</span></span><span style="display:flex;"><span>  <span style="color:#75715e">// do something with a, b, c and d
+</span></span></span><span style="display:flex;"><span><span style="color:#111">}</span></span></span></code></pre></div>
+<p>so we can write <code>foo({d:7})</code> (remember JavaScript quoting rules; we don&rsquo;t need quotes around d). This is a little bit of a hassle when we create the function, but very convenient when we use it (especially for functions with lots of arguments). Fortunately, the authors of THREE wrote a lot of their code this way.</p>
+<h2 id="traditional-object-oriented-programming">Traditional Object-Oriented Programming</h2>
+<p>Three makes use of the &ldquo;traditional&rdquo; style of object-oriented programming in JavaScript. It uses classes, constructors, and inheritance. This style of object-oriented programming should feel familiar if you&rsquo;ve learned some other language first.</p>
+<p>It is worth reading a bit about how object-oriented programming works in JavaScript, even if you are just going to use the &ldquo;traditional&rdquo; approach. JavaScript is extremely flexible, so even if you are just doing simple things (like single inheritance), you need to specify some things explicitly.</p>
+<p>We have a two-part tutorial on &ldquo;Traditional Object Oriented Programming in JavaScript&rdquo;: <a href="https://cs559.github.io/559Tutorials/javascript/oop-in-js-1/">(part 1)</a> and <a href="https://cs559.github.io/559Tutorials/javascript/oop-in-js-2/">(part 2)</a>.</p>
+<h2 id="summary-using-three">Summary: Using THREE</h2>
+<p>So now, you can hopefully create a THREE program with the THREE library. Now let&rsquo;s actually try to make stuff with it.</p>
+<a href="../../docs/06/" class="Next__Page">Next: Page &nbsp;6&nbsp;-&nbsp;Basics of Three.js Programming</a>
+
+		</div>
+	</article>
+</main>
+
+                </div>
+                    <div class="sidebar">
+<h2 class="Side_Title">Workbook 4: 3D</h2>
+<p class="Side__Note">Pages:</p>
+<ul class="Side__List">
+    <li class="Side__Item Side__Unselected"><a href="../../">Index (CS559 Workbook 6 - 3D and Three.js)</a></li>
+        <li class="Side__Item Side__Unselected"> <a href="../../docs/01/">1: Introduction: Welcome to 3D </a></li>
+        <li class="Side__Item Side__Unselected"> <a href="../../docs/02/">2: Hello Triangle! (introduction to APIs) </a></li>
+        <li class="Side__Item Side__Unselected"> <a href="../../docs/03/">3: Comparing 3D APIs </a></li>
+        <li class="Side__Item Side__Unselected"> <a href="../../docs/04/">4: Some 3D Math </a></li>
+        <li class="Side__Item Side__Selected"> 5: Three.js preliminaries </li>
+        <li class="Side__Item Side__Unselected"> <a href="../../docs/06/">6: Basics of Three.js Programming </a></li>
+        <li class="Side__Item Side__Unselected"> <a href="../../docs/07/">7: Another three.js example </a></li>
+        <li class="Side__Item Side__Unselected"> <a href="../../docs/08/">8: Objects and Primitives </a></li>
+        <li class="Side__Item Side__Unselected"> <a href="../../docs/09/">9: Loading Models </a></li>
+        <li class="Side__Item Side__Unselected"> <a href="../../docs/10/">10: Transformation in Three.js </a></li>
+        <li class="Side__Item Side__Unselected"> <a href="../../docs/11/">11: Lights, Camera, Action! </a></li>
+        <li class="Side__Item Side__Unselected"> <a href="../../docs/12/">12: Viewing: from world to screen </a></li>
+        <li class="Side__Item Side__Unselected"> <a href="../../docs/13/">13: Camera Transformations </a></li>
+        <li class="Side__Item Side__Unselected"> <a href="../../docs/14/">14: Appearance (colors) </a></li>
+        <li class="Side__Item Side__Unselected"> <a href="../../docs/15/">15: Lights </a></li>
+        <li class="Side__Item Side__Unselected"> <a href="../../docs/16/">16: Materials </a></li>
+        <li class="Side__Item Side__Unselected"> <a href="../../docs/17/">17: Animation and THREE </a></li>
+        <li class="Side__Item Side__Unselected"> <a href="../../docs/18/">18: Snowman </a></li>
+        <li class="Side__Item Side__Unselected"> <a href="../../docs/19/">19: Space-Age Sculpture Museum </a></li>
+        <li class="Side__Item Side__Unselected"> <a href="../../docs/20/">20: Transformations in 3D </a></li>
+        <li class="Side__Item Side__Unselected"> <a href="../../docs/21/">21: Rotations in 3D </a></li>
+        <li class="Side__Item Side__Unselected"> <a href="../../docs/22/">22: Euler Angles Toys </a></li>
+        <li class="Side__Item Side__Unselected"> <a href="../../docs/23/">23: Axis Angle Representations </a></li>
+        <li class="Side__Item Side__Unselected"> <a href="../../docs/24/">24: Quaternions </a></li>
+        <li class="Side__Item Side__Unselected"> <a href="../../docs/25/">25: Rotations: Summary </a></li>
+        <li class="Side__Item Side__Unselected"> <a href="../../docs/26/">26: Hierarchical Modeling in THREE </a></li>
+        <li class="Side__Item Side__Unselected"> <a href="../../docs/27/">27: Exercise: Quadcopter </a></li>
+        <li class="Side__Item Side__Unselected"> <a href="../../docs/28/">28: Last Page (rubric) </a></li>
+        <li class="Side__Item Side__Unselected"><a href="../../storepanels/">Local Storage Interface</a></li>
+</ul>
+</div>
+</div>
+<a id="localstore-json-file"href="../../wb_localstore_save.json"></a>
+<script>
+     
+async function checkRootFile() {
+  try {
+    const response = await fetch('/wb_localstore_save.json', { method: 'HEAD' });
+    
+    if (!response.ok) {
+      throw new Error('File not found at root');
+    }
+  } catch (error) {
+    alert('Configuration Error: The file "wb_localstore_save.json" must be located at the root of the domain. Make sure that you are running your server from the Workbook directory.');
+    console.error('Root check failed:', error);
+  }
+}
+checkRootFile();
+     
+        const WORKBOOK_CONFIG = {
+            localstorename: "wbsp26",  
+            workbookId: "wbsp26_04",  
+            pageId:     "p05",            
+            savefilename: "wb_localstore_save.json",
+            savefilepath: "\/wb_localstore_save.json", 
+            sheetsURL: "https:\/\/script.google.com\/a\/macros\/wisc.edu\/s\/AKfycbzHki6o6swxZjbpZ4sYVMT5fqEjsPJtQJG440ouFr-pRy-q9Il4loO3Y9sP4tUsfFxSYg\/exec",
+            bookname2char: "04",
+            pageType: "uint64",
+            solution: false
+        };
+</script><script src="../../js/localstore.js"></script><script src="../../js/check-protocol.js"></script>
+    </body>
+</html>

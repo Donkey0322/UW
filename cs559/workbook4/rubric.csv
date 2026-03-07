@@ -1,0 +1,27 @@
+Box,Link,CheckId,Kind,Description,HTML,JS
+04-06-02,/docs/06/#box-04-06-02,wbsp26_04_check-04-06-02-0,standard,"move the yellow cube",04-06-02.html,04-06-02.js
+04-10-01,/docs/10/#box-04-10-01,wbsp26_04_check-04-10-01-0,standard,"stacking the boxes as described",04-10-01.html,04-10-01.js
+04-15-03,/docs/15/#box-04-15-03,wbsp26_04_check-04-15-03-0,standard,"add lights to scene so that sides of the cubes appear in different colors",04-15-03.html,04-15-03.js
+04-16-01,/docs/16/#box-04-16-01,wbsp26_04_check-04-16-01-0,standard,"give each sphere a different, non-white material (1/2 pt each, 1/2 pt for all different)",04-16-01.html,04-16-01.js
+04-18-01,/docs/18/#box-04-18-01,wbsp26_04_check-04-18-01-0,standard,"Visible Objects (requires lights, camera, at least some shapes)",04-18-01.html,04-18-01.js
+04-18-01,/docs/18/#box-04-18-01,wbsp26_04_check-04-18-01-1,standard,"Different materials used (everything isn't the same color)",04-18-01.html,04-18-01.js
+04-18-01,/docs/18/#box-04-18-01,wbsp26_04_check-04-18-01-2,standard,"There is a ground, Snowman on ground",04-18-01.html,04-18-01.js
+04-18-01,/docs/18/#box-04-18-01,wbsp26_04_check-04-18-01-3,standard,"Snowman Body as 3 stacked spheres",04-18-01.html,04-18-01.js
+04-18-01,/docs/18/#box-04-18-01,wbsp26_04_check-04-18-01-4,advanced,"Nice Snowman (eyes, nose, mouth)",04-18-01.html,04-18-01.js
+04-18-01,/docs/18/#box-04-18-01,wbsp26_04_check-04-18-01-5,optional,"Animated snowman",04-18-01.html,04-18-01.js
+04-18-01,/docs/18/#box-04-18-01,wbsp26_04_check-04-18-01-6,creative,"Second, creative snowman",04-18-01.html,04-18-01.js
+04-19-01,/docs/19/#box-04-19-01,wbsp26_04_check-04-19-01-0,standard,"Museum cameras work",04-19-01.html,04-19-01.js
+04-19-01,/docs/19/#box-04-19-01,wbsp26_04_check-04-19-01-1,standard,"Museum objects",04-19-01.html,04-19-01.js
+04-19-01,/docs/19/#box-04-19-01,wbsp26_04_check-04-19-01-2,standard,"Museum objects correctly placed",04-19-01.html,04-19-01.js
+04-19-01,/docs/19/#box-04-19-01,wbsp26_04_check-04-19-01-3,standard,"Museum objects move correctly, not all the same",04-19-01.html,04-19-01.js
+04-19-01,/docs/19/#box-04-19-01,wbsp26_04_check-04-19-01-4,standard,"Museum objects each have spotlights",04-19-01.html,04-19-01.js
+04-19-01,/docs/19/#box-04-19-01,wbsp26_04_check-04-19-01-5,standard,"Each new object has its own material",04-19-01.html,04-19-01.js
+04-19-01,/docs/19/#box-04-19-01,wbsp26_04_check-04-19-01-6,advanced,"At least one object has articulated motion",04-19-01.html,04-19-01.js
+04-19-01,/docs/19/#box-04-19-01,wbsp26_04_check-04-19-01-7,advanced,"Complex museum objects",04-19-01.html,04-19-01.js
+04-19-01,/docs/19/#box-04-19-01,wbsp26_04_check-04-19-01-8,creative,"Complex museum object motions",04-19-01.html,04-19-01.js
+04-27-01,/docs/27/#box-04-27-01,wbsp26_04_check-04-27-01-0,standard,"Some aircraft that isn’t a donut",04-27-01.html,04-27-01.js
+04-27-01,/docs/27/#box-04-27-01,wbsp26_04_check-04-27-01-1,standard,"Spinning propellers",04-27-01.html,04-27-01.js
+04-27-01,/docs/27/#box-04-27-01,wbsp26_04_check-04-27-01-2,standard,"Flies in a circle pointing forward",04-27-01.html,04-27-01.js
+04-27-01,/docs/27/#box-04-27-01,wbsp26_04_check-04-27-01-3,standard,"Radar dish (some object points at aircraft using lookat)",04-27-01.html,04-27-01.js
+04-27-01,/docs/27/#box-04-27-01,wbsp26_04_check-04-27-01-4,advanced,"multiple aircraft, both moving with propellers",04-27-01.html,04-27-01.js
+04-27-01,/docs/27/#box-04-27-01,wbsp26_04_check-04-27-01-5,creative,"creative motion or design",04-27-01.html,04-27-01.js

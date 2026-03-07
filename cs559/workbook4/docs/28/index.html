@@ -1,0 +1,616 @@
+<!DOCTYPE html>
+<html>
+    
+<!-- CS559 Workbook Pages - page content &copy; 2026, Michael Gleicher -->
+<!-- This page is part of a Workbook developed for the 
+    CS559 Computer Graphics Class at the University of Wisconsin
+    https://graphics.cs.wisc.edu/Courses/559-sp2026/ -->
+    <head>
+        <meta charset="UTF-8">
+        <link rel="stylesheet" href="../../css/workbook.css">
+        <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/katex@0.16.9/dist/katex.min.css" integrity="sha384-n8MVd4RsNIU0tAv4ct0nTaAbDJwPJzDEaqSD1odI+WdtXRGWt2kTvGFasHpSy3SV" crossorigin="anonymous">
+        <script src="../../js/resizeIFrames.js"></script>
+    </head>
+    <body>
+        <div class="container container--outer"><div class="maincolumn">
+<main class="main" role="main">
+	<article class="post">
+		<header class="post__header"><h1 class="post__title">Page 28: Last Page (rubric)</h1>
+		</header>
+		<div class="content post__content clearfix"><p>You have made it to the end of the fourth workbook!</p>
+
+
+<div class="expandbox">
+<details class="myexpand">
+    <summary class="myexpand-head">Gemini&#39;s Summary of the Workbook</summary>
+    <div class="markdown-inner myexpand-content">
+      <p>Here is a concise summary of the key concepts from the workbook:</p>
+<h3 id="1-foundations-of-3d-graphics-and-perception"><strong>1. Foundations of 3D Graphics and Perception</strong></h3>
+<ul>
+<li><strong>Perceiving 3D:</strong> We see in 2D, but our brains interpret 3D depth using visual cues such as occlusion, perspective, relative size, and lighting.</li>
+<li><strong>High-Level APIs vs. Hardware:</strong> WebGL and WebGPU are low-level, hardware-oriented APIs that require complex shader programming. The course uses <strong>three.js</strong>, a high-level API that abstracts these details into intuitive graphics concepts like scenes, cameras, and materials.</li>
+<li><strong>Coordinate Systems:</strong> 3D graphics typically use a <strong>right-handed coordinate system</strong>. In three.js, the X-axis goes right, the Y-axis goes up, and the Z-axis points out of the screen toward the viewer.</li>
+<li><strong>Triangles:</strong> Triangles are the fundamental primitive in computer graphics, utilizing normal vectors (facing outward) to determine how they interact with light.</li>
+</ul>
+<h3 id="2-building-the-scene"><strong>2. Building the Scene</strong></h3>
+<ul>
+<li><strong>Meshes:</strong> Visible objects in three.js are typically <code>Mesh</code> objects, which pair a <code>BufferGeometry</code> (a collection of triangles) with a <code>Material</code> (the &ldquo;stuff&rdquo; determining appearance and color).</li>
+<li><strong>Loading Models:</strong> Complex shapes can be loaded asynchronously using file formats like OBJ or GLTF via callback functions or Promises.</li>
+<li><strong>Materials &amp; Lighting:</strong> The workbook focuses on <strong>local lighting models</strong>, where color depends only on the light source, material properties, and object geometry, ignoring complex global effects like shadows and reflections for now. Three.js supports ambient, point, directional, and spot lights.</li>
+<li><strong>Viewing &amp; Cameras:</strong> Converting a 3D world to a 2D screen involves a Camera transform (positioning/aiming using a &ldquo;lookat&rdquo; function) and a Projection transform. Projections are typically <strong>Perspective</strong> (objects get smaller as they get further away) or <strong>Orthographic</strong> (size is preserved).</li>
+</ul>
+<h3 id="3-motion-and-transformations"><strong>3. Motion and Transformations</strong></h3>
+<ul>
+<li><strong>Transformations:</strong> Objects are moved using translation, rotation, and scaling. In three.js, transformation order matters, but the library automatically composes them in a fixed order (translation, then rotation, then scale) when setting object states.</li>
+<li><strong>Rotations:</strong> 3D rotations are mathematically complex.
+<ul>
+<li><strong>Euler Angles</strong> apply rotations sequentially around fixed axes (e.g., X, then Y, then Z).</li>
+<li><strong>Axis-Angle</strong> rotates an object by a specific angle around an arbitrary directional vector.</li>
+<li><strong>Quaternions</strong> are 4D representations used internally by three.js to avoid Euler angle issues and allow smooth interpolation.</li>
+</ul>
+</li>
+<li><strong>Hierarchical Modeling:</strong> Objects can act as parents to other objects (creating a Scene Graph). A child object&rsquo;s transformations are relative to its parent&rsquo;s coordinate system, which is essential for creating articulated objects like a quadcopter or construction equipment.</li>
+<li><strong>CS559 Framework:</strong> The workbook introduces a custom framework (<code>GrWorld</code> and <code>GrObject</code>) that wraps three.js to handle boilerplate code (like setting up renderers and lighting) and auto-generates UI sliders to control object parameters easily.</li>
+</ul>
+
+    </div>
+</details>
+</div>
+<p>Here are the key things I hope you&rsquo;ve learned:</p>
+<ol>
+<li>You have learned the key concepts of 3D graphics and how they are rooted in the principles of human 3D perception.</li>
+<li>You have seen different kinds of 3D APIs to get a sense of how these ideas can be expressed in programs.</li>
+<li>You have seen a specific 3D API (three.js) with enough detail that you can write 3D graphics programs using it.</li>
+<li>You have been exposed to some of the basic mathematical concepts that are essential for 3D programming.</li>
+<li>You have seen how three handles creating scenes and appearances in a practical way.</li>
+<li>You have gotten the basics of how lighting and viewing work.</li>
+<li>You have seen how we work with rotations and other transformations in 3D, and how a high-level API can abstract away some of those details.</li>
+<li>You have gotten practice with real 3D programming.</li>
+</ol>
+<p>Hopefully, you got here by going through every page and completing the work on it. The boxes are the most significant components. Here is a list of all the boxes, and whether or not you checked the checkbox. This way you can keep track of what you&rsquo;ve completed. We will not look at these checks: they are for student convenience.</p>
+                        
+<div class="page-rubric-container">
+<details class="page__rubric">
+<summary>List of Boxes</summary>
+<table  style="background-color: #f0f0f0;">
+    <thead>
+        <tr>
+            <th><span class="boxframekind tooltip-trigger">Box<span class="tooltip-box" style="text-align:left">
+The box name links back to the box.
+</span>
+</span></span></th>
+            <th><span class="boxframekind tooltip-trigger">Check<span class="tooltip-box" style="text-align:left">
+These checkboxes indicate whether you have checked the checkbox for the box.
+If you didn't check the box, go back to it, make sure the work is completed, and check it.
+</span>
+</span></span></th>
+            <th><span class="boxframekind tooltip-trigger">Tag (internal)<span class="tooltip-box" style="text-align:left">
+This is our "internal code name" for the box.
+</span>
+</span></span></th>
+            <th><span class="boxframekind tooltip-trigger">Kind<span class="tooltip-box" style="text-align:left">
+Kinds of boxes:<br>
+<span ><b>view</b> - look at the box and experiment with it</span><br/>
+<span ><b>examine</b> - look at the code for the box</span><br/>
+<span ><b>edit</b> - change the box's content</span><br/>
+<span ><b>rubric</b> - several steps are suggested in the rubric</span>
+<span ><b>page</b> - form elements on page in rubric</span><br/>
+</span></span></th>
+        </tr>
+    </thead>
+    <tbody>
+    <tr>
+        <td><a href="../../docs/05/#box-04-05-01" class="boxlink">04-05-01</a></td>
+        <td><span id="wbsp26_04_p05_check-04-05-01" class="localcheck"></span></td>
+        <td>eg-three-cube</td>
+        <td>view</td>
+    </tr>
+    <tr>
+        <td><a href="../../docs/06/#box-04-06-01" class="boxlink">04-06-01</a></td>
+        <td><span id="wbsp26_04_p06_check-04-06-01" class="localcheck"></span></td>
+        <td>eg-three-basic</td>
+        <td>view</td>
+    </tr>
+    <tr>
+        <td><a href="../../docs/06/#box-04-06-02" class="boxlink">04-06-02</a></td>
+        <td><span id="wbsp26_04_p06_check-04-06-02" class="localcheck"></span></td>
+        <td>ex-three-flat</td>
+        <td>rubric</td>
+    </tr>
+    <tr>
+        <td><a href="../../docs/06/#box-04-06-03" class="boxlink">04-06-03</a></td>
+        <td><span id="wbsp26_04_p06_check-04-06-03" class="localcheck"></span></td>
+        <td>eg-three-dark</td>
+        <td>view</td>
+    </tr>
+    <tr>
+        <td><a href="../../docs/06/#box-04-06-04" class="boxlink">04-06-04</a></td>
+        <td><span id="wbsp26_04_p06_check-04-06-04" class="localcheck"></span></td>
+        <td>eg-three-light</td>
+        <td>view</td>
+    </tr>
+    <tr>
+        <td><a href="../../docs/06/#box-04-06-05" class="boxlink">04-06-05</a></td>
+        <td><span id="wbsp26_04_p06_check-04-06-05" class="localcheck"></span></td>
+        <td>eg-three-view</td>
+        <td>view</td>
+    </tr>
+    <tr>
+        <td><a href="../../docs/06/#box-04-06-06" class="boxlink">04-06-06</a></td>
+        <td><span id="wbsp26_04_p06_check-04-06-06" class="localcheck"></span></td>
+        <td>eg-three-spin</td>
+        <td>view</td>
+    </tr>
+    <tr>
+        <td><a href="../../docs/06/#box-04-06-07" class="boxlink">04-06-07</a></td>
+        <td><span id="wbsp26_04_p06_check-04-06-07" class="localcheck"></span></td>
+        <td>eg-three-orbit</td>
+        <td>view</td>
+    </tr>
+    <tr>
+        <td><a href="../../docs/07/#box-04-07-01" class="boxlink">04-07-01</a></td>
+        <td><span id="wbsp26_04_p07_check-04-07-01" class="localcheck"></span></td>
+        <td>eg-camera</td>
+        <td>view</td>
+    </tr>
+    <tr>
+        <td><a href="../../docs/09/#box-04-09-01" class="boxlink">04-09-01</a></td>
+        <td><span id="wbsp26_04_p09_check-04-09-01" class="localcheck"></span></td>
+        <td>eg-load-obj</td>
+        <td>view</td>
+    </tr>
+    <tr>
+        <td><a href="../../docs/10/#box-04-10-01" class="boxlink">04-10-01</a></td>
+        <td><span id="wbsp26_04_p10_check-04-10-01" class="localcheck"></span></td>
+        <td>ex-box-stack</td>
+        <td>rubric</td>
+    </tr>
+    <tr>
+        <td><a href="../../docs/15/#box-04-15-01" class="boxlink">04-15-01</a></td>
+        <td><span id="wbsp26_04_p15_check-04-15-01" class="localcheck"></span></td>
+        <td>eg-lights</td>
+        <td>view</td>
+    </tr>
+    <tr>
+        <td><a href="../../docs/15/#box-04-15-02" class="boxlink">04-15-02</a></td>
+        <td><span id="wbsp26_04_p15_check-04-15-02" class="localcheck"></span></td>
+        <td>eg-spot-light</td>
+        <td>view</td>
+    </tr>
+    <tr>
+        <td><a href="../../docs/15/#box-04-15-03" class="boxlink">04-15-03</a></td>
+        <td><span id="wbsp26_04_p15_check-04-15-03" class="localcheck"></span></td>
+        <td>ex-lights</td>
+        <td>rubric</td>
+    </tr>
+    <tr>
+        <td><a href="../../docs/16/#box-04-16-01" class="boxlink">04-16-01</a></td>
+        <td><span id="wbsp26_04_p16_check-04-16-01" class="localcheck"></span></td>
+        <td>ex-materials</td>
+        <td>rubric</td>
+    </tr>
+    <tr>
+        <td><a href="../../docs/18/#box-04-18-01" class="boxlink">04-18-01</a></td>
+        <td><span id="wbsp26_04_p18_check-04-18-01" class="localcheck"></span></td>
+        <td>ex-snowman</td>
+        <td>rubric</td>
+    </tr>
+    <tr>
+        <td><a href="../../docs/19/#box-04-19-01" class="boxlink">04-19-01</a></td>
+        <td><span id="wbsp26_04_p19_check-04-19-01" class="localcheck"></span></td>
+        <td>ex-museum</td>
+        <td>rubric</td>
+    </tr>
+    <tr>
+        <td><a href="../../docs/23/#box-04-23-01" class="boxlink">04-23-01</a></td>
+        <td><span id="wbsp26_04_p23_check-04-23-01" class="localcheck"></span></td>
+        <td>eg-euler-rotate</td>
+        <td>view</td>
+    </tr>
+    <tr>
+        <td><a href="../../docs/26/#box-04-26-01" class="boxlink">04-26-01</a></td>
+        <td><span id="wbsp26_04_p26_check-04-26-01" class="localcheck"></span></td>
+        <td>eg-two-cubes</td>
+        <td>view</td>
+    </tr>
+    <tr>
+        <td><a href="../../docs/26/#box-04-26-02" class="boxlink">04-26-02</a></td>
+        <td><span id="wbsp26_04_p26_check-04-26-02" class="localcheck"></span></td>
+        <td>eg-two-groups</td>
+        <td>view</td>
+    </tr>
+    <tr>
+        <td><a href="../../docs/27/#box-04-27-01" class="boxlink">04-27-01</a></td>
+        <td><span id="wbsp26_04_p27_check-04-27-01" class="localcheck"></span></td>
+        <td>ex-quadcopter</td>
+        <td>rubric</td>
+    </tr>
+    </tbody>
+</table>
+</details>
+</div>
+
+<p>Here is a list of all the box rubric items in this workbook. You should make sure that you have completed all the items you intend to do. They are checked off if you checked the checkbox. You should only check the boxes that you have completed.</p>
+                        <div class="page-rubric-container">
+<details class="page__rubric">
+    <summary>Workbook Rubric</summary>
+    <br/>
+    <table class="page-rubric-table" style="background-color: #f0f0f0;">
+        <thead>
+            <tr>
+                <th style="min-width: 6em;"><span class="boxframekind tooltip-trigger">Box<span class="tooltip-box" style="text-align:left">
+The box name links back to the box.
+</span>
+</span></span></th>
+                <th><span class="boxframekind tooltip-trigger"><span class="tooltip-box" style="text-align:left">
+These checkboxes indicate whether you have checked the box for the rubric item.
+If you didn't check the box, go back to it, make sure the work is completed, and then check the checkbox.
+</span>
+</span></span></th>
+                <th><span class="boxframekind tooltip-trigger">Kind<span class="tooltip-box" style="text-align:left">
+Kind of rubric items:<br/>
+<b>standard</b> - expected from all students<br/>
+<b>advanced</b> - used to get a better grade<br/>
+<b>creative</b> - an opportunity to do something creative<br/>
+<b>optional</b> - not required, but encouraged
+</span>
+</span></span></th>
+                <th>Description</th>
+            </tr>
+        </thead>
+        <tbody><tr>
+                <td><a href="../../docs/06/#box-04-06-02"  class="boxlink">04-06-02</a></td>
+                <td><span id="wbsp26_04_check-04-06-02-0" class="localcheck sitekey">X</span></td>
+                <td>standard</td>
+                <td>move the yellow cube</td>
+            </tr><tr>
+                <td><a href="../../docs/10/#box-04-10-01"  class="boxlink">04-10-01</a></td>
+                <td><span id="wbsp26_04_check-04-10-01-0" class="localcheck sitekey">X</span></td>
+                <td>standard</td>
+                <td>stacking the boxes as described</td>
+            </tr><tr>
+                <td><a href="../../docs/15/#box-04-15-03"  class="boxlink">04-15-03</a></td>
+                <td><span id="wbsp26_04_check-04-15-03-0" class="localcheck sitekey">X</span></td>
+                <td>standard</td>
+                <td>add lights to scene so that sides of the cubes appear in different colors</td>
+            </tr><tr>
+                <td><a href="../../docs/16/#box-04-16-01"  class="boxlink">04-16-01</a></td>
+                <td><span id="wbsp26_04_check-04-16-01-0" class="localcheck sitekey">X</span></td>
+                <td>standard</td>
+                <td>give each sphere a different, non-white material (1/2 pt each, 1/2 pt for all different)</td>
+            </tr><tr>
+                <td><a href="../../docs/18/#box-04-18-01"  class="boxlink">04-18-01</a></td>
+                <td><span id="wbsp26_04_check-04-18-01-0" class="localcheck sitekey">X</span></td>
+                <td>standard</td>
+                <td>Visible Objects (requires lights, camera, at least some shapes)</td>
+            </tr><tr>
+                <td><a href="../../docs/18/#box-04-18-01"  class="boxlink">04-18-01</a></td>
+                <td><span id="wbsp26_04_check-04-18-01-1" class="localcheck sitekey">X</span></td>
+                <td>standard</td>
+                <td>Different materials used (everything isn&#39;t the same color)</td>
+            </tr><tr>
+                <td><a href="../../docs/18/#box-04-18-01"  class="boxlink">04-18-01</a></td>
+                <td><span id="wbsp26_04_check-04-18-01-2" class="localcheck sitekey">X</span></td>
+                <td>standard</td>
+                <td>There is a ground, Snowman on ground</td>
+            </tr><tr>
+                <td><a href="../../docs/18/#box-04-18-01"  class="boxlink">04-18-01</a></td>
+                <td><span id="wbsp26_04_check-04-18-01-3" class="localcheck sitekey">X</span></td>
+                <td>standard</td>
+                <td>Snowman Body as 3 stacked spheres</td>
+            </tr><tr>
+                <td><a href="../../docs/18/#box-04-18-01"  class="boxlink">04-18-01</a></td>
+                <td><span id="wbsp26_04_check-04-18-01-4" class="localcheck sitekey">X</span></td>
+                <td>advanced</td>
+                <td>Nice Snowman (eyes, nose, mouth)</td>
+            </tr><tr>
+                <td><a href="../../docs/18/#box-04-18-01"  class="boxlink">04-18-01</a></td>
+                <td><span id="wbsp26_04_check-04-18-01-5" class="localcheck sitekey">X</span></td>
+                <td>optional</td>
+                <td>Animated snowman</td>
+            </tr><tr>
+                <td><a href="../../docs/18/#box-04-18-01"  class="boxlink">04-18-01</a></td>
+                <td><span id="wbsp26_04_check-04-18-01-6" class="localcheck sitekey">X</span></td>
+                <td>creative</td>
+                <td>Second, creative snowman</td>
+            </tr><tr>
+                <td><a href="../../docs/19/#box-04-19-01"  class="boxlink">04-19-01</a></td>
+                <td><span id="wbsp26_04_check-04-19-01-0" class="localcheck sitekey">X</span></td>
+                <td>standard</td>
+                <td>Museum cameras work</td>
+            </tr><tr>
+                <td><a href="../../docs/19/#box-04-19-01"  class="boxlink">04-19-01</a></td>
+                <td><span id="wbsp26_04_check-04-19-01-1" class="localcheck sitekey">X</span></td>
+                <td>standard</td>
+                <td>Museum objects</td>
+            </tr><tr>
+                <td><a href="../../docs/19/#box-04-19-01"  class="boxlink">04-19-01</a></td>
+                <td><span id="wbsp26_04_check-04-19-01-2" class="localcheck sitekey">X</span></td>
+                <td>standard</td>
+                <td>Museum objects correctly placed</td>
+            </tr><tr>
+                <td><a href="../../docs/19/#box-04-19-01"  class="boxlink">04-19-01</a></td>
+                <td><span id="wbsp26_04_check-04-19-01-3" class="localcheck sitekey">X</span></td>
+                <td>standard</td>
+                <td>Museum objects move correctly, not all the same</td>
+            </tr><tr>
+                <td><a href="../../docs/19/#box-04-19-01"  class="boxlink">04-19-01</a></td>
+                <td><span id="wbsp26_04_check-04-19-01-4" class="localcheck sitekey">X</span></td>
+                <td>standard</td>
+                <td>Museum objects each have spotlights</td>
+            </tr><tr>
+                <td><a href="../../docs/19/#box-04-19-01"  class="boxlink">04-19-01</a></td>
+                <td><span id="wbsp26_04_check-04-19-01-5" class="localcheck sitekey">X</span></td>
+                <td>standard</td>
+                <td>Each new object has its own material</td>
+            </tr><tr>
+                <td><a href="../../docs/19/#box-04-19-01"  class="boxlink">04-19-01</a></td>
+                <td><span id="wbsp26_04_check-04-19-01-6" class="localcheck sitekey">X</span></td>
+                <td>advanced</td>
+                <td>At least one object has articulated motion</td>
+            </tr><tr>
+                <td><a href="../../docs/19/#box-04-19-01"  class="boxlink">04-19-01</a></td>
+                <td><span id="wbsp26_04_check-04-19-01-7" class="localcheck sitekey">X</span></td>
+                <td>advanced</td>
+                <td>Complex museum objects</td>
+            </tr><tr>
+                <td><a href="../../docs/19/#box-04-19-01"  class="boxlink">04-19-01</a></td>
+                <td><span id="wbsp26_04_check-04-19-01-8" class="localcheck sitekey">X</span></td>
+                <td>creative</td>
+                <td>Complex museum object motions</td>
+            </tr><tr>
+                <td><a href="../../docs/27/#box-04-27-01"  class="boxlink">04-27-01</a></td>
+                <td><span id="wbsp26_04_check-04-27-01-0" class="localcheck sitekey">X</span></td>
+                <td>standard</td>
+                <td>Some aircraft that isn’t a donut</td>
+            </tr><tr>
+                <td><a href="../../docs/27/#box-04-27-01"  class="boxlink">04-27-01</a></td>
+                <td><span id="wbsp26_04_check-04-27-01-1" class="localcheck sitekey">X</span></td>
+                <td>standard</td>
+                <td>Spinning propellers</td>
+            </tr><tr>
+                <td><a href="../../docs/27/#box-04-27-01"  class="boxlink">04-27-01</a></td>
+                <td><span id="wbsp26_04_check-04-27-01-2" class="localcheck sitekey">X</span></td>
+                <td>standard</td>
+                <td>Flies in a circle pointing forward</td>
+            </tr><tr>
+                <td><a href="../../docs/27/#box-04-27-01"  class="boxlink">04-27-01</a></td>
+                <td><span id="wbsp26_04_check-04-27-01-3" class="localcheck sitekey">X</span></td>
+                <td>standard</td>
+                <td>Radar dish (some object points at aircraft using lookat)</td>
+            </tr><tr>
+                <td><a href="../../docs/27/#box-04-27-01"  class="boxlink">04-27-01</a></td>
+                <td><span id="wbsp26_04_check-04-27-01-4" class="localcheck sitekey">X</span></td>
+                <td>advanced</td>
+                <td>multiple aircraft, both moving with propellers</td>
+            </tr><tr>
+                <td><a href="../../docs/27/#box-04-27-01"  class="boxlink">04-27-01</a></td>
+                <td><span id="wbsp26_04_check-04-27-01-5" class="localcheck sitekey">X</span></td>
+                <td>creative</td>
+                <td>creative motion or design</td>
+            </tr>
+        </tbody>
+    </table>
+</details>
+</div>
+<h2 id="handing-things-in">Handing things in&hellip;</h2>
+<p>Please check one more time that your NetID and GitHub Username are correct:</p>
+<p><div class="netid">
+<label for="netid">NetID:</label>
+<input 
+  type="text" 
+  id="netid" 
+  class="netid-input sitekey" 
+  placeholder="e.g. bbadger123" 
+  pattern="^[a-zA-Z][a-zA-Z0-9]*$" 
+  title="NetID must start with a letter and contain only letters and numbers."
+  required
+  oninput="validateNetID(this)"
+> <span id="netid-error" class="netid-error"></span>
+<script>
+  function validateNetID(input) {
+    const errorSpan = document.getElementById("netid-error");
+    
+    if (input.value.includes(" ")) {
+      input.value = input.value.replace(/\s/g, "");
+    }
+    
+    
+    
+
+    
+    if (input.validity.patternMismatch) {
+      
+      if (!/^[a-zA-Z]/.test(input.value)) {
+        errorSpan.textContent = "NetID must start with a letter.";
+        errorSpan.style.color = "red";
+      } else {
+        errorSpan.textContent = "NetID can only contain letters and numbers.";
+        errorSpan.style.color = "red";
+      }
+    } else {
+        errorSpan.textContent = ""; 
+        errorSpan.style.color = "black";
+    }
+  }
+</script></div>
+
+<div class="netid">
+<label for="github">GithubID (user name):</label>
+<input 
+  type="text" 
+  id="github" 
+  class="netid-input sitekey" 
+  placeholder="e.g. octocat" 
+  pattern="^[a-zA-Z0-9](?:[a-zA-Z0-9]|-(?=[a-zA-Z0-9])){0,38}$" 
+  title="Github ID must start with a letter and contain only letters and numbers and single hyphens."
+  required
+  oninput="validateGithubID(this)"
+> <span id="github-error" class="netid-error"></span>
+<script>
+  function validateGithubID(input) {
+    const errorSpan = document.getElementById("github-error");
+    
+    if (input.value.includes(" ")) {
+      input.value = input.value.replace(/\s/g, "");
+    }
+    
+    
+    
+
+    
+    if (input.validity.patternMismatch) {
+      
+      if (!/^[a-zA-Z]/.test(input.value)) {
+        errorSpan.textContent = "Github ID must start with a letter.";
+        errorSpan.style.color = "red";
+      } else {
+        errorSpan.textContent = "Github ID can only contain letters and numbers and single hyphens.";
+        errorSpan.style.color = "red";
+      }
+    } else {
+        errorSpan.textContent = ""; 
+        errorSpan.style.color = "black";
+    }
+  }
+</script></div>
+</p>
+<p>Please tell us how you used AI tools in doing this workbook. Remember, disclosing AI usage is part of the class policy on AI usage.</p>
+<div class="netid">
+<label for="ainote" style="vertical-align: top;">AI Usage Note:</label><textarea id="ainote" class="sitekey" rows="5" cols="60" style="ZgotmplZ" placeholder="Describe your use of AI for this workbook. You can say 'None' (if that's true) but you cannot leave this blank." ></textarea>
+<script>
+const textArea = document.getElementById('ainote');function updateStyle() {
+    if (textArea.value.length <= 3) {
+        textArea.style.border = '2px solid red';
+        textArea.style.backgroundColor = '#ffcccc';
+    } else {
+        textArea.style.border = '2px solid #ccc';
+        textArea.style.backgroundColor = '#ffffff';
+    }
+}
+
+
+updateStyle();
+
+
+textArea.addEventListener('input', updateStyle);</script>
+</div>
+<p>In the following section, you should give attributions for any included work. For example, this is necessary if you took an image or model from the web. This is particularly important if you added a model file. Check that your model file has been added to the repository, and that it is correctly documented.</p>
+<div class="input-group">
+    <label for="attributions" style="vertical-align: top;">Attributions</label>
+    <textarea id="attributions" class="sitekey" rows="3" cols="60" placeholder="describe any pieces you&#39;ve used from others"></textarea>
+</div>
+<p>Check that the local store is correctly written (and the json file has been moved to the correct location)  -  it probably changed after you filled in the AI Note and Attributions.</p>
+<div id="status-widget" class="status-box">
+
+    <strong>File Status:</strong> 
+    <span id="json-status-text">Checking...</span><br>
+    <button onclick="checkJSONStatus()" style="margin-left: 10px; font-size: 0.8rem;">
+        Check Again
+    </button>
+    <button onclick="checkJSONStatus(true)" style="margin-left: 10px; font-size: 0.8rem;">
+        Show Differences
+    </button>
+    <button onclick="savejson()" style="margin-left: 10px; font-size: 0.8rem;">
+        Write JSON
+    </button>
+    <button onclick="loadFromJSON()" style="margin-left: 10px; font-size: 0.8rem;">
+        ⚠️ Load from file ⚠️
+    </button>
+        <button onclick="resetWorkbook()" style="margin-left: 10px; font-size: 0.8rem;">
+        ⚠️ Reset Storage ⚠️
+    </button>
+    <br/>
+    <strong>Checkpoint Upload:&nbsp;</strong><span class="sheets-status-span" id="sheets-widget-span">waiting for check</span><br>
+    <button id="submit-sheet-button" onclick="submitSheet(event)" class="submit-check">Submit Checkpoint</button>
+
+</div>
+<p>If you&rsquo;ve done that, you are ready to submit your workbook!</p>
+<p>Make sure to commit and push your work. Then press the &ldquo;Submit&rdquo; button to tell us that your assignment is ready for grading.</p>
+<div id="sheets-status-div" class="status-box">
+<strong>Google Sheets Submission:</strong><span class="sheets-status-span" id="sheets-submit-span">waiting for check</span>
+<br><p>This button is for <b>final</b> submission of the workbook. Do not press it unless you have completed the workbook and are ready for it to be graded.</p>
+<p>Make sure that you have saved the localstore to JSON (and put the file in the right place), committed the changes to GitHub, and pushed before submitting to the Google Sheet.</p>
+<p>Remember: you should push your work to GitHub <b>before</b> pressing the submit button.</p>
+<button id="submit-sheet-button" class="submit-submit" onclick="submitSheet(event)">Submit to Google Sheet</button>
+</div>
+<p>After pressing the Submit button, the File Status may say &ldquo;The json file does not match the local store&rdquo; because the submission time is now in the local store. You don&rsquo;t have to worry about that.</p>
+<p>If you&rsquo;ve made something you are particularly proud of, we encourage you to submit it for the gallery. Look for instructions in a class announcement.</p>
+<p>Congratulations! You&rsquo;ve completed Workbook 4.</p>
+<div style="display:none">
+Link for grading information: <a href="../../rubric.csv">rubric.csv</a>
+</div>
+
+		</div>
+	</article>
+</main>
+
+                </div>
+                    <div class="sidebar">
+<h2 class="Side_Title">Workbook 4: 3D</h2>
+<p class="Side__Note">Pages:</p>
+<ul class="Side__List">
+    <li class="Side__Item Side__Unselected"><a href="../../">Index (CS559 Workbook 6 - 3D and Three.js)</a></li>
+        <li class="Side__Item Side__Unselected"> <a href="../../docs/01/">1: Introduction: Welcome to 3D </a></li>
+        <li class="Side__Item Side__Unselected"> <a href="../../docs/02/">2: Hello Triangle! (introduction to APIs) </a></li>
+        <li class="Side__Item Side__Unselected"> <a href="../../docs/03/">3: Comparing 3D APIs </a></li>
+        <li class="Side__Item Side__Unselected"> <a href="../../docs/04/">4: Some 3D Math </a></li>
+        <li class="Side__Item Side__Unselected"> <a href="../../docs/05/">5: Three.js preliminaries </a></li>
+        <li class="Side__Item Side__Unselected"> <a href="../../docs/06/">6: Basics of Three.js Programming </a></li>
+        <li class="Side__Item Side__Unselected"> <a href="../../docs/07/">7: Another three.js example </a></li>
+        <li class="Side__Item Side__Unselected"> <a href="../../docs/08/">8: Objects and Primitives </a></li>
+        <li class="Side__Item Side__Unselected"> <a href="../../docs/09/">9: Loading Models </a></li>
+        <li class="Side__Item Side__Unselected"> <a href="../../docs/10/">10: Transformation in Three.js </a></li>
+        <li class="Side__Item Side__Unselected"> <a href="../../docs/11/">11: Lights, Camera, Action! </a></li>
+        <li class="Side__Item Side__Unselected"> <a href="../../docs/12/">12: Viewing: from world to screen </a></li>
+        <li class="Side__Item Side__Unselected"> <a href="../../docs/13/">13: Camera Transformations </a></li>
+        <li class="Side__Item Side__Unselected"> <a href="../../docs/14/">14: Appearance (colors) </a></li>
+        <li class="Side__Item Side__Unselected"> <a href="../../docs/15/">15: Lights </a></li>
+        <li class="Side__Item Side__Unselected"> <a href="../../docs/16/">16: Materials </a></li>
+        <li class="Side__Item Side__Unselected"> <a href="../../docs/17/">17: Animation and THREE </a></li>
+        <li class="Side__Item Side__Unselected"> <a href="../../docs/18/">18: Snowman </a></li>
+        <li class="Side__Item Side__Unselected"> <a href="../../docs/19/">19: Space-Age Sculpture Museum </a></li>
+        <li class="Side__Item Side__Unselected"> <a href="../../docs/20/">20: Transformations in 3D </a></li>
+        <li class="Side__Item Side__Unselected"> <a href="../../docs/21/">21: Rotations in 3D </a></li>
+        <li class="Side__Item Side__Unselected"> <a href="../../docs/22/">22: Euler Angles Toys </a></li>
+        <li class="Side__Item Side__Unselected"> <a href="../../docs/23/">23: Axis Angle Representations </a></li>
+        <li class="Side__Item Side__Unselected"> <a href="../../docs/24/">24: Quaternions </a></li>
+        <li class="Side__Item Side__Unselected"> <a href="../../docs/25/">25: Rotations: Summary </a></li>
+        <li class="Side__Item Side__Unselected"> <a href="../../docs/26/">26: Hierarchical Modeling in THREE </a></li>
+        <li class="Side__Item Side__Unselected"> <a href="../../docs/27/">27: Exercise: Quadcopter </a></li>
+        <li class="Side__Item Side__Selected"> 28: Last Page (rubric) </li>
+        <li class="Side__Item Side__Unselected"><a href="../../storepanels/">Local Storage Interface</a></li>
+</ul>
+</div>
+</div>
+<a id="localstore-json-file"href="../../wb_localstore_save.json"></a>
+<script>
+     
+async function checkRootFile() {
+  try {
+    const response = await fetch('/wb_localstore_save.json', { method: 'HEAD' });
+    
+    if (!response.ok) {
+      throw new Error('File not found at root');
+    }
+  } catch (error) {
+    alert('Configuration Error: The file "wb_localstore_save.json" must be located at the root of the domain. Make sure that you are running your server from the Workbook directory.');
+    console.error('Root check failed:', error);
+  }
+}
+checkRootFile();
+     
+        const WORKBOOK_CONFIG = {
+            localstorename: "wbsp26",  
+            workbookId: "wbsp26_04",  
+            pageId:     "p28",            
+            savefilename: "wb_localstore_save.json",
+            savefilepath: "\/wb_localstore_save.json", 
+            sheetsURL: "https:\/\/script.google.com\/a\/macros\/wisc.edu\/s\/AKfycbzHki6o6swxZjbpZ4sYVMT5fqEjsPJtQJG440ouFr-pRy-q9Il4loO3Y9sP4tUsfFxSYg\/exec",
+            bookname2char: "04",
+            pageType: "uint64",
+            solution: false
+        };
+</script><script src="../../js/localstore.js"></script><script src="../../js/check-protocol.js"></script>
+    </body>
+</html>

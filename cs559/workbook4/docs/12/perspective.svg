@@ -1,0 +1,118 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg id="Layer_1" xmlns="http://www.w3.org/2000/svg" version="1.1" viewBox="0 0 378 211.5">
+  <!-- Generator: Adobe Illustrator 30.2.1, SVG Export Plug-In . SVG Version: 2.1.1 Build 1)  -->
+  <defs>
+    <style>
+      .st0 {
+        stroke: #231f20;
+      }
+
+      .st0, .st1, .st2, .st3, .st4, .st5, .st6, .st7 {
+        stroke-miterlimit: 10;
+      }
+
+      .st0, .st1, .st2, .st3, .st4, .st6, .st7 {
+        fill: none;
+      }
+
+      .st1 {
+        stroke: #00aeef;
+      }
+
+      .st1, .st7 {
+        stroke-width: 5px;
+      }
+
+      .st2 {
+        stroke: #f7941d;
+        stroke-width: 4px;
+      }
+
+      .st3 {
+        stroke: #a0a0a0;
+      }
+
+      .st4 {
+        stroke: #ed1c24;
+      }
+
+      .st8 {
+        font-size: 9px;
+      }
+
+      .st8, .st9 {
+        fill: #231f20;
+        font-family: 'Segoe UI', Roboto, Helvetica, Arial, sans-serif;
+        font-kerning: normal;
+      }
+
+      .st5 {
+        fill: #ed1c24;
+      }
+
+      .st5, .st6 {
+        stroke: #000;
+      }
+
+      .st9 {
+        font-size: 12px;
+      }
+
+      .st7 {
+        stroke: #2e3192;
+      }
+
+      .st10 {
+        fill: #fff200;
+      }
+    </style>
+  </defs>
+  <rect class="st10" x="252" y="63" width="49.5" height="54"/>
+  <rect class="st2" x="216" y="63" width="85.5" height="54"/>
+  <polygon class="st10" points="157.5 27 108 63 108 117 157.5 153 157.5 27"/>
+  <polygon class="st2" points="72 90 157.5 27 157.5 153 72 90"/>
+  <line class="st0" x1="72" y1="90" x2="144" y2="36"/>
+  <line class="st0" x1="72" y1="90" x2="144" y2="144"/>
+  <line class="st0" x1="108" y1="63" x2="108" y2="117"/>
+  <line class="st7" x1="126" y1="72" x2="126" y2="90"/>
+  <line class="st7" x1="108" y1="78.04" x2="108" y2="90"/>
+  <line class="st1" x1="144" y1="90" x2="144" y2="108"/>
+  <line class="st1" x1="108" y1="90" x2="108" y2="99"/>
+  <line class="st7" x1="180" y1="78.04" x2="180" y2="90"/>
+  <line class="st1" x1="180" y1="90" x2="180" y2="99"/>
+  <line class="st0" x1="252" y1="63" x2="252" y2="117"/>
+  <line class="st7" x1="270" y1="72" x2="270" y2="90"/>
+  <line class="st7" x1="252" y1="72" x2="252" y2="90"/>
+  <line class="st1" x1="288" y1="90" x2="288" y2="108"/>
+  <line class="st1" x1="252" y1="90" x2="252" y2="108"/>
+  <line class="st7" x1="193.5" y1="72" x2="193.5" y2="90"/>
+  <line class="st1" x1="193.5" y1="90" x2="193.5" y2="108"/>
+  <line class="st0" x1="72" y1="90" x2="126" y2="90"/>
+  <line class="st3" x1="126" y1="72" x2="72" y2="90"/>
+  <line class="st4" x1="162" y1="90" x2="63" y2="90"/>
+  <line class="st3" x1="72" y1="90" x2="144" y2="108"/>
+  <line class="st3" x1="216" y1="72" x2="270" y2="72"/>
+  <line class="st4" x1="211.5" y1="90" x2="306" y2="90"/>
+  <line class="st3" x1="216" y1="108" x2="288" y2="108"/>
+  <text class="st9" transform="translate(72 18)">Perspective</text>
+  <text class="st9" transform="translate(216 18)">Orthographic</text>
+  <text class="st8" transform="translate(108 162)">image plane</text>
+  <text class="st8" transform="translate(252 162)">image plane</text>
+  <g>
+    <line class="st6" x1="108" y1="153" x2="108" y2="128.56"/>
+    <polygon points="108 121.5 112.07 131.45 108 129.09 103.94 131.45 108 121.5"/>
+  </g>
+  <g>
+    <line class="st6" x1="252" y1="153" x2="252" y2="128.56"/>
+    <polygon points="252 121.5 256.07 131.45 252 129.09 247.94 131.45 252 121.5"/>
+  </g>
+  <circle class="st5" cx="72" cy="90" r="2.25"/>
+  <text class="st8" x="36" y="72">focal point</text>
+  <text class="st8" x="36" y="82.8">(eye)</text>
+  <text class="st8" x="31.5" y="180">All rays project towards the eye point</text>
+  <text class="st8" x="31.5" y="190.8">Viewing volume is the truncated pyramid</text>
+  <text class="st8" x="31.5" y="201.6">Farther objects are smaller</text>
+  <text class="st8" x="216" y="180">All rays project parallel to view direction</text>
+  <text class="st8" x="216" y="190.8">Viewing volume is the box</text>
+  <text class="st8" x="216" y="201.6">Distance does not affect size</text>
+</svg>

@@ -1,0 +1,240 @@
+<!DOCTYPE html>
+<html>
+    
+<!-- CS559 Workbook Pages - page content &copy; 2026, Michael Gleicher -->
+<!-- This page is part of a Workbook developed for the 
+    CS559 Computer Graphics Class at the University of Wisconsin
+    https://graphics.cs.wisc.edu/Courses/559-sp2026/ -->
+    <head>
+        <meta charset="UTF-8">
+        <link rel="stylesheet" href="../../css/workbook.css">
+        <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/katex@0.16.9/dist/katex.min.css" integrity="sha384-n8MVd4RsNIU0tAv4ct0nTaAbDJwPJzDEaqSD1odI+WdtXRGWt2kTvGFasHpSy3SV" crossorigin="anonymous">
+        <script src="../../js/resizeIFrames.js"></script>
+    </head>
+    <body>
+        <div class="container container--outer"><div class="maincolumn">
+<main class="main" role="main">
+	<article class="post">
+		<header class="post__header"><h1 class="post__title">Page 19: Space-Age Sculpture Museum</h1>
+		</header>
+		<div class="content post__content clearfix"><h2 id="exercise-5-curate-your-own-museum">Exercise 5: Curate your own Museum!</h2>
+<p>In this part of the assignment, we give you some starter code for a &ldquo;museum.&rdquo; It has pedestals to display things, spotlights to shine on them, and cameras to look at each thing in more detail. The only problem is that this museum doesn&rsquo;t have much on display.
+We call it &ldquo;space-age&rdquo; because the objects magically float above their pedestals.</p>
+<p>Your job is to add some new objects for museum visitors to see. We&rsquo;ve given you one simple object to start with. You must add three more objects to fill the other three pedestals.
+You may build these objects up from primitives as you did with the snowman, or you may import any of the sample objects in the <code>for_students/objects/</code> folder included in the project. Please do <strong>not</strong> import objects you find online. We need to limit the number of items to download for grading. We prefer that you make objects from three built-ins.</p>
+<p>As with the snowman, you can use simple materials of different colors (e.g., <a href="https://threejs.org/docs/#api/en/materials/MeshPhongMaterial" target="_blank">MeshPhongMaterial</a> or <a href="https://threejs.org/docs/#api/en/materials/MeshStandardMaterial" target="_blank">MeshStandardMaterial</a>).
+Again, the point is not to have the fanciest material; just try different settings out and see what you come up with.</p>
+<p>Now, it would be boring if the objects simply sat on the pedestals. You will add a cool sci-fi effect and set each object to float just above its pedestal, spinning slowly in place. If you want the effect to be more convincing, you could (optionally) embellish the motion by making the objects bob slightly, as if they were suspended in some kind of energy field.</p>
+<p>In addition, you will need to adjust the position and rotation of the provided spotlights and cameras such that each spotlight shines on <em>one</em> object, and cameras 1, 2, 3, and 4 each point at <em>one</em> object. The &ldquo;main&rdquo; camera should remain in the same position and orientation.</p>
+<p>Recap of requirements:</p>
+<ul>
+<li>Add three objects (built from primitives or imported from <code>for_students/objects/</code> folder).</li>
+<li>Give each object a material.</li>
+<li>Make each object float and slowly move above its pedestal.</li>
+<li>Move each spotlight to shine down on one of the objects/pedestals.</li>
+<li>Move each camera (other than &ldquo;main&rdquo;) to point at one of the objects.</li>
+</ul>
+<p>A basic example (from the <em>main</em> camera view) is shown below:
+<figure class="">
+<a href="../../docs/19/museum.jpg">
+<img src="../../docs/19/museum_hu_53efb2431922c213.jpg" alt="museum example" />
+</a></figure>
+</p>
+<p>
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+We&rsquo;ve given you a start in 
+<a href="../../for_students/04-19-01.js" class="box-html" data-tag="ex-museum">04-19-01.js</a>
+ (<a href="../../for_students/04-19-01.html" class="box-html" data-tag="ex-museum">04-19-01.html</a>) where you should put your code. Some details of the starter code are given below.</p>
+<p>The program sets up the basic scene by drawing the ground and the pedestals and setting up a window for drawing. It also provides a basic animation loop.</p>
+<p>The code makes a first object (a cube) so you can see how to make an object. You can keep the cube, or replace it with something more interesting. You need to make three other objects (not cubes) and make them move (small, slow movements).</p>
+<p>There is an &ldquo;animate&rdquo; function where you should add the code that makes your objects float and rotate above their pedestals.</p>
+<p>Note: We turn on shadows in the starter code. You can safely ignore this - you do not need to make shadows work on your objects and lights. You can copy what we did for the example objects (it&rsquo;s not hard), but we will not give you extra credit for doing it. We will explain how shadows work (and why turning them on requires several steps) later in the semester.</p>
+
+<div id="box-04-19-01" style="border: 2px solid black; padding: 0px 5px 0px 5px; margin: 0;border-radius: 5px;">
+    <span class="boxframename">04-19-01</span>&nbsp;
+    <input type="checkbox" id="check-04-19-01">
+    &nbsp;<span class="boxframekind tooltip-trigger">rubric<span class="tooltip-box" style="text-align:left">
+Kinds of boxes:<br>
+<span ><b>view</b> - look at the box and experiment with it</span><br/>
+<span ><b>examine</b> - look at the code for the box</span><br/>
+<span ><b>edit</b> - change the box's content</span><br/>
+<span style="color: yellow;"><b>rubric</b> - several steps are suggested in the rubric</span>
+<span ><b>page</b> - form elements on page in rubric</span><br/>
+</span></span>&nbsp;&nbsp;
+        <a href=../../for_students/04-19-01.html class="boxtitlelink">04-19-01.html</a>
+        &nbsp;&nbsp;<a href="../../for_students/04-19-01.js" class="boxtitlelink">04-19-01.js</a>
+    <iframe
+        title="ex-museum"
+        src="../../for_students/04-19-01.html"
+        class="includebox includebox-standard"
+        width="100%"
+        height="100%"
+        scrolling="no"
+        frameborder="0"
+        id="box-iframe-04-19-01"
+    ></iframe>
+    <div class="box-rubric-container">
+        <table class="frame-rubric-table">
+            <thead><tr>
+                <td></td>
+                <td><span class="boxframekind tooltip-trigger">Kind<span class="tooltip-box" style="text-align:left">
+Kind of rubric items:<br/>
+<b>standard</b> - expected from all students<br/>
+<b>advanced</b> - used to get a better grade<br/>
+<b>creative</b> - an opportunity to do something creative<br/>
+<b>optional</b> - not required, but encouraged
+</span>
+</span></span></td>
+                <td>Description</td>
+            </tr></thead>
+        <tbody><tr>
+                <td><input type="checkbox" class="sitekey" id="check-04-19-01-0"></td>
+                <td>standard</td>
+                <td>Museum cameras work</td>
+            </tr><tr>
+                <td><input type="checkbox" class="sitekey" id="check-04-19-01-1"></td>
+                <td>standard</td>
+                <td>Museum objects</td>
+            </tr><tr>
+                <td><input type="checkbox" class="sitekey" id="check-04-19-01-2"></td>
+                <td>standard</td>
+                <td>Museum objects correctly placed</td>
+            </tr><tr>
+                <td><input type="checkbox" class="sitekey" id="check-04-19-01-3"></td>
+                <td>standard</td>
+                <td>Museum objects move correctly, not all the same</td>
+            </tr><tr>
+                <td><input type="checkbox" class="sitekey" id="check-04-19-01-4"></td>
+                <td>standard</td>
+                <td>Museum objects each have spotlights</td>
+            </tr><tr>
+                <td><input type="checkbox" class="sitekey" id="check-04-19-01-5"></td>
+                <td>standard</td>
+                <td>Each new object has its own material</td>
+            </tr><tr>
+                <td><input type="checkbox" class="sitekey" id="check-04-19-01-6"></td>
+                <td>advanced</td>
+                <td>At least one object has articulated motion</td>
+            </tr><tr>
+                <td><input type="checkbox" class="sitekey" id="check-04-19-01-7"></td>
+                <td>advanced</td>
+                <td>Complex museum objects</td>
+            </tr><tr>
+                <td><input type="checkbox" class="sitekey" id="check-04-19-01-8"></td>
+                <td>creative</td>
+                <td>Complex museum object motions</td>
+            </tr></tbody>
+        </table>
+    </div>
+</div>
+<p>We will make a gallery of museums. If your museum is selected, we will give your name and GitHub ID unless you specify that you want to be anonymous in this box. Or, you can put a message in the box that we will include in the gallery.</p>
+<a href="../../docs/20/" class="Next__Page">Next: Page &nbsp;20&nbsp;-&nbsp;Transformations in 3D</a>
+
+		</div>
+	</article>
+</main>
+
+                </div>
+                    <div class="sidebar">
+<h2 class="Side_Title">Workbook 4: 3D</h2>
+<p class="Side__Note">Pages:</p>
+<ul class="Side__List">
+    <li class="Side__Item Side__Unselected"><a href="../../">Index (CS559 Workbook 6 - 3D and Three.js)</a></li>
+        <li class="Side__Item Side__Unselected"> <a href="../../docs/01/">1: Introduction: Welcome to 3D </a></li>
+        <li class="Side__Item Side__Unselected"> <a href="../../docs/02/">2: Hello Triangle! (introduction to APIs) </a></li>
+        <li class="Side__Item Side__Unselected"> <a href="../../docs/03/">3: Comparing 3D APIs </a></li>
+        <li class="Side__Item Side__Unselected"> <a href="../../docs/04/">4: Some 3D Math </a></li>
+        <li class="Side__Item Side__Unselected"> <a href="../../docs/05/">5: Three.js preliminaries </a></li>
+        <li class="Side__Item Side__Unselected"> <a href="../../docs/06/">6: Basics of Three.js Programming </a></li>
+        <li class="Side__Item Side__Unselected"> <a href="../../docs/07/">7: Another three.js example </a></li>
+        <li class="Side__Item Side__Unselected"> <a href="../../docs/08/">8: Objects and Primitives </a></li>
+        <li class="Side__Item Side__Unselected"> <a href="../../docs/09/">9: Loading Models </a></li>
+        <li class="Side__Item Side__Unselected"> <a href="../../docs/10/">10: Transformation in Three.js </a></li>
+        <li class="Side__Item Side__Unselected"> <a href="../../docs/11/">11: Lights, Camera, Action! </a></li>
+        <li class="Side__Item Side__Unselected"> <a href="../../docs/12/">12: Viewing: from world to screen </a></li>
+        <li class="Side__Item Side__Unselected"> <a href="../../docs/13/">13: Camera Transformations </a></li>
+        <li class="Side__Item Side__Unselected"> <a href="../../docs/14/">14: Appearance (colors) </a></li>
+        <li class="Side__Item Side__Unselected"> <a href="../../docs/15/">15: Lights </a></li>
+        <li class="Side__Item Side__Unselected"> <a href="../../docs/16/">16: Materials </a></li>
+        <li class="Side__Item Side__Unselected"> <a href="../../docs/17/">17: Animation and THREE </a></li>
+        <li class="Side__Item Side__Unselected"> <a href="../../docs/18/">18: Snowman </a></li>
+        <li class="Side__Item Side__Selected"> 19: Space-Age Sculpture Museum </li>
+        <li class="Side__Item Side__Unselected"> <a href="../../docs/20/">20: Transformations in 3D </a></li>
+        <li class="Side__Item Side__Unselected"> <a href="../../docs/21/">21: Rotations in 3D </a></li>
+        <li class="Side__Item Side__Unselected"> <a href="../../docs/22/">22: Euler Angles Toys </a></li>
+        <li class="Side__Item Side__Unselected"> <a href="../../docs/23/">23: Axis Angle Representations </a></li>
+        <li class="Side__Item Side__Unselected"> <a href="../../docs/24/">24: Quaternions </a></li>
+        <li class="Side__Item Side__Unselected"> <a href="../../docs/25/">25: Rotations: Summary </a></li>
+        <li class="Side__Item Side__Unselected"> <a href="../../docs/26/">26: Hierarchical Modeling in THREE </a></li>
+        <li class="Side__Item Side__Unselected"> <a href="../../docs/27/">27: Exercise: Quadcopter </a></li>
+        <li class="Side__Item Side__Unselected"> <a href="../../docs/28/">28: Last Page (rubric) </a></li>
+        <li class="Side__Item Side__Unselected"><a href="../../storepanels/">Local Storage Interface</a></li>
+</ul>
+</div>
+</div>
+<a id="localstore-json-file"href="../../wb_localstore_save.json"></a>
+<script>
+     
+async function checkRootFile() {
+  try {
+    const response = await fetch('/wb_localstore_save.json', { method: 'HEAD' });
+    
+    if (!response.ok) {
+      throw new Error('File not found at root');
+    }
+  } catch (error) {
+    alert('Configuration Error: The file "wb_localstore_save.json" must be located at the root of the domain. Make sure that you are running your server from the Workbook directory.');
+    console.error('Root check failed:', error);
+  }
+}
+checkRootFile();
+     
+        const WORKBOOK_CONFIG = {
+            localstorename: "wbsp26",  
+            workbookId: "wbsp26_04",  
+            pageId:     "p19",            
+            savefilename: "wb_localstore_save.json",
+            savefilepath: "\/wb_localstore_save.json", 
+            sheetsURL: "https:\/\/script.google.com\/a\/macros\/wisc.edu\/s\/AKfycbzHki6o6swxZjbpZ4sYVMT5fqEjsPJtQJG440ouFr-pRy-q9Il4loO3Y9sP4tUsfFxSYg\/exec",
+            bookname2char: "04",
+            pageType: "uint64",
+            solution: false
+        };
+</script><script src="../../js/localstore.js"></script><script src="../../js/check-protocol.js"></script>
+    </body>
+</html>

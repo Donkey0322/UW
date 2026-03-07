@@ -1,0 +1,157 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 400" width="1200" height="400" font-family="sans-serif">
+
+  <rect width="1200" height="400" fill="#ffffff"/>
+
+  <line x1="400" y1="15" x2="400" y2="390" stroke="#dddddd" stroke-width="1.5"/>
+  <line x1="800" y1="15" x2="800" y2="390" stroke="#dddddd" stroke-width="1.5"/>
+
+  <defs>
+    <marker id="arrowBlue" markerWidth="7" markerHeight="7" refX="6" refY="3.5" orient="auto">
+      <polygon points="0 0, 7 3.5, 0 7" fill="#3a6ea8"/>
+    </marker>
+    <marker id="arrowRed" markerWidth="7" markerHeight="7" refX="6" refY="3.5" orient="auto">
+      <polygon points="0 0, 7 3.5, 0 7" fill="#c0392b"/>
+    </marker>
+    <marker id="arrowGreen" markerWidth="7" markerHeight="7" refX="6" refY="3.5" orient="auto">
+      <polygon points="0 0, 7 3.5, 0 7" fill="#27936b"/>
+    </marker>
+    <marker id="arrowGray" markerWidth="7" markerHeight="7" refX="6" refY="3.5" orient="auto">
+      <polygon points="0 0, 7 3.5, 0 7" fill="#999999"/>
+    </marker>
+  </defs>
+
+  <!-- ═══════════════════════════════════════════════════ -->
+  <!-- PANEL 1: cx=200, cy=270, r=95                      -->
+  <!-- ═══════════════════════════════════════════════════ -->
+
+  <text x="200" y="38" text-anchor="middle" fill="#222222" font-size="14" font-weight="bold">ORIGINAL</text>
+  <text x="200" y="56" text-anchor="middle" fill="#888888" font-size="11">identity transform</text>
+
+  <line x1="70"  y1="270" x2="335" y2="270" stroke="#cccccc" stroke-width="1"/>
+  <line x1="200" y1="110" x2="200" y2="278" stroke="#cccccc" stroke-width="1"/>
+
+  <!-- semicircle r=95 -->
+  <path d="M 105 270 A 95 95 0 0 1 295 270 Z" fill="#e8f0f8" stroke="#3a6ea8" stroke-width="2"/>
+  <line x1="105" y1="270" x2="295" y2="270" stroke="#3a6ea8" stroke-width="2"/>
+
+  <!-- normals, length 34px, 9 angles -->
+  <!-- pt=(200+95cosT, 270-95sinT), dir=(cosT, -sinT)*34 -->
+  <g stroke="#3a6ea8" stroke-width="1.8" marker-end="url(#arrowBlue)">
+    <!-- T=0   pt(295,270) dir(34,0)   -->
+    <line x1="295" y1="270" x2="329" y2="270"/>
+    <!-- T=22.5 pt(287.8,233.3) dir(31.4,-14.6) -->
+    <line x1="288" y1="233" x2="319" y2="218"/>
+    <!-- T=45   pt(267.2,202.8) dir(24.0,-24.0) -->
+    <line x1="267" y1="203" x2="291" y2="179"/>
+    <!-- T=67.5 pt(236.6,182.2) dir(13.0,-31.4) -->
+    <line x1="237" y1="182" x2="250" y2="151"/>
+    <!-- T=90   pt(200,175) dir(0,-34) -->
+    <line x1="200" y1="175" x2="200" y2="141"/>
+    <!-- T=112.5 pt(163.4,182.2) dir(-13.0,-31.4) -->
+    <line x1="163" y1="182" x2="150" y2="151"/>
+    <!-- T=135  pt(132.8,202.8) dir(-24.0,-24.0) -->
+    <line x1="133" y1="203" x2="109" y2="179"/>
+    <!-- T=157.5 pt(112.2,233.3) dir(-31.4,-14.6) -->
+    <line x1="112" y1="233" x2="81"  y2="218"/>
+    <!-- T=180  pt(105,270) dir(-34,0) -->
+    <line x1="105" y1="270" x2="71"  y2="270"/>
+  </g>
+
+  <text x="200" y="346" text-anchor="middle" fill="#666666" font-size="11" font-style="italic">n = (cos T, sin T)</text>
+
+  <!-- ═══════════════════════════════════════════════════════════════ -->
+  <!-- PANEL 2: cx=600, cy=270, rx=161(95x1.7), ry=95               -->
+  <!-- ═══════════════════════════════════════════════════════════════ -->
+
+  <text x="600" y="38" text-anchor="middle" fill="#222222" font-size="14" font-weight="bold">NAIVE STRETCH</text>
+  <text x="600" y="56" text-anchor="middle" fill="#c0392b" font-size="11">scale x x1.7 -- normals wrong</text>
+
+  <line x1="430" y1="270" x2="770" y2="270" stroke="#cccccc" stroke-width="1"/>
+  <line x1="600" y1="110" x2="600" y2="278" stroke="#cccccc" stroke-width="1"/>
+
+  <!-- ellipse rx=161, ry=95 -->
+  <path d="M 439 270 A 161 95 0 0 1 761 270 Z" fill="#fdecea" stroke="#c0392b" stroke-width="2"/>
+  <line x1="439" y1="270" x2="761" y2="270" stroke="#c0392b" stroke-width="2"/>
+
+  <!-- Naive normals: M.n=(1.7cosT,sinT), normalize, x34 -->
+  <!-- In SVG: outward = (unit_x, -unit_y) since y axis is flipped -->
+  <!-- pts: (600+161cosT, 270-95sinT) -->
+  <g stroke="#c0392b" stroke-width="1.8" stroke-dasharray="5,3" marker-end="url(#arrowRed)">
+    <!-- T=0   pt(761,270) u=(1,0) SVG:(34,0) -->
+    <line x1="761" y1="270" x2="795" y2="270"/>
+    <!-- T=22.5 pt(749,234) naive=(1.571,0.383)len=1.617 u=(0.971,0.237) SVG:(33.0,-8.1) -->
+    <line x1="749" y1="234" x2="782" y2="226"/>
+    <!-- T=45   pt(714,203) naive=(1.202,0.707)len=1.394 u=(0.862,0.507) SVG:(29.3,-17.2) -->
+    <line x1="714" y1="203" x2="743" y2="186"/>
+    <!-- T=67.5 pt(662,182) naive=(0.651,0.924)len=1.131 u=(0.575,0.817) SVG:(19.6,-27.8) -->
+    <line x1="662" y1="182" x2="682" y2="154"/>
+    <!-- T=90   pt(600,175) u=(0,1) SVG:(0,-34) -->
+    <line x1="600" y1="175" x2="600" y2="141"/>
+    <!-- T=112.5 pt(538,182) u=(-0.575,0.817) SVG:(-19.6,-27.8) -->
+    <line x1="538" y1="182" x2="518" y2="154"/>
+    <!-- T=135  pt(486,203) u=(-0.862,0.507) SVG:(-29.3,-17.2) -->
+    <line x1="486" y1="203" x2="457" y2="186"/>
+    <!-- T=157.5 pt(451,234) u=(-0.971,0.237) SVG:(-33.0,-8.1) -->
+    <line x1="451" y1="234" x2="418" y2="226"/>
+    <!-- T=180  pt(439,270) u=(-1,0) SVG:(-34,0) -->
+    <line x1="439" y1="270" x2="405" y2="270"/>
+  </g>
+
+  <text x="600" y="346" text-anchor="middle" fill="#888888" font-size="11" font-style="italic">n' = M * n</text>
+  <text x="600" y="364" text-anchor="middle" fill="#c0392b" font-size="11">not perpendicular to surface</text>
+
+  <!-- Panel 1->2 arrow -->
+  <line x1="348" y1="210" x2="390" y2="210" stroke="#aaaaaa" stroke-width="1.5" marker-end="url(#arrowGray)"/>
+  <text x="369" y="203" text-anchor="middle" fill="#888888" font-size="10">scale x</text>
+  <text x="369" y="221" text-anchor="middle" fill="#888888" font-size="10">x 1.7</text>
+
+  <!-- ═══════════════════════════════════════════════════════════ -->
+  <!-- PANEL 3: cx=1000, cy=270, rx=161, ry=95                   -->
+  <!-- ═══════════════════════════════════════════════════════════ -->
+
+  <text x="1000" y="38" text-anchor="middle" fill="#222222" font-size="14" font-weight="bold">CORRECT NORMALS</text>
+  <text x="1000" y="56" text-anchor="middle" fill="#27936b" font-size="11">inverse-transpose transform</text>
+
+  <line x1="830"  y1="270" x2="1170" y2="270" stroke="#cccccc" stroke-width="1"/>
+  <line x1="1000" y1="110" x2="1000" y2="278" stroke="#cccccc" stroke-width="1"/>
+
+  <path d="M 839 270 A 161 95 0 0 1 1161 270 Z" fill="#e8f5f0" stroke="#27936b" stroke-width="2"/>
+  <line x1="839" y1="270" x2="1161" y2="270" stroke="#27936b" stroke-width="2"/>
+
+  <!-- Correct normals: (M^-T).n=(0.588cosT,sinT), normalize, x34 -->
+  <!-- pts: (1000+161cosT, 270-95sinT) -->
+  <g stroke="#27936b" stroke-width="1.8" marker-end="url(#arrowGreen)">
+    <!-- T=0   pt(1161,270) u=(1,0)*34 -->
+    <line x1="1161" y1="270" x2="1195" y2="270"/>
+    <!-- T=22.5 pt(1148.6,233.6) correct=(0.543,0.383)len=0.664 u=(0.818,0.577)*34=(27.8,19.6) SVG:(27.8,-19.6) -->
+    <line x1="1149" y1="234" x2="1177" y2="214"/>
+    <!-- T=45   pt(1113.9,202.8) correct=(0.416,0.707)len=0.821 u=(0.507,0.862)*34=(17.2,29.3) SVG:(17.2,-29.3) -->
+    <line x1="1114" y1="203" x2="1131" y2="174"/>
+    <!-- T=67.5 pt(1061.8,182.2) correct=(0.225,0.924)len=0.951 u=(0.237,0.972)*34=(8.1,33.0) SVG:(8.1,-33.0) -->
+    <line x1="1062" y1="182" x2="1070" y2="149"/>
+    <!-- T=90   pt(1000,175) u=(0,1)*34 SVG:(0,-34) -->
+    <line x1="1000" y1="175" x2="1000" y2="141"/>
+    <!-- T=112.5 pt(938.2,182.2) u=(-0.237,0.972)*34=(-8.1,33.0) SVG:(-8.1,-33.0) -->
+    <line x1="938"  y1="182" x2="930"  y2="149"/>
+    <!-- T=135  pt(886.1,202.8) u=(-0.507,0.862)*34=(-17.2,29.3) SVG:(-17.2,-29.3) -->
+    <line x1="886"  y1="203" x2="869"  y2="174"/>
+    <!-- T=157.5 pt(851.4,233.6) u=(-0.818,0.577)*34=(-27.8,19.6) SVG:(-27.8,-19.6) -->
+    <line x1="851"  y1="234" x2="823"  y2="214"/>
+    <!-- T=180  pt(839,270) u=(-1,0)*34 -->
+    <line x1="839"  y1="270" x2="805"  y2="270"/>
+  </g>
+
+  <!-- Panel 2->3 arrow -->
+  <line x1="748" y1="210" x2="790" y2="210" stroke="#aaaaaa" stroke-width="1.5" marker-end="url(#arrowGray)"/>
+  <text x="769" y="203" text-anchor="middle" fill="#888888" font-size="10">fix with</text>
+  <text x="769" y="221" text-anchor="middle" fill="#888888" font-size="10">M^-T</text>
+
+  <!-- Formula box -->
+  <rect x="868" y="332" width="264" height="46" rx="5" fill="#f0faf6" stroke="#a0d4bc" stroke-width="1.2"/>
+  <text x="1000" y="352" text-anchor="middle" fill="#27936b" font-size="12" font-style="italic">n' = (M^-T) * n</text>
+  <text x="1000" y="370" text-anchor="middle" fill="#555555" font-size="11">inverse-transpose preserves perp.</text>
+
+  <!-- Page title -->
+  <text x="600" y="14" text-anchor="middle" fill="#444444" font-size="12" font-weight="bold" letter-spacing="1">NORMAL VECTOR TRANSFORMATION</text>
+
+</svg>

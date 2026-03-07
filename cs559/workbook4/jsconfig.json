@@ -1,0 +1,13 @@
+{
+  "compilerOptions": {
+    "module": "es2020",
+    "target": "es2020",
+    "lib": ["es2020", "dom", "dom.iterable"],
+    "checkJs": true,
+    "baseUrl": "./",
+    "paths": {
+      "three": ["libs/types/three/src/Three.js"],
+      "three/OrbitControls": ["libs/types/three/OrbitControls.d.ts"]
+    }
+  }
+}

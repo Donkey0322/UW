@@ -1,0 +1,510 @@
+<!DOCTYPE html>
+<html>
+    
+<!-- CS559 Workbook Pages - page content &copy; 2026, Michael Gleicher -->
+<!-- This page is part of a Workbook developed for the 
+    CS559 Computer Graphics Class at the University of Wisconsin
+    https://graphics.cs.wisc.edu/Courses/559-sp2026/ -->
+    <head>
+        <meta charset="UTF-8">
+        <link rel="stylesheet" href="../../css/workbook.css">
+        <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/katex@0.16.9/dist/katex.min.css" integrity="sha384-n8MVd4RsNIU0tAv4ct0nTaAbDJwPJzDEaqSD1odI+WdtXRGWt2kTvGFasHpSy3SV" crossorigin="anonymous">
+        <script src="../../js/resizeIFrames.js"></script>
+    </head>
+    <body>
+        <div class="container container--outer"><div class="maincolumn">
+<main class="main" role="main">
+	<article class="post">
+		<header class="post__header"><h1 class="post__title">Page 6: Basics of Three.js Programming</h1>
+		</header>
+		<div class="content post__content clearfix"><p>On this page, we&rsquo;ll try to understand what those programs on the prior page actually did. This page is somewhat redundant with all of the THREE.js tutorials out there, but we try to organize it to emphasize how the things that we need to do in the API will connect with the graphics concepts we&rsquo;ll learn about in class (and that exist no matter what the API is).</p>
+<p>A video walkthrough of this example is:
+<div class="resourcelink">
+    <a href="https://mediaspace.wisc.edu/media/t/1_7sai3xzy?st=2808">2023 Video Clip: A THREE.JS Program</a> [46:48 - 53:53 (7.1 mins)]
+    <br>
+    Part of 2023 <a href="https://mediaspace.wisc.edu/media/t/1_7sai3xzy">Lecture 12</a>
+    |
+    <a href="https://cs559.github.io/LectureNotesPDFs/2023/12-3D-post.pdf">Slides</a>
+</div></p>
+<p>The preceding portion of the video uses the old method of loading three.js locally (we use importmaps now).</p>
+<h2 id="elements-of-3d-drawing">Elements of 3D Drawing</h2>
+<p>THREE.js is a scene-graph API, like SVG. We create pictures by creating &ldquo;scenes&rdquo; with graphics objects in them. We animate those scenes by altering the objects.</p>
+<p>Here&rsquo;s the spinning cube again, so we can talk about the abstractions that we see:
+<div class="highlight"><div style="color:#272822;background-color:#fafafa;-moz-tab-size:4;-o-tab-size:4;tab-size:4;-webkit-text-size-adjust:none;">
+<table style="border-spacing:0;padding:0;margin:0;border:0;"><tr><td style="vertical-align:top;padding:0;margin:0;border:0;">
+<pre tabindex="0" style="color:#272822;background-color:#fafafa;-moz-tab-size:4;-o-tab-size:4;tab-size:4;-webkit-text-size-adjust:none;"><code><span style="white-space:pre;-webkit-user-select:none;user-select:none;margin-right:0.4em;padding:0 0.4em 0 0.4em;color:#7f7f7f">15
+</span><span style="white-space:pre;-webkit-user-select:none;user-select:none;margin-right:0.4em;padding:0 0.4em 0 0.4em;color:#7f7f7f">16
+</span><span style="white-space:pre;-webkit-user-select:none;user-select:none;margin-right:0.4em;padding:0 0.4em 0 0.4em;color:#7f7f7f">17
+</span></code></pre></td>
+<td style="vertical-align:top;padding:0;margin:0;border:0;;width:100%">
+<pre tabindex="0" style="color:#272822;background-color:#fafafa;-moz-tab-size:4;-o-tab-size:4;tab-size:4;-webkit-text-size-adjust:none;"><code class="language-javascript" data-lang="javascript"><span style="display:flex;"><span><span style="color:#00a8c8">let</span> <span style="color:#75af00">renderer</span> <span style="color:#f92672">=</span> <span style="color:#00a8c8">new</span> <span style="color:#75af00">T</span><span style="color:#111">.</span><span style="color:#75af00">WebGLRenderer</span><span style="color:#111">();</span>
+</span></span><span style="display:flex;"><span><span style="color:#75af00">renderer</span><span style="color:#111">.</span><span style="color:#75af00">setSize</span><span style="color:#111">(</span><span style="color:#ae81ff">200</span><span style="color:#111">,</span> <span style="color:#ae81ff">200</span><span style="color:#111">);</span>
+</span></span><span style="display:flex;"><span><span style="color:#111">document</span><span style="color:#111">.</span><span style="color:#75af00">getElementById</span><span style="color:#111">(</span><span style="color:#d88200">&#34;div1&#34;</span><span style="color:#111">).</span><span style="color:#75af00">appendChild</span><span style="color:#111">(</span><span style="color:#75af00">renderer</span><span style="color:#111">.</span><span style="color:#75af00">domElement</span><span style="color:#111">);</span></span></span></code></pre></td></tr></table>
+</div>
+</div></p>
+<p>To draw in 3D with a scene graph API, we need to have the following pieces in place:</p>
+<ol>
+<li>We need to create a space on the screen that we can draw into. In THREE, this is called a <strong>renderer.</strong> The renderer not only contains a Canvas element (to give us a rectangle on the web page), it also keeps track of all the information about how drawing will happen.</li>
+<li>We need to define the transformation between the 3D space of the world and the 2D space of the Canvas we&rsquo;re drawing into. In THREE this is called a <strong>camera.</strong> The main thing the camera does is provide a transformation between the 3D coordinates of the world and the 2D coordinates of the Canvas. In graphics, this is sometimes called the Viewing Transformation.</li>
+<li>We need to have a &ldquo;scene&rdquo; data structure in which we store graphics objects. THREE calls this the <strong>scene</strong>.</li>
+<li>We need to create graphics objects. THREE calls these <strong>Objects</strong>. Almost always, the objects we draw are collections of triangles. In THREE, there are two different data structures we must consider. A <strong>Geometry</strong> is just a collection of triangles - it represents a shape. A <strong>Mesh</strong> is a &ldquo;graphics object&rdquo; that can be drawn: it combines a geometry with a material and other properties like transformations. This terminology is a bit non-standard: usually in computer graphics, we use the term &ldquo;Mesh&rdquo; to mean a connected collection of triangles.</li>
+<li>We need to know what the appearance of the object is. In graphics, we often describe appearance as the <em>material</em> that the object is made out of. In THREE, they call these <strong>Materials</strong> as well.</li>
+<li>Since most kinds of materials can only be seen if there is a light source shining on them, we need to place lights in our scene - otherwise we&rsquo;ll just have a dark image!</li>
+</ol>
+<p>So, basically, in order to do anything, we need to be able to do those six steps. THREE has nice abstractions for all of them. Different APIs may do things differently, but all six of those pieces need to be in place.</p>
+<h2 id="the-most-basic-drawing">The most basic drawing</h2>
+<p>Here&rsquo;s the simplest picture we can make:</p>
+<p>
+
+<div id="box-04-06-01" style="border: 2px solid black; padding: 0px 5px 0px 5px; margin: 0;border-radius: 5px;">
+    <span class="boxframename">04-06-01</span>&nbsp;
+    <input type="checkbox" id="check-04-06-01">
+    &nbsp;<span class="boxframekind tooltip-trigger">view<span class="tooltip-box" style="text-align:left">
+Kinds of boxes:<br>
+<span style="color: yellow;"><b>view</b> - look at the box and experiment with it</span><br/>
+<span ><b>examine</b> - look at the code for the box</span><br/>
+<span ><b>edit</b> - change the box's content</span><br/>
+<span ><b>rubric</b> - several steps are suggested in the rubric</span>
+<span ><b>page</b> - form elements on page in rubric</span><br/>
+</span></span>&nbsp;&nbsp;
+        <a href=../../for_students/04-06-01.html class="boxtitlelink">04-06-01.html</a>
+        &nbsp;&nbsp;<a href="../../for_students/04-06-01.js" class="boxtitlelink">04-06-01.js</a>
+    <iframe
+        title="eg-three-basic"
+        src="../../for_students/04-06-01.html"
+        class="includebox includebox-standard"
+        width="100%"
+        height="100%"
+        scrolling="no"
+        frameborder="0"
+        id="box-iframe-04-06-01"
+    ></iframe>
+</div></p>
+<p>This might look like it&rsquo;s just a square, but it&rsquo;s really a cube that we&rsquo;re viewing from one side. The cube is solid green (it has no lighting).</p>
+<p>Let&rsquo;s walk through the code in 
+<a href="../../for_students/04-06-01.js" class="box-html" data-tag="eg-three-basic">04-06-01.js</a>
+ (<a href="../../for_students/04-06-01.html" class="box-html" data-tag="eg-three-basic">04-06-01.html</a>). <code>T</code> is our THREE.js import, and we&rsquo;re skipping most of the lines with comments:</p>
+<div class="highlight"><div style="color:#272822;background-color:#fafafa;-moz-tab-size:4;-o-tab-size:4;tab-size:4;-webkit-text-size-adjust:none;">
+<table style="border-spacing:0;padding:0;margin:0;border:0;"><tr><td style="vertical-align:top;padding:0;margin:0;border:0;">
+<pre tabindex="0" style="color:#272822;background-color:#fafafa;-moz-tab-size:4;-o-tab-size:4;tab-size:4;-webkit-text-size-adjust:none;"><code><span style="white-space:pre;-webkit-user-select:none;user-select:none;margin-right:0.4em;padding:0 0.4em 0 0.4em;color:#7f7f7f">11
+</span><span style="white-space:pre;-webkit-user-select:none;user-select:none;margin-right:0.4em;padding:0 0.4em 0 0.4em;color:#7f7f7f">12
+</span><span style="white-space:pre;-webkit-user-select:none;user-select:none;margin-right:0.4em;padding:0 0.4em 0 0.4em;color:#7f7f7f">13
+</span><span style="white-space:pre;-webkit-user-select:none;user-select:none;margin-right:0.4em;padding:0 0.4em 0 0.4em;color:#7f7f7f">14
+</span></code></pre></td>
+<td style="vertical-align:top;padding:0;margin:0;border:0;;width:100%">
+<pre tabindex="0" style="color:#272822;background-color:#fafafa;-moz-tab-size:4;-o-tab-size:4;tab-size:4;-webkit-text-size-adjust:none;"><code class="language-javascript" data-lang="javascript"><span style="display:flex;"><span><span style="color:#00a8c8">let</span> <span style="color:#75af00">renderer</span> <span style="color:#f92672">=</span> <span style="color:#00a8c8">new</span> <span style="color:#75af00">T</span><span style="color:#111">.</span><span style="color:#75af00">WebGLRenderer</span><span style="color:#111">();</span>
+</span></span><span style="display:flex;"><span><span style="color:#75af00">renderer</span><span style="color:#111">.</span><span style="color:#75af00">setSize</span><span style="color:#111">(</span><span style="color:#ae81ff">200</span><span style="color:#111">,</span> <span style="color:#ae81ff">200</span><span style="color:#111">);</span>
+</span></span><span style="display:flex;"><span><span style="color:#75715e">// put the canvas into the DOM
+</span></span></span><span style="display:flex;"><span><span style="color:#111">document</span><span style="color:#111">.</span><span style="color:#75af00">getElementById</span><span style="color:#111">(</span><span style="color:#d88200">&#34;div1&#34;</span><span style="color:#111">).</span><span style="color:#75af00">appendChild</span><span style="color:#111">(</span><span style="color:#75af00">renderer</span><span style="color:#111">.</span><span style="color:#75af00">domElement</span><span style="color:#111">);</span></span></span></code></pre></td></tr></table>
+</div>
+</div>
+<p>In these lines, we create the renderer, which will create a canvas for us. We set the size, and then add the canvas to our DOM. Our HTML had a <code>&lt;div&gt;</code> that we put the canvas inside of.</p>
+<p>Next we create our &ldquo;world&rdquo; - an empty <code>Scene</code> to put things in:</p>
+<div class="highlight"><div style="color:#272822;background-color:#fafafa;-moz-tab-size:4;-o-tab-size:4;tab-size:4;-webkit-text-size-adjust:none;">
+<table style="border-spacing:0;padding:0;margin:0;border:0;"><tr><td style="vertical-align:top;padding:0;margin:0;border:0;">
+<pre tabindex="0" style="color:#272822;background-color:#fafafa;-moz-tab-size:4;-o-tab-size:4;tab-size:4;-webkit-text-size-adjust:none;"><code><span style="white-space:pre;-webkit-user-select:none;user-select:none;margin-right:0.4em;padding:0 0.4em 0 0.4em;color:#7f7f7f">19
+</span></code></pre></td>
+<td style="vertical-align:top;padding:0;margin:0;border:0;;width:100%">
+<pre tabindex="0" style="color:#272822;background-color:#fafafa;-moz-tab-size:4;-o-tab-size:4;tab-size:4;-webkit-text-size-adjust:none;"><code class="language-javascript" data-lang="javascript"><span style="display:flex;"><span><span style="color:#00a8c8">let</span> <span style="color:#75af00">scene</span> <span style="color:#f92672">=</span> <span style="color:#00a8c8">new</span> <span style="color:#75af00">T</span><span style="color:#111">.</span><span style="color:#75af00">Scene</span><span style="color:#111">();</span></span></span></code></pre></td></tr></table>
+</div>
+</div>
+<p>In the next line, we create a &ldquo;camera&rdquo; to take a picture of our world. The camera is a &ldquo;viewing transformation&rdquo; that transforms points in the world to locations on the screen:</p>
+<div class="highlight"><div style="color:#272822;background-color:#fafafa;-moz-tab-size:4;-o-tab-size:4;tab-size:4;-webkit-text-size-adjust:none;">
+<table style="border-spacing:0;padding:0;margin:0;border:0;"><tr><td style="vertical-align:top;padding:0;margin:0;border:0;">
+<pre tabindex="0" style="color:#272822;background-color:#fafafa;-moz-tab-size:4;-o-tab-size:4;tab-size:4;-webkit-text-size-adjust:none;"><code><span style="white-space:pre;-webkit-user-select:none;user-select:none;margin-right:0.4em;padding:0 0.4em 0 0.4em;color:#7f7f7f">25
+</span><span style="white-space:pre;-webkit-user-select:none;user-select:none;margin-right:0.4em;padding:0 0.4em 0 0.4em;color:#7f7f7f">26
+</span></code></pre></td>
+<td style="vertical-align:top;padding:0;margin:0;border:0;;width:100%">
+<pre tabindex="0" style="color:#272822;background-color:#fafafa;-moz-tab-size:4;-o-tab-size:4;tab-size:4;-webkit-text-size-adjust:none;"><code class="language-javascript" data-lang="javascript"><span style="display:flex;"><span><span style="color:#75715e">// remember: top before bottom!
+</span></span></span><span style="display:flex;"><span><span style="color:#00a8c8">let</span> <span style="color:#75af00">camera</span> <span style="color:#f92672">=</span> <span style="color:#00a8c8">new</span> <span style="color:#75af00">T</span><span style="color:#111">.</span><span style="color:#75af00">OrthographicCamera</span><span style="color:#111">(</span><span style="color:#f92672">-</span><span style="color:#ae81ff">2</span><span style="color:#111">,</span> <span style="color:#ae81ff">2</span><span style="color:#111">,</span> <span style="color:#ae81ff">2</span><span style="color:#111">,</span> <span style="color:#f92672">-</span><span style="color:#ae81ff">2</span><span style="color:#111">,</span> <span style="color:#f92672">-</span><span style="color:#ae81ff">2</span><span style="color:#111">,</span> <span style="color:#ae81ff">2</span><span style="color:#111">);</span> 
+</span></span></code></pre></td></tr></table>
+</div>
+</div>
+<p>The viewing transform is set by <code>OrthographicCamera</code> which basically scales the X and Y axes to fit the Canvas. We set the range of x from -2 to 2 and y from -2 to 2 (the <a href="https://threejs.org/docs/#OrthographicCamera">camera parameters</a> put top before bottom). The center is at the center of the window (since we go from -2 to 2), and y is down (2 is top). We also map the range of z from -2 to 2. The negative z axis goes into the screen (so we have a right-handed coordinate system).</p>
+<p>In this picture, we use a <code>BasicMaterial</code> which shows up as its given color, ignoring any lighting.</p>
+<div class="highlight"><div style="color:#272822;background-color:#fafafa;-moz-tab-size:4;-o-tab-size:4;tab-size:4;-webkit-text-size-adjust:none;">
+<table style="border-spacing:0;padding:0;margin:0;border:0;"><tr><td style="vertical-align:top;padding:0;margin:0;border:0;">
+<pre tabindex="0" style="color:#272822;background-color:#fafafa;-moz-tab-size:4;-o-tab-size:4;tab-size:4;-webkit-text-size-adjust:none;"><code><span style="white-space:pre;-webkit-user-select:none;user-select:none;margin-right:0.4em;padding:0 0.4em 0 0.4em;color:#7f7f7f">32
+</span></code></pre></td>
+<td style="vertical-align:top;padding:0;margin:0;border:0;;width:100%">
+<pre tabindex="0" style="color:#272822;background-color:#fafafa;-moz-tab-size:4;-o-tab-size:4;tab-size:4;-webkit-text-size-adjust:none;"><code class="language-javascript" data-lang="javascript"><span style="display:flex;"><span><span style="color:#00a8c8">let</span> <span style="color:#75af00">material</span> <span style="color:#f92672">=</span> <span style="color:#00a8c8">new</span> <span style="color:#75af00">T</span><span style="color:#111">.</span><span style="color:#75af00">MeshBasicMaterial</span><span style="color:#111">({</span> <span style="color:#75af00">color</span><span style="color:#f92672">:</span> <span style="color:#ae81ff">0x00ff00</span> <span style="color:#111">});</span></span></span></code></pre></td></tr></table>
+</div>
+</div>
+<p>Next, we need to make our cube. First we define a geometry (the collection of triangles that make up the cube). The box geometry has sides of length 1. By default, the box is placed with its center at the origin. The <code>Mesh</code> attaches the geometry to a material, making an object that we place into the scene:</p>
+<div class="highlight"><div style="color:#272822;background-color:#fafafa;-moz-tab-size:4;-o-tab-size:4;tab-size:4;-webkit-text-size-adjust:none;">
+<table style="border-spacing:0;padding:0;margin:0;border:0;"><tr><td style="vertical-align:top;padding:0;margin:0;border:0;">
+<pre tabindex="0" style="color:#272822;background-color:#fafafa;-moz-tab-size:4;-o-tab-size:4;tab-size:4;-webkit-text-size-adjust:none;"><code><span style="white-space:pre;-webkit-user-select:none;user-select:none;margin-right:0.4em;padding:0 0.4em 0 0.4em;color:#7f7f7f">39
+</span><span style="white-space:pre;-webkit-user-select:none;user-select:none;margin-right:0.4em;padding:0 0.4em 0 0.4em;color:#7f7f7f">40
+</span></code></pre></td>
+<td style="vertical-align:top;padding:0;margin:0;border:0;;width:100%">
+<pre tabindex="0" style="color:#272822;background-color:#fafafa;-moz-tab-size:4;-o-tab-size:4;tab-size:4;-webkit-text-size-adjust:none;"><code class="language-javascript" data-lang="javascript"><span style="display:flex;"><span><span style="color:#00a8c8">let</span> <span style="color:#75af00">geometry</span> <span style="color:#f92672">=</span> <span style="color:#00a8c8">new</span> <span style="color:#75af00">T</span><span style="color:#111">.</span><span style="color:#75af00">BoxGeometry</span><span style="color:#111">(</span><span style="color:#ae81ff">1</span><span style="color:#111">,</span> <span style="color:#ae81ff">1</span><span style="color:#111">,</span> <span style="color:#ae81ff">1</span><span style="color:#111">);</span>
+</span></span><span style="display:flex;"><span><span style="color:#00a8c8">let</span> <span style="color:#75af00">mesh</span> <span style="color:#f92672">=</span> <span style="color:#00a8c8">new</span> <span style="color:#75af00">T</span><span style="color:#111">.</span><span style="color:#75af00">Mesh</span><span style="color:#111">(</span><span style="color:#75af00">geometry</span><span style="color:#111">,</span> <span style="color:#75af00">material</span><span style="color:#111">);</span></span></span></code></pre></td></tr></table>
+</div>
+</div>
+<p>The <code>renderer.render</code> call draws the scene using the camera.</p>
+<div class="highlight"><div style="color:#272822;background-color:#fafafa;-moz-tab-size:4;-o-tab-size:4;tab-size:4;-webkit-text-size-adjust:none;">
+<table style="border-spacing:0;padding:0;margin:0;border:0;"><tr><td style="vertical-align:top;padding:0;margin:0;border:0;">
+<pre tabindex="0" style="color:#272822;background-color:#fafafa;-moz-tab-size:4;-o-tab-size:4;tab-size:4;-webkit-text-size-adjust:none;"><code><span style="white-space:pre;-webkit-user-select:none;user-select:none;margin-right:0.4em;padding:0 0.4em 0 0.4em;color:#7f7f7f">48
+</span></code></pre></td>
+<td style="vertical-align:top;padding:0;margin:0;border:0;;width:100%">
+<pre tabindex="0" style="color:#272822;background-color:#fafafa;-moz-tab-size:4;-o-tab-size:4;tab-size:4;-webkit-text-size-adjust:none;"><code class="language-javascript" data-lang="javascript"><span style="display:flex;"><span><span style="color:#75af00">renderer</span><span style="color:#111">.</span><span style="color:#75af00">render</span><span style="color:#111">(</span><span style="color:#75af00">scene</span><span style="color:#111">,</span> <span style="color:#75af00">camera</span><span style="color:#111">);</span></span></span></code></pre></td></tr></table>
+</div>
+</div>
+<h2 id="is-this-really-3d">Is this really 3D?</h2>
+<p>We could have drawn the same square using the 2D canvas. How can we convince ourselves this is really 3D?</p>
+<p>
+
+
+
+
+
+<div id="box-04-06-02" style="border: 2px solid black; padding: 0px 5px 0px 5px; margin: 0;border-radius: 5px;">
+    <span class="boxframename">04-06-02</span>&nbsp;
+    <input type="checkbox" id="check-04-06-02">
+    &nbsp;<span class="boxframekind tooltip-trigger">rubric<span class="tooltip-box" style="text-align:left">
+Kinds of boxes:<br>
+<span ><b>view</b> - look at the box and experiment with it</span><br/>
+<span ><b>examine</b> - look at the code for the box</span><br/>
+<span ><b>edit</b> - change the box's content</span><br/>
+<span style="color: yellow;"><b>rubric</b> - several steps are suggested in the rubric</span>
+<span ><b>page</b> - form elements on page in rubric</span><br/>
+</span></span>&nbsp;&nbsp;
+        <a href=../../for_students/04-06-02.html class="boxtitlelink">04-06-02.html</a>
+        &nbsp;&nbsp;<a href="../../for_students/04-06-02.js" class="boxtitlelink">04-06-02.js</a>
+    <iframe
+        title="ex-three-flat"
+        src="../../for_students/04-06-02.html"
+        class="includebox includebox-standard"
+        width="100%"
+        height="100%"
+        scrolling="no"
+        frameborder="0"
+        id="box-iframe-04-06-02"
+    ></iframe>
+    <div class="box-rubric-container">
+        <table class="frame-rubric-table">
+            <thead><tr>
+                <td></td>
+                <td><span class="boxframekind tooltip-trigger">Kind<span class="tooltip-box" style="text-align:left">
+Kind of rubric items:<br/>
+<b>standard</b> - expected from all students<br/>
+<b>advanced</b> - used to get a better grade<br/>
+<b>creative</b> - an opportunity to do something creative<br/>
+<b>optional</b> - not required, but encouraged
+</span>
+</span></span></td>
+                <td>Description</td>
+            </tr></thead>
+        <tbody><tr>
+                <td><input type="checkbox" class="sitekey" id="check-04-06-02-0"></td>
+                <td>standard</td>
+                <td>move the yellow cube</td>
+            </tr></tbody>
+        </table>
+    </div>
+</div></p>
+<p>In this picture (<a href="../../for_students/04-06-02.html" class="box-html" data-tag="ex-three-flat">04-06-02.html</a> and 
+<a href="../../for_students/04-06-02.js" class="box-html" data-tag="ex-three-flat">04-06-02.js</a>
+), we are going to make another box - this time using a yellow material, and placed the box behind (and a little to the right of) the green box.</p>
+<p>The code we added was:</p>
+<div class="highlight"><div style="color:#272822;background-color:#fafafa;-moz-tab-size:4;-o-tab-size:4;tab-size:4;-webkit-text-size-adjust:none;">
+<table style="border-spacing:0;padding:0;margin:0;border:0;"><tr><td style="vertical-align:top;padding:0;margin:0;border:0;">
+<pre tabindex="0" style="color:#272822;background-color:#fafafa;-moz-tab-size:4;-o-tab-size:4;tab-size:4;-webkit-text-size-adjust:none;"><code><span style="white-space:pre;-webkit-user-select:none;user-select:none;margin-right:0.4em;padding:0 0.4em 0 0.4em;color:#7f7f7f">37
+</span><span style="white-space:pre;-webkit-user-select:none;user-select:none;margin-right:0.4em;padding:0 0.4em 0 0.4em;color:#7f7f7f">38
+</span><span style="white-space:pre;-webkit-user-select:none;user-select:none;margin-right:0.4em;padding:0 0.4em 0 0.4em;color:#7f7f7f">39
+</span><span style="white-space:pre;-webkit-user-select:none;user-select:none;margin-right:0.4em;padding:0 0.4em 0 0.4em;color:#7f7f7f">40
+</span><span style="white-space:pre;-webkit-user-select:none;user-select:none;margin-right:0.4em;padding:0 0.4em 0 0.4em;color:#7f7f7f">41
+</span></code></pre></td>
+<td style="vertical-align:top;padding:0;margin:0;border:0;;width:100%">
+<pre tabindex="0" style="color:#272822;background-color:#fafafa;-moz-tab-size:4;-o-tab-size:4;tab-size:4;-webkit-text-size-adjust:none;"><code class="language-javascript" data-lang="javascript"><span style="display:flex;"><span><span style="color:#00a8c8">let</span> <span style="color:#75af00">yellowStuff</span> <span style="color:#f92672">=</span> <span style="color:#00a8c8">new</span> <span style="color:#75af00">T</span><span style="color:#111">.</span><span style="color:#75af00">MeshBasicMaterial</span><span style="color:#111">({</span> <span style="color:#75af00">color</span><span style="color:#f92672">:</span> <span style="color:#ae81ff">0xffff00</span> <span style="color:#111">});</span>
+</span></span><span style="display:flex;"><span><span style="color:#00a8c8">let</span> <span style="color:#75af00">mesh2</span> <span style="color:#f92672">=</span> <span style="color:#00a8c8">new</span> <span style="color:#75af00">T</span><span style="color:#111">.</span><span style="color:#75af00">Mesh</span><span style="color:#111">(</span><span style="color:#75af00">geometry</span><span style="color:#111">,</span> <span style="color:#75af00">yellowStuff</span><span style="color:#111">);</span>
+</span></span><span style="display:flex;"><span><span style="color:#75af00">mesh2</span><span style="color:#111">.</span><span style="color:#75af00">position</span><span style="color:#111">.</span><span style="color:#75af00">x</span> <span style="color:#f92672">=</span> <span style="color:#ae81ff">0.2</span><span style="color:#111">;</span>
+</span></span><span style="display:flex;"><span><span style="color:#75af00">mesh2</span><span style="color:#111">.</span><span style="color:#75af00">position</span><span style="color:#111">.</span><span style="color:#75af00">z</span> <span style="color:#f92672">=</span> <span style="color:#f92672">-</span><span style="color:#ae81ff">1</span><span style="color:#111">;</span>
+</span></span><span style="display:flex;"><span><span style="color:#75af00">scene</span><span style="color:#111">.</span><span style="color:#75af00">add</span><span style="color:#111">(</span><span style="color:#75af00">mesh2</span><span style="color:#111">);</span></span></span></code></pre></td></tr></table>
+</div>
+</div>
+<p>Some things to notice here:</p>
+<ol>
+<li>We made a yellow material to use (in addition to the green material).</li>
+<li>We made a second object (mesh), but used the same geometry as the first box.</li>
+<li>We set the object&rsquo;s <code>position</code> in order to translate it. Objects have basic transformations built in.</li>
+<li>We translated the new object 1 unit along the -z axis (<code>z=-1</code>) - remember that the negative Z axis goes into the screen (or the positive Z axis comes out of the screen). That way the yellow box is behind the green one.</li>
+<li>Objects in front block out objects in back. This is called visibility testing. Later, we&rsquo;ll learn about the Z-buffer algorithm that is being used to do this.</li>
+</ol>
+<p>OK, to be sure that it really is doing visibility, and not just showing the last object added, <u>change the z position of the yellow cube to have value <code>z=1</code> so it is in front of the green object</u>.</p>
+<p>Hopefully, you noticed that THREE objects have their own transforms that allow us to rotate, translate and scale them. If you look at the <a href="https://threejs.org/docs/#Object3D" target="_blank">documentation for `Object3D`</a> (which is the base class of objects), you will see that objects have a <code>matrix</code> inside of them (actually multiple matrices, for reasons we&rsquo;ll learn about later). These matrices get built from the transformation data (e.g., <code>position</code>, <code>scale</code>, and <code>rotation</code>), so generally we don&rsquo;t deal with the matrices directly.</p>
+<h2 id="who-turned-the-lights-off">Who turned the lights off?</h2>
+<p>In the previous boxes, we used a <code>BasicMaterial</code> which just shows up as a color. It doesn&rsquo;t respond to light. In the real world, different parts of the object get different amounts of light, so they appear as different colors or brightness levels. This is one way that we can interpret 3D shape.</p>
+<p>
+In 
+<a href="../../for_students/04-06-03.js" class="box-html" data-tag="eg-three-dark">04-06-03.js</a>
+ (<a href="../../for_students/04-06-03.html" class="box-html" data-tag="eg-three-dark">04-06-03.html</a>), we switch from using <code>BasicMaterial</code> to using <code>StandardMaterial</code>, so we will get lighting effects. However, if we try it, we&rsquo;ll first just get a black Canvas&hellip;</p>
+
+<div id="box-04-06-03" style="border: 2px solid black; padding: 0px 5px 0px 5px; margin: 0;border-radius: 5px;">
+    <span class="boxframename">04-06-03</span>&nbsp;
+    <input type="checkbox" id="check-04-06-03">
+    &nbsp;<span class="boxframekind tooltip-trigger">view<span class="tooltip-box" style="text-align:left">
+Kinds of boxes:<br>
+<span style="color: yellow;"><b>view</b> - look at the box and experiment with it</span><br/>
+<span ><b>examine</b> - look at the code for the box</span><br/>
+<span ><b>edit</b> - change the box's content</span><br/>
+<span ><b>rubric</b> - several steps are suggested in the rubric</span>
+<span ><b>page</b> - form elements on page in rubric</span><br/>
+</span></span>&nbsp;&nbsp;
+        <a href=../../for_students/04-06-03.html class="boxtitlelink">04-06-03.html</a>
+        &nbsp;&nbsp;<a href="../../for_students/04-06-03.js" class="boxtitlelink">04-06-03.js</a>
+    <iframe
+        title="eg-three-dark"
+        src="../../for_students/04-06-03.html"
+        class="includebox includebox-standard"
+        width="100%"
+        height="100%"
+        scrolling="no"
+        frameborder="0"
+        id="box-iframe-04-06-03"
+    ></iframe>
+</div>
+<h2 id="turning-the-lights-on">Turning the lights on</h2>
+<p>
+&hellip;because we don&rsquo;t have any lights on, and we can&rsquo;t see. This is a mistake that all graphics programmers make at some point. So here we&rsquo;ll add not one, but two lights in 
+<a href="../../for_students/04-06-04.js" class="box-html" data-tag="eg-three-light">04-06-04.js</a>
+ (<a href="../../for_students/04-06-04.html" class="box-html" data-tag="eg-three-light">04-06-04.html</a>):</p>
+
+<div id="box-04-06-04" style="border: 2px solid black; padding: 0px 5px 0px 5px; margin: 0;border-radius: 5px;">
+    <span class="boxframename">04-06-04</span>&nbsp;
+    <input type="checkbox" id="check-04-06-04">
+    &nbsp;<span class="boxframekind tooltip-trigger">view<span class="tooltip-box" style="text-align:left">
+Kinds of boxes:<br>
+<span style="color: yellow;"><b>view</b> - look at the box and experiment with it</span><br/>
+<span ><b>examine</b> - look at the code for the box</span><br/>
+<span ><b>edit</b> - change the box's content</span><br/>
+<span ><b>rubric</b> - several steps are suggested in the rubric</span>
+<span ><b>page</b> - form elements on page in rubric</span><br/>
+</span></span>&nbsp;&nbsp;
+        <a href=../../for_students/04-06-04.html class="boxtitlelink">04-06-04.html</a>
+        &nbsp;&nbsp;<a href="../../for_students/04-06-04.js" class="boxtitlelink">04-06-04.js</a>
+    <iframe
+        title="eg-three-light"
+        src="../../for_students/04-06-04.html"
+        class="includebox includebox-standard"
+        width="100%"
+        height="100%"
+        scrolling="no"
+        frameborder="0"
+        id="box-iframe-04-06-04"
+    ></iframe>
+</div>
+<p>The lights are just like other objects; they are added to the scene.</p>
+<div class="highlight"><div style="color:#272822;background-color:#fafafa;-moz-tab-size:4;-o-tab-size:4;tab-size:4;-webkit-text-size-adjust:none;">
+<table style="border-spacing:0;padding:0;margin:0;border:0;"><tr><td style="vertical-align:top;padding:0;margin:0;border:0;">
+<pre tabindex="0" style="color:#272822;background-color:#fafafa;-moz-tab-size:4;-o-tab-size:4;tab-size:4;-webkit-text-size-adjust:none;"><code><span style="white-space:pre;-webkit-user-select:none;user-select:none;margin-right:0.4em;padding:0 0.4em 0 0.4em;color:#7f7f7f">39
+</span><span style="white-space:pre;-webkit-user-select:none;user-select:none;margin-right:0.4em;padding:0 0.4em 0 0.4em;color:#7f7f7f">40
+</span><span style="white-space:pre;-webkit-user-select:none;user-select:none;margin-right:0.4em;padding:0 0.4em 0 0.4em;color:#7f7f7f">41
+</span><span style="white-space:pre;-webkit-user-select:none;user-select:none;margin-right:0.4em;padding:0 0.4em 0 0.4em;color:#7f7f7f">42
+</span><span style="white-space:pre;-webkit-user-select:none;user-select:none;margin-right:0.4em;padding:0 0.4em 0 0.4em;color:#7f7f7f">43
+</span><span style="white-space:pre;-webkit-user-select:none;user-select:none;margin-right:0.4em;padding:0 0.4em 0 0.4em;color:#7f7f7f">44
+</span></code></pre></td>
+<td style="vertical-align:top;padding:0;margin:0;border:0;;width:100%">
+<pre tabindex="0" style="color:#272822;background-color:#fafafa;-moz-tab-size:4;-o-tab-size:4;tab-size:4;-webkit-text-size-adjust:none;"><code class="language-javascript" data-lang="javascript"><span style="display:flex;"><span><span style="color:#75715e">// create the lights
+</span></span></span><span style="display:flex;"><span><span style="color:#00a8c8">let</span> <span style="color:#75af00">ambientLight</span> <span style="color:#f92672">=</span> <span style="color:#00a8c8">new</span> <span style="color:#75af00">T</span><span style="color:#111">.</span><span style="color:#75af00">AmbientLight</span><span style="color:#111">(</span><span style="color:#ae81ff">0xffffff</span><span style="color:#111">,</span> <span style="color:#ae81ff">0.5</span><span style="color:#111">);</span>
+</span></span><span style="display:flex;"><span><span style="color:#75af00">scene</span><span style="color:#111">.</span><span style="color:#75af00">add</span><span style="color:#111">(</span><span style="color:#75af00">ambientLight</span><span style="color:#111">);</span>
+</span></span><span style="display:flex;"><span><span style="color:#00a8c8">let</span> <span style="color:#75af00">pointLight</span> <span style="color:#f92672">=</span> <span style="color:#00a8c8">new</span> <span style="color:#75af00">T</span><span style="color:#111">.</span><span style="color:#75af00">PointLight</span><span style="color:#111">(</span><span style="color:#ae81ff">0xffffff</span><span style="color:#111">,</span> <span style="color:#ae81ff">1</span><span style="color:#111">,</span> <span style="color:#ae81ff">0</span><span style="color:#111">,</span><span style="color:#ae81ff">0</span><span style="color:#111">);</span>
+</span></span><span style="display:flex;"><span><span style="color:#75af00">pointLight</span><span style="color:#111">.</span><span style="color:#75af00">position</span><span style="color:#111">.</span><span style="color:#75af00">set</span><span style="color:#111">(</span><span style="color:#ae81ff">0</span><span style="color:#111">,</span> <span style="color:#f92672">-</span><span style="color:#ae81ff">20</span><span style="color:#111">,</span> <span style="color:#f92672">-</span><span style="color:#ae81ff">10</span><span style="color:#111">);</span>
+</span></span><span style="display:flex;"><span><span style="color:#75af00">scene</span><span style="color:#111">.</span><span style="color:#75af00">add</span><span style="color:#111">(</span><span style="color:#75af00">pointLight</span><span style="color:#111">);</span></span></span></code></pre></td></tr></table>
+</div>
+</div>
+<p>First, we made an <code>AmbientLight</code> with color <code>0xffffff</code> (white) and intensity <code>0.5</code>. An ambient light source is a special kind of light that shines in all directions equally. It&rsquo;s useful because it will light everything.</p>
+<p>The second light is a <code>PointLight</code>, also with the white color. A point light is like a light bulb. The rays of light shine outwards from a particular location. We use the object&rsquo;s position to move it into the right place (just as we can move the cubes). The zeros at the end turn off decay (the light does not fall off as you get farther from it).</p>
+<p>We&rsquo;ll learn more about lights later.</p>
+<p>Interestingly, all THREE objects—whether they are graphics objects (Meshes), lights, or cameras—are treated the same way. Lights, cameras, and meshes are all &ldquo;Objects&rdquo; that are added to the scene.</p>
+<h2 id="getting-a-better-view">Getting a better View</h2>
+<p>Until now, the transform for mapping the world onto the screen just flattened things on the Z axis. Instead, we might want to look at our world from a little bit higher up, so we can look down on the two cubes in order to see their shape better. We also will want a more &ldquo;regular&rdquo; camera that has perspective (things that are far away look smaller).</p>
+<p>
+
+<div id="box-04-06-05" style="border: 2px solid black; padding: 0px 5px 0px 5px; margin: 0;border-radius: 5px;">
+    <span class="boxframename">04-06-05</span>&nbsp;
+    <input type="checkbox" id="check-04-06-05">
+    &nbsp;<span class="boxframekind tooltip-trigger">view<span class="tooltip-box" style="text-align:left">
+Kinds of boxes:<br>
+<span style="color: yellow;"><b>view</b> - look at the box and experiment with it</span><br/>
+<span ><b>examine</b> - look at the code for the box</span><br/>
+<span ><b>edit</b> - change the box's content</span><br/>
+<span ><b>rubric</b> - several steps are suggested in the rubric</span>
+<span ><b>page</b> - form elements on page in rubric</span><br/>
+</span></span>&nbsp;&nbsp;
+        <a href=../../for_students/04-06-05.html class="boxtitlelink">04-06-05.html</a>
+        &nbsp;&nbsp;<a href="../../for_students/04-06-05.js" class="boxtitlelink">04-06-05.js</a>
+    <iframe
+        title="eg-three-view"
+        src="../../for_students/04-06-05.html"
+        class="includebox includebox-standard"
+        width="100%"
+        height="100%"
+        scrolling="no"
+        frameborder="0"
+        id="box-iframe-04-06-05"
+    ></iframe>
+</div></p>
+<p>Here we changed the camera to:</p>
+<div class="highlight"><div style="color:#272822;background-color:#fafafa;-moz-tab-size:4;-o-tab-size:4;tab-size:4;-webkit-text-size-adjust:none;">
+<table style="border-spacing:0;padding:0;margin:0;border:0;"><tr><td style="vertical-align:top;padding:0;margin:0;border:0;">
+<pre tabindex="0" style="color:#272822;background-color:#fafafa;-moz-tab-size:4;-o-tab-size:4;tab-size:4;-webkit-text-size-adjust:none;"><code><span style="white-space:pre;-webkit-user-select:none;user-select:none;margin-right:0.4em;padding:0 0.4em 0 0.4em;color:#7f7f7f">18
+</span><span style="white-space:pre;-webkit-user-select:none;user-select:none;margin-right:0.4em;padding:0 0.4em 0 0.4em;color:#7f7f7f">19
+</span><span style="white-space:pre;-webkit-user-select:none;user-select:none;margin-right:0.4em;padding:0 0.4em 0 0.4em;color:#7f7f7f">20
+</span></code></pre></td>
+<td style="vertical-align:top;padding:0;margin:0;border:0;;width:100%">
+<pre tabindex="0" style="color:#272822;background-color:#fafafa;-moz-tab-size:4;-o-tab-size:4;tab-size:4;-webkit-text-size-adjust:none;"><code class="language-javascript" data-lang="javascript"><span style="display:flex;"><span><span style="color:#00a8c8">let</span> <span style="color:#75af00">camera</span> <span style="color:#f92672">=</span> <span style="color:#00a8c8">new</span> <span style="color:#75af00">T</span><span style="color:#111">.</span><span style="color:#75af00">PerspectiveCamera</span><span style="color:#111">(</span><span style="color:#ae81ff">50</span><span style="color:#111">,</span> <span style="color:#ae81ff">1</span><span style="color:#111">);</span>
+</span></span><span style="display:flex;"><span><span style="color:#75af00">camera</span><span style="color:#111">.</span><span style="color:#75af00">position</span><span style="color:#111">.</span><span style="color:#75af00">set</span><span style="color:#111">(</span><span style="color:#ae81ff">3</span><span style="color:#111">,</span> <span style="color:#ae81ff">5</span><span style="color:#111">,</span> <span style="color:#ae81ff">5</span><span style="color:#111">);</span>
+</span></span><span style="display:flex;"><span><span style="color:#75af00">camera</span><span style="color:#111">.</span><span style="color:#75af00">lookAt</span><span style="color:#111">(</span><span style="color:#ae81ff">0</span><span style="color:#111">,</span> <span style="color:#ae81ff">0</span><span style="color:#111">,</span> <span style="color:#ae81ff">0</span><span style="color:#111">);</span></span></span></code></pre></td></tr></table>
+</div>
+</div>
+<p>You can see in 
+<a href="../../for_students/04-06-05.js" class="box-html" data-tag="eg-three-view">04-06-05.js</a>
+ (<a href="../../for_students/04-06-05.html" class="box-html" data-tag="eg-three-view">04-06-05.html</a>) we made a <code>PerspectiveCamera</code> (the normal kind of camera). We positioned the camera at <code>(3, 5, 5)</code> (up and to the right of the cubes, and still in front of them). The <code>lookat</code> function sets the rotation of the object (in this case the camera) so that the Z axis points towards a given point. In this case, we point the camera at the origin, since that&rsquo;s where the green cube is centered.</p>
+<p>We&rsquo;ll learn a lot more about cameras later.</p>
+<h2 id="spinning">Spinning</h2>
+<p>
+In order to animate things, we need to create an animation loop (like we did with Canvas), and redraw the image each time (using <code>renderer.render</code>). We don&rsquo;t need to re-create the objects: we just need to move them a little. Here&rsquo;s an example in 
+<a href="../../for_students/04-06-06.js" class="box-html" data-tag="eg-three-spin">04-06-06.js</a>
+ (<a href="../../for_students/04-06-06.html" class="box-html" data-tag="eg-three-spin">04-06-06.html</a>):</p>
+
+<div id="box-04-06-06" style="border: 2px solid black; padding: 0px 5px 0px 5px; margin: 0;border-radius: 5px;">
+    <span class="boxframename">04-06-06</span>&nbsp;
+    <input type="checkbox" id="check-04-06-06">
+    &nbsp;<span class="boxframekind tooltip-trigger">view<span class="tooltip-box" style="text-align:left">
+Kinds of boxes:<br>
+<span style="color: yellow;"><b>view</b> - look at the box and experiment with it</span><br/>
+<span ><b>examine</b> - look at the code for the box</span><br/>
+<span ><b>edit</b> - change the box's content</span><br/>
+<span ><b>rubric</b> - several steps are suggested in the rubric</span>
+<span ><b>page</b> - form elements on page in rubric</span><br/>
+</span></span>&nbsp;&nbsp;
+        <a href=../../for_students/04-06-06.html class="boxtitlelink">04-06-06.html</a>
+        &nbsp;&nbsp;<a href="../../for_students/04-06-06.js" class="boxtitlelink">04-06-06.js</a>
+    <iframe
+        title="eg-three-spin"
+        src="../../for_students/04-06-06.html"
+        class="includebox includebox-standard"
+        width="100%"
+        height="100%"
+        scrolling="no"
+        frameborder="0"
+        id="box-iframe-04-06-06"
+    ></iframe>
+</div>
+<p>The code (in the <code>box6</code> function) should look like the animation loop code you saw for 2D Canvas programming, except that rather than redrawing all of the objects, we simply change the ones we want to move and then use <code>renderer.render</code> to redraw everything.</p>
+<p>Note the line <code>mesh1.rotateY(0.8 * timeDelta).</code> This line updates the transformation of the <code>mesh1</code> object (the green cube), by post-multiplying it with a small rotation about the Y axis (vertical). The rotation gets added to the previous rotation (we never reset the object&rsquo;s transformation back to the start).</p>
+<h2 id="interaction">Interaction</h2>
+<p>
+In the following box (
+<a href="../../for_students/04-06-07.js" class="box-html" data-tag="eg-three-orbit">04-06-07.js</a>
+), try dragging with the left mouse button in the window. You&rsquo;ll see the camera &ldquo;orbits&rdquo; around the center, letting you look around. This is called an <code>OrbitControl</code> and is provided by THREE. The controls themselves aren&rsquo;t the easiest to use, but they are simple and do let you look around (getting this right is hard). You can also use the middle and right mouse buttons to control the camera (middle zooms, right translates).</p>
+
+<div id="box-04-06-07" style="border: 2px solid black; padding: 0px 5px 0px 5px; margin: 0;border-radius: 5px;">
+    <span class="boxframename">04-06-07</span>&nbsp;
+    <input type="checkbox" id="check-04-06-07">
+    &nbsp;<span class="boxframekind tooltip-trigger">view<span class="tooltip-box" style="text-align:left">
+Kinds of boxes:<br>
+<span style="color: yellow;"><b>view</b> - look at the box and experiment with it</span><br/>
+<span ><b>examine</b> - look at the code for the box</span><br/>
+<span ><b>edit</b> - change the box's content</span><br/>
+<span ><b>rubric</b> - several steps are suggested in the rubric</span>
+<span ><b>page</b> - form elements on page in rubric</span><br/>
+</span></span>&nbsp;&nbsp;
+        <a href=../../for_students/04-06-07.html class="boxtitlelink">04-06-07.html</a>
+        &nbsp;&nbsp;<a href="../../for_students/04-06-07.js" class="boxtitlelink">04-06-07.js</a>
+    <iframe
+        title="eg-three-orbit"
+        src="../../for_students/04-06-07.html"
+        class="includebox includebox-standard"
+        width="100%"
+        height="100%"
+        scrolling="no"
+        frameborder="0"
+        id="box-iframe-04-06-07"
+    ></iframe>
+</div>
+<p>There are a few catches to using THREE&rsquo;s orbit controls (See the <a href="https://threejs.org/docs/#examples/controls/OrbitControls" target="_blank">documentation</a>.):</p>
+<ol>
+<li>You must import OrbitControls from the <code>OrbitControls.js</code> file when loading THREE. It is a separate module and not part of the THREE &ldquo;namespace.&rdquo;</li>
+<li>Your program must run an animation loop - the <code>OrbitControl</code> object updates the camera based on the mouse movements, but doesn&rsquo;t cause redraws to happen. There are ways around this, but the animation loop is the easier way.</li>
+<li>You need to set up the <code>OrbitControl</code> after you make your camera and renderer.</li>
+</ol>
+<p>Note: <code>OrbitControls</code> are a separate part of three, and require the importmaps to be set up correctly.</p>
+<h2 id="summary-the-basics-of-three">Summary: The Basics of THREE</h2>
+<p>This should give you the basic ideas of how we make things with THREE. You might want to look at a THREE tutorial to see more features, or begin exploring the THREE documentation. Alternatively, you can continue to the next pages for more details.</p>
+<a href="../../docs/07/" class="Next__Page">Next: Page &nbsp;7&nbsp;-&nbsp;Another three.js example</a>
+
+		</div>
+	</article>
+</main>
+
+                </div>
+                    <div class="sidebar">
+<h2 class="Side_Title">Workbook 4: 3D</h2>
+<p class="Side__Note">Pages:</p>
+<ul class="Side__List">
+    <li class="Side__Item Side__Unselected"><a href="../../">Index (CS559 Workbook 6 - 3D and Three.js)</a></li>
+        <li class="Side__Item Side__Unselected"> <a href="../../docs/01/">1: Introduction: Welcome to 3D </a></li>
+        <li class="Side__Item Side__Unselected"> <a href="../../docs/02/">2: Hello Triangle! (introduction to APIs) </a></li>
+        <li class="Side__Item Side__Unselected"> <a href="../../docs/03/">3: Comparing 3D APIs </a></li>
+        <li class="Side__Item Side__Unselected"> <a href="../../docs/04/">4: Some 3D Math </a></li>
+        <li class="Side__Item Side__Unselected"> <a href="../../docs/05/">5: Three.js preliminaries </a></li>
+        <li class="Side__Item Side__Selected"> 6: Basics of Three.js Programming </li>
+        <li class="Side__Item Side__Unselected"> <a href="../../docs/07/">7: Another three.js example </a></li>
+        <li class="Side__Item Side__Unselected"> <a href="../../docs/08/">8: Objects and Primitives </a></li>
+        <li class="Side__Item Side__Unselected"> <a href="../../docs/09/">9: Loading Models </a></li>
+        <li class="Side__Item Side__Unselected"> <a href="../../docs/10/">10: Transformation in Three.js </a></li>
+        <li class="Side__Item Side__Unselected"> <a href="../../docs/11/">11: Lights, Camera, Action! </a></li>
+        <li class="Side__Item Side__Unselected"> <a href="../../docs/12/">12: Viewing: from world to screen </a></li>
+        <li class="Side__Item Side__Unselected"> <a href="../../docs/13/">13: Camera Transformations </a></li>
+        <li class="Side__Item Side__Unselected"> <a href="../../docs/14/">14: Appearance (colors) </a></li>
+        <li class="Side__Item Side__Unselected"> <a href="../../docs/15/">15: Lights </a></li>
+        <li class="Side__Item Side__Unselected"> <a href="../../docs/16/">16: Materials </a></li>
+        <li class="Side__Item Side__Unselected"> <a href="../../docs/17/">17: Animation and THREE </a></li>
+        <li class="Side__Item Side__Unselected"> <a href="../../docs/18/">18: Snowman </a></li>
+        <li class="Side__Item Side__Unselected"> <a href="../../docs/19/">19: Space-Age Sculpture Museum </a></li>
+        <li class="Side__Item Side__Unselected"> <a href="../../docs/20/">20: Transformations in 3D </a></li>
+        <li class="Side__Item Side__Unselected"> <a href="../../docs/21/">21: Rotations in 3D </a></li>
+        <li class="Side__Item Side__Unselected"> <a href="../../docs/22/">22: Euler Angles Toys </a></li>
+        <li class="Side__Item Side__Unselected"> <a href="../../docs/23/">23: Axis Angle Representations </a></li>
+        <li class="Side__Item Side__Unselected"> <a href="../../docs/24/">24: Quaternions </a></li>
+        <li class="Side__Item Side__Unselected"> <a href="../../docs/25/">25: Rotations: Summary </a></li>
+        <li class="Side__Item Side__Unselected"> <a href="../../docs/26/">26: Hierarchical Modeling in THREE </a></li>
+        <li class="Side__Item Side__Unselected"> <a href="../../docs/27/">27: Exercise: Quadcopter </a></li>
+        <li class="Side__Item Side__Unselected"> <a href="../../docs/28/">28: Last Page (rubric) </a></li>
+        <li class="Side__Item Side__Unselected"><a href="../../storepanels/">Local Storage Interface</a></li>
+</ul>
+</div>
+</div>
+<a id="localstore-json-file"href="../../wb_localstore_save.json"></a>
+<script>
+     
+async function checkRootFile() {
+  try {
+    const response = await fetch('/wb_localstore_save.json', { method: 'HEAD' });
+    
+    if (!response.ok) {
+      throw new Error('File not found at root');
+    }
+  } catch (error) {
+    alert('Configuration Error: The file "wb_localstore_save.json" must be located at the root of the domain. Make sure that you are running your server from the Workbook directory.');
+    console.error('Root check failed:', error);
+  }
+}
+checkRootFile();
+     
+        const WORKBOOK_CONFIG = {
+            localstorename: "wbsp26",  
+            workbookId: "wbsp26_04",  
+            pageId:     "p06",            
+            savefilename: "wb_localstore_save.json",
+            savefilepath: "\/wb_localstore_save.json", 
+            sheetsURL: "https:\/\/script.google.com\/a\/macros\/wisc.edu\/s\/AKfycbzHki6o6swxZjbpZ4sYVMT5fqEjsPJtQJG440ouFr-pRy-q9Il4loO3Y9sP4tUsfFxSYg\/exec",
+            bookname2char: "04",
+            pageType: "uint64",
+            solution: false
+        };
+</script><script src="../../js/localstore.js"></script><script src="../../js/check-protocol.js"></script>
+    </body>
+</html>

@@ -1,0 +1,323 @@
+<!DOCTYPE html>
+<html>
+    
+<!-- CS559 Workbook Pages - page content &copy; 2026, Michael Gleicher -->
+<!-- This page is part of a Workbook developed for the 
+    CS559 Computer Graphics Class at the University of Wisconsin
+    https://graphics.cs.wisc.edu/Courses/559-sp2026/ -->
+    <head>
+        <meta charset="UTF-8">
+        <link rel="stylesheet" href="../../css/workbook.css">
+        <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/katex@0.16.9/dist/katex.min.css" integrity="sha384-n8MVd4RsNIU0tAv4ct0nTaAbDJwPJzDEaqSD1odI+WdtXRGWt2kTvGFasHpSy3SV" crossorigin="anonymous">
+        <script src="../../js/resizeIFrames.js"></script>
+    </head>
+    <body>
+        <div class="container container--outer"><div class="maincolumn">
+<main class="main" role="main">
+	<article class="post">
+		<header class="post__header"><h1 class="post__title">Page 9: Loading Models</h1>
+		</header>
+		<div class="content post__content clearfix"><p>Most (graphics) objects in Three will be collections of triangles put into a <code>Mesh</code> (JavaScript) object.</p>
+<p>There are three main ways to get the collections of triangles:</p>
+<ol>
+<li>We can programmatically build the collection of triangles ourselves. This requires careful assembly of the <code>BufferGeometry</code> data structures. We&rsquo;ll come back to this later in the course.</li>
+<li>We can use the built-in shapes. Three provides a bunch of these, but they are hardly everything we want.</li>
+<li>We can load a model in from a file. This allows us to create the object in a design program or find something on the web.</li>
+</ol>
+<p>Three includes &ldquo;loaders&rdquo; for a number of common file formats.</p>
+<h2 id="a-note-on-file-formats">A Note on File Formats</h2>
+<p>Graphics file formats (for 3D geometry) are historically problematic.</p>
+<p>Describing a collection of triangles shouldn&rsquo;t be very hard. However, the <em>other</em> information we want along with the triangles can get complicated. This is because different systems might have different ways to describe material properties, grouping, or hierarchy.</p>
+<p>Modern file formats try to be very general: they want to capture all information about a model. But this makes them complex. And it means that things may not be portable: a model might use a feature that your system doesn&rsquo;t support.</p>
+<p>To fully capture all the information about a model, the fancy file formats need to store different kinds of information. This means the models can get very large and complicated. Many of the fancy file formats were proprietary, not well-documented, or both.</p>
+<p>Historical file formats were less ambitious. They would store just the triangle information, or minimal additional information. But because of that, these formats couldn&rsquo;t capture appearance information. Or worse, different programs would use non-standard hacks to try to shoehorn in additional information.</p>
+<p>All that said, there are some new open standards that promise to provide file formats that can reliably transmit all the information about objects. A problem with these formats is that they often work too well: they have more information than we want/need. We want simple geometry and basic colors, and we get fancy stuff (that we will discuss later in class).</p>
+<p>Some file formats you might encounter as you create workbooks:</p>
+<ul>
+<li><strong>OBJ</strong> - This is a historical format for triangle data. It is old and simple, and mainly stores collections of triangles. However, it isn&rsquo;t always reliable because everyone interpreted it differently.</li>
+<li><strong>FBX</strong> - This is a proprietary format used by game development tools. Files in this format are sometimes broken, because the company that made the format doesn&rsquo;t document it well.</li>
+<li><strong>GLTF</strong> - This is the emerging modern file format, and probably should be preferred. It is pretty new, but it seems to be well supported. Note that the files often have the <code>.glb</code> extension - so they are a binary format. This has the downside that it is not human-readable, but it can incorporate more kinds of data inside.</li>
+</ul>
+<p>In the workbook, we generally discuss OBJ files (for historical reasons). But the methods for loading other object types in three are similar. For example, here is an example loading a <code>.glb</code> file (that I got from <a href="https://poly.cam/capture/7E3EFBF4-929F-474B-B20E-7D57298A5AAD">poly.cam</a>).</p>
+<div style="border: 2px solid black; padding: 0px 5px 0px 5px; margin: 0;border-radius: 5px;">
+    <a href="../../experiments/gltf.html" class="boxtitlelink">experiments/gltf.html</a>
+    <iframe
+        title="experiments/gltf.html"
+        src="../../experiments/gltf.html"
+        class="includebox includebox-standard"
+        width="100%"
+        height="100%"
+        scrolling="no"
+        frameborder="0"
+    ></iframe>
+</div>
+
+<p>There are a few lessons hidden here&hellip;</p>
+<ol>
+<li>While I wanted a simple model, I got a very detailed one with fancy appearance data (textures, which we will learn about later).</li>
+<li>I had no idea what the scale of the model was - the program makes a total guess at how big things are. It&rsquo;s a little small (and I didn&rsquo;t change it).</li>
+<li>You can find nice models on the web! This model explicitly says &ldquo;Feel free to use for any type of project&rdquo;. After some digging, I found that their models are licensed under Creative Commons Attribution 4.0 (CC BY 4.0).</li>
+</ol>
+<p>The code is very similar to how we load OBJ files (explained in a moment). Gemini wrote the code and it was very careful with error checking. It uses callbacks (explained below).</p>
+<h2 id="loading-objects">Loading Objects</h2>
+<p>If we want an object that isn&rsquo;t built in, THREE gives us the ability to load it from a file.</p>
+<p>A common file format for 3D models (as collections of triangles) is the <code>obj</code> file format. The THREE loader is part of their &ldquo;examples&rdquo; - we include it in the parts of THREE we provide for class, but the documentation isn&rsquo;t very complete.</p>
+<p>
+The trick with loading an object is that it may take time.
+So we perform loading <em>asynchronously.</em>
+We start the loader, and it runs in the &ldquo;background&rdquo; (although, the browser isn&rsquo;t truly parallel, so it may not get its turn until we return to the event loop). Later, once the object is loaded, we need to handle it correctly.</p>
+<p>There are many different ways to handle asynchronous programming in JavaScript. The traditional way to do it is with a <em>callback function.</em>
+When we start the loader, we also provide a function (the <em>callback</em>) that gets called when loading is finished. This function needs to set the object up (put it into the scene, position and scale it, &hellip;). Here&rsquo;s an example in 
+<a href="../../for_students/04-09-01.js" class="box-html" data-tag="eg-load-obj">04-09-01.js</a>
+ (<a href="../../for_students/04-09-01.html" class="box-html" data-tag="eg-load-obj">04-09-01.html</a>):</p>
+
+<div id="box-04-09-01" style="border: 2px solid black; padding: 0px 5px 0px 5px; margin: 0;border-radius: 5px;">
+    <span class="boxframename">04-09-01</span>&nbsp;
+    <input type="checkbox" id="check-04-09-01">
+    &nbsp;<span class="boxframekind tooltip-trigger">view<span class="tooltip-box" style="text-align:left">
+Kinds of boxes:<br>
+<span style="color: yellow;"><b>view</b> - look at the box and experiment with it</span><br/>
+<span ><b>examine</b> - look at the code for the box</span><br/>
+<span ><b>edit</b> - change the box's content</span><br/>
+<span ><b>rubric</b> - several steps are suggested in the rubric</span>
+<span ><b>page</b> - form elements on page in rubric</span><br/>
+</span></span>&nbsp;&nbsp;
+        <a href=../../for_students/04-09-01.html class="boxtitlelink">04-09-01.html</a>
+        &nbsp;&nbsp;<a href="../../for_students/04-09-01.js" class="boxtitlelink">04-09-01.js</a>
+    <iframe
+        title="eg-load-obj"
+        src="../../for_students/04-09-01.html"
+        class="includebox includebox-standard"
+        width="100%"
+        height="100%"
+        scrolling="no"
+        frameborder="0"
+        id="box-iframe-04-09-01"
+    ></iframe>
+</div>
+<p>The relevant code:</p>
+<div class="highlight"><div style="color:#272822;background-color:#fafafa;-moz-tab-size:4;-o-tab-size:4;tab-size:4;-webkit-text-size-adjust:none;">
+<table style="border-spacing:0;padding:0;margin:0;border:0;"><tr><td style="vertical-align:top;padding:0;margin:0;border:0;">
+<pre tabindex="0" style="color:#272822;background-color:#fafafa;-moz-tab-size:4;-o-tab-size:4;tab-size:4;-webkit-text-size-adjust:none;"><code><span style="white-space:pre;-webkit-user-select:none;user-select:none;margin-right:0.4em;padding:0 0.4em 0 0.4em;color:#7f7f7f">33
+</span><span style="white-space:pre;-webkit-user-select:none;user-select:none;margin-right:0.4em;padding:0 0.4em 0 0.4em;color:#7f7f7f">34
+</span><span style="white-space:pre;-webkit-user-select:none;user-select:none;margin-right:0.4em;padding:0 0.4em 0 0.4em;color:#7f7f7f">35
+</span><span style="white-space:pre;-webkit-user-select:none;user-select:none;margin-right:0.4em;padding:0 0.4em 0 0.4em;color:#7f7f7f">36
+</span><span style="white-space:pre;-webkit-user-select:none;user-select:none;margin-right:0.4em;padding:0 0.4em 0 0.4em;color:#7f7f7f">37
+</span><span style="white-space:pre;-webkit-user-select:none;user-select:none;margin-right:0.4em;padding:0 0.4em 0 0.4em;color:#7f7f7f">38
+</span><span style="white-space:pre;-webkit-user-select:none;user-select:none;margin-right:0.4em;padding:0 0.4em 0 0.4em;color:#7f7f7f">39
+</span><span style="white-space:pre;-webkit-user-select:none;user-select:none;margin-right:0.4em;padding:0 0.4em 0 0.4em;color:#7f7f7f">40
+</span></code></pre></td>
+<td style="vertical-align:top;padding:0;margin:0;border:0;;width:100%">
+<pre tabindex="0" style="color:#272822;background-color:#fafafa;-moz-tab-size:4;-o-tab-size:4;tab-size:4;-webkit-text-size-adjust:none;"><code class="language-javascript" data-lang="javascript"><span style="display:flex;"><span><span style="color:#00a8c8">let</span> <span style="color:#75af00">loader</span> <span style="color:#f92672">=</span> <span style="color:#00a8c8">new</span> <span style="color:#75af00">OBJLoader</span><span style="color:#111">();</span>
+</span></span><span style="display:flex;"><span><span style="color:#75af00">loader</span><span style="color:#111">.</span><span style="color:#75af00">load</span><span style="color:#111">(</span><span style="color:#d88200">&#34;./objects/07-astronaut.obj&#34;</span><span style="color:#111">,</span> <span style="color:#00a8c8">function</span><span style="color:#111">(</span><span style="color:#75af00">astronaut</span><span style="color:#111">)</span> <span style="color:#111">{</span>
+</span></span><span style="display:flex;"><span>        <span style="color:#75af00">astronaut</span><span style="color:#111">.</span><span style="color:#75af00">position</span><span style="color:#111">.</span><span style="color:#75af00">set</span><span style="color:#111">(</span><span style="color:#ae81ff">1.5</span><span style="color:#111">,</span> <span style="color:#ae81ff">4</span><span style="color:#111">,</span> <span style="color:#ae81ff">0</span><span style="color:#111">);</span>
+</span></span><span style="display:flex;"><span>        <span style="color:#75af00">astronaut</span><span style="color:#111">.</span><span style="color:#75af00">scale</span><span style="color:#111">.</span><span style="color:#75af00">set</span><span style="color:#111">(</span><span style="color:#ae81ff">0.5</span><span style="color:#111">,</span> <span style="color:#ae81ff">0.5</span><span style="color:#111">,</span> <span style="color:#ae81ff">0.5</span><span style="color:#111">);</span>
+</span></span><span style="display:flex;"><span>        <span style="color:#75af00">scene</span><span style="color:#111">.</span><span style="color:#75af00">add</span><span style="color:#111">(</span><span style="color:#75af00">astronaut</span><span style="color:#111">);</span>
+</span></span><span style="display:flex;"><span>        <span style="color:#75715e">// note that we have to render
+</span></span></span><span style="display:flex;"><span>        <span style="color:#75af00">renderer</span><span style="color:#111">.</span><span style="color:#75af00">render</span><span style="color:#111">(</span><span style="color:#75af00">scene</span><span style="color:#111">,</span> <span style="color:#75af00">camera</span><span style="color:#111">);</span>
+</span></span><span style="display:flex;"><span>    <span style="color:#111">});</span></span></span></code></pre></td></tr></table>
+</div>
+</div>
+<p>Notice that this code creates a loader, and then asks the loader to load the file <code>./objects/07-astronaut.obj</code>. In this call, it passes another (anonymous) function that will be called when loading is complete. This function is passed the loaded object. Note how the function positions the object (setting its position), scales it, and places it into the scene. We didn&rsquo;t have to rotate the object since it was already oriented the right way. Also, notice that we have to call <code>render</code> to draw the object <strong>after</strong> the object is loaded. If <code>render</code> is being called continuously (for example, in an animation loop), that can take care of making sure drawing happens after the object is loaded.</p>
+<p>One other tricky thing: notice that the <code>astronaut</code> variable is a local variable. If you want to access the astronaut after it&rsquo;s loaded (for example, to animate it), you need to have some way to access it from elsewhere in your program. For example, you might want to store it in a global variable. Be careful: remember that your code continues to run while the object is getting loaded.</p>
+<h2 id="hints-on-loading">Hints on loading</h2>
+<p>Loaders are tricky because they are asynchronous. Learning to deal with asynchronous programming is good practice. It will come up for other things in three, but it comes up in web programming often. For example, when you send a request to get something over the web, you start the process and then do something else until it&rsquo;s ready.</p>
+<p>With file loaders in three, there are two other things to be aware of (spoiler alert, discovering these on your own is good practice for learning how to understand a program or API):</p>
+<ol>
+<li>
+<p>Sometimes THREE requires you to tell it when you change an object. THREE aggressively avoids re-computing things - so you need to tell it when something changes so it knows to recompute. Matrices and materials are two examples.</p>
+</li>
+<li>
+<p>The loaders don&rsquo;t always create the object types you think they will. Inspect what object you get (for example, look at the type of <code>astronaut</code> after it is loaded (lines 37 and 49). Use the debugger to place a breakpoint (good practice!). You can do this for <code>astro</code> on line 60 as well. At the end of 
+<a href="../../for_students/04-09-01.js" class="box-html" data-tag="eg-load-obj">04-09-01.js</a>
+ you will see examples that change the material to a yellow color.</p>
+</li>
+</ol>
+<p>In both cases, THREE is doing something smart. For 1, it is trying to be efficient. For 2, it allows loading in files that contain multiple meshes.</p>
+<p>If the loader gives you a <code>Group</code> object, you can look through its tree of objects to find the <code>Mesh</code> objects if you need them. For example, to color the loaded astronaut yellow, I used the following code:</p>
+<div class="highlight"><div style="color:#272822;background-color:#fafafa;-moz-tab-size:4;-o-tab-size:4;tab-size:4;-webkit-text-size-adjust:none;">
+<table style="border-spacing:0;padding:0;margin:0;border:0;"><tr><td style="vertical-align:top;padding:0;margin:0;border:0;">
+<pre tabindex="0" style="color:#272822;background-color:#fafafa;-moz-tab-size:4;-o-tab-size:4;tab-size:4;-webkit-text-size-adjust:none;"><code><span style="white-space:pre;-webkit-user-select:none;user-select:none;margin-right:0.4em;padding:0 0.4em 0 0.4em;color:#7f7f7f">75
+</span><span style="white-space:pre;-webkit-user-select:none;user-select:none;margin-right:0.4em;padding:0 0.4em 0 0.4em;color:#7f7f7f">76
+</span><span style="white-space:pre;-webkit-user-select:none;user-select:none;margin-right:0.4em;padding:0 0.4em 0 0.4em;color:#7f7f7f">77
+</span><span style="white-space:pre;-webkit-user-select:none;user-select:none;margin-right:0.4em;padding:0 0.4em 0 0.4em;color:#7f7f7f">78
+</span><span style="white-space:pre;-webkit-user-select:none;user-select:none;margin-right:0.4em;padding:0 0.4em 0 0.4em;color:#7f7f7f">79
+</span></code></pre></td>
+<td style="vertical-align:top;padding:0;margin:0;border:0;;width:100%">
+<pre tabindex="0" style="color:#272822;background-color:#fafafa;-moz-tab-size:4;-o-tab-size:4;tab-size:4;-webkit-text-size-adjust:none;"><code class="language-javascript" data-lang="javascript"><span style="display:flex;"><span><span style="color:#75af00">astro</span><span style="color:#111">.</span><span style="color:#75af00">traverse</span><span style="color:#111">(</span><span style="color:#75af00">obj</span> <span style="color:#111">=&gt;</span> <span style="color:#111">{</span>
+</span></span><span style="display:flex;"><span>        <span style="color:#00a8c8">if</span> <span style="color:#111">(</span><span style="color:#75af00">obj</span> <span style="color:#00a8c8">instanceof</span> <span style="color:#75af00">T</span><span style="color:#111">.</span><span style="color:#75af00">Mesh</span><span style="color:#111">)</span> <span style="color:#111">{</span>
+</span></span><span style="display:flex;"><span>            <span style="color:#75af00">obj</span><span style="color:#111">.</span><span style="color:#75af00">material</span> <span style="color:#f92672">=</span> <span style="color:#00a8c8">new</span> <span style="color:#75af00">T</span><span style="color:#111">.</span><span style="color:#75af00">MeshStandardMaterial</span><span style="color:#111">({</span><span style="color:#75af00">color</span><span style="color:#f92672">:</span><span style="color:#d88200">&#34;yellow&#34;</span><span style="color:#111">});</span>
+</span></span><span style="display:flex;"><span>        <span style="color:#111">}</span>
+</span></span><span style="display:flex;"><span>    <span style="color:#111">});</span></span></span></code></pre></td></tr></table>
+</div>
+</div>
+<p><strong>A Note on File Formats:</strong> In this example, we are using a &ldquo;.OBJ&rdquo; file - which is a historic format for triangle data. Three.JS has importers for many different file formats.</p>
+<h2 id="hint-on-asynchronous-programming">Hint on Asynchronous Programming</h2>
+<p>Three loaders are asynchronous. Loading doesn&rsquo;t happen instantly.
+Instead, we start the process, and then continue once the object is ready.</p>
+<p>Asynchronous programming is tricky because we need to stop what we are doing, and then start again when the time comes. Fortunately, JavaScript provides mechanisms that make this cleaner to read.</p>
+<p>The &ldquo;classic&rdquo; mechanism for asynchronous programming is the callback function (as mentioned above - but repeated here). The idea is that we provide a function that is called when things are ready.</p>
+<div class="highlight"><div style="color:#272822;background-color:#fafafa;-moz-tab-size:4;-o-tab-size:4;tab-size:4;-webkit-text-size-adjust:none;">
+<table style="border-spacing:0;padding:0;margin:0;border:0;"><tr><td style="vertical-align:top;padding:0;margin:0;border:0;">
+<pre tabindex="0" style="color:#272822;background-color:#fafafa;-moz-tab-size:4;-o-tab-size:4;tab-size:4;-webkit-text-size-adjust:none;"><code><span style="white-space:pre;-webkit-user-select:none;user-select:none;margin-right:0.4em;padding:0 0.4em 0 0.4em;color:#7f7f7f">33
+</span><span style="white-space:pre;-webkit-user-select:none;user-select:none;margin-right:0.4em;padding:0 0.4em 0 0.4em;color:#7f7f7f">34
+</span><span style="white-space:pre;-webkit-user-select:none;user-select:none;margin-right:0.4em;padding:0 0.4em 0 0.4em;color:#7f7f7f">35
+</span><span style="white-space:pre;-webkit-user-select:none;user-select:none;margin-right:0.4em;padding:0 0.4em 0 0.4em;color:#7f7f7f">36
+</span><span style="white-space:pre;-webkit-user-select:none;user-select:none;margin-right:0.4em;padding:0 0.4em 0 0.4em;color:#7f7f7f">37
+</span><span style="white-space:pre;-webkit-user-select:none;user-select:none;margin-right:0.4em;padding:0 0.4em 0 0.4em;color:#7f7f7f">38
+</span><span style="white-space:pre;-webkit-user-select:none;user-select:none;margin-right:0.4em;padding:0 0.4em 0 0.4em;color:#7f7f7f">39
+</span><span style="white-space:pre;-webkit-user-select:none;user-select:none;margin-right:0.4em;padding:0 0.4em 0 0.4em;color:#7f7f7f">40
+</span></code></pre></td>
+<td style="vertical-align:top;padding:0;margin:0;border:0;;width:100%">
+<pre tabindex="0" style="color:#272822;background-color:#fafafa;-moz-tab-size:4;-o-tab-size:4;tab-size:4;-webkit-text-size-adjust:none;"><code class="language-javascript" data-lang="javascript"><span style="display:flex;"><span><span style="color:#00a8c8">let</span> <span style="color:#75af00">loader</span> <span style="color:#f92672">=</span> <span style="color:#00a8c8">new</span> <span style="color:#75af00">OBJLoader</span><span style="color:#111">();</span>
+</span></span><span style="display:flex;"><span><span style="color:#75af00">loader</span><span style="color:#111">.</span><span style="color:#75af00">load</span><span style="color:#111">(</span><span style="color:#d88200">&#34;./objects/07-astronaut.obj&#34;</span><span style="color:#111">,</span> <span style="color:#00a8c8">function</span><span style="color:#111">(</span><span style="color:#75af00">astronaut</span><span style="color:#111">)</span> <span style="color:#111">{</span>
+</span></span><span style="display:flex;"><span>        <span style="color:#75af00">astronaut</span><span style="color:#111">.</span><span style="color:#75af00">position</span><span style="color:#111">.</span><span style="color:#75af00">set</span><span style="color:#111">(</span><span style="color:#ae81ff">1.5</span><span style="color:#111">,</span> <span style="color:#ae81ff">4</span><span style="color:#111">,</span> <span style="color:#ae81ff">0</span><span style="color:#111">);</span>
+</span></span><span style="display:flex;"><span>        <span style="color:#75af00">astronaut</span><span style="color:#111">.</span><span style="color:#75af00">scale</span><span style="color:#111">.</span><span style="color:#75af00">set</span><span style="color:#111">(</span><span style="color:#ae81ff">0.5</span><span style="color:#111">,</span> <span style="color:#ae81ff">0.5</span><span style="color:#111">,</span> <span style="color:#ae81ff">0.5</span><span style="color:#111">);</span>
+</span></span><span style="display:flex;"><span>        <span style="color:#75af00">scene</span><span style="color:#111">.</span><span style="color:#75af00">add</span><span style="color:#111">(</span><span style="color:#75af00">astronaut</span><span style="color:#111">);</span>
+</span></span><span style="display:flex;"><span>        <span style="color:#75715e">// note that we have to render
+</span></span></span><span style="display:flex;"><span>        <span style="color:#75af00">renderer</span><span style="color:#111">.</span><span style="color:#75af00">render</span><span style="color:#111">(</span><span style="color:#75af00">scene</span><span style="color:#111">,</span> <span style="color:#75af00">camera</span><span style="color:#111">);</span>
+</span></span><span style="display:flex;"><span>    <span style="color:#111">});</span></span></span></code></pre></td></tr></table>
+</div>
+</div>
+<p>The callback mechanism is also how Gemini loaded the traffic cone using the GLB loader. We can look at its code (some extra stuff removed):
+<div class="highlight"><pre tabindex="0" style="color:#272822;background-color:#fafafa;-moz-tab-size:4;-o-tab-size:4;tab-size:4;-webkit-text-size-adjust:none;"><code class="language-javascript" data-lang="javascript"><span style="display:flex;"><span style="white-space:pre;-webkit-user-select:none;user-select:none;margin-right:0.4em;padding:0 0.4em 0 0.4em;color:#7f7f7f"> 1</span><span><span style="color:#00a8c8">const</span> <span style="color:#75af00">loader</span> <span style="color:#f92672">=</span> <span style="color:#00a8c8">new</span> <span style="color:#75af00">GLTFLoader</span><span style="color:#111">();</span>
+</span></span><span style="display:flex;"><span style="white-space:pre;-webkit-user-select:none;user-select:none;margin-right:0.4em;padding:0 0.4em 0 0.4em;color:#7f7f7f"> 2</span><span>        <span style="color:#75af00">loader</span><span style="color:#111">.</span><span style="color:#75af00">load</span><span style="color:#111">(</span>
+</span></span><span style="display:flex;"><span style="white-space:pre;-webkit-user-select:none;user-select:none;margin-right:0.4em;padding:0 0.4em 0 0.4em;color:#7f7f7f"> 3</span><span>            <span style="color:#d88200">&#39;trafficcone.glb&#39;</span><span style="color:#111">,</span> 
+</span></span><span style="display:flex;"><span style="white-space:pre;-webkit-user-select:none;user-select:none;margin-right:0.4em;padding:0 0.4em 0 0.4em;color:#7f7f7f"> 4</span><span>            <span style="color:#111">(</span><span style="color:#75af00">gltf</span><span style="color:#111">)</span> <span style="color:#111">=&gt;</span> <span style="color:#111">{</span>
+</span></span><span style="display:flex;"><span style="white-space:pre;-webkit-user-select:none;user-select:none;margin-right:0.4em;padding:0 0.4em 0 0.4em;color:#7f7f7f"> 5</span><span>                <span style="color:#75715e">// Success
+</span></span></span><span style="display:flex;"><span style="white-space:pre;-webkit-user-select:none;user-select:none;margin-right:0.4em;padding:0 0.4em 0 0.4em;color:#7f7f7f"> 6</span><span>                <span style="color:#00a8c8">const</span> <span style="color:#75af00">model</span> <span style="color:#f92672">=</span> <span style="color:#75af00">gltf</span><span style="color:#111">.</span><span style="color:#75af00">scene</span><span style="color:#111">;</span>
+</span></span><span style="display:flex;"><span style="white-space:pre;-webkit-user-select:none;user-select:none;margin-right:0.4em;padding:0 0.4em 0 0.4em;color:#7f7f7f"> 7</span><span>                <span style="color:#75af00">scene</span><span style="color:#111">.</span><span style="color:#75af00">add</span><span style="color:#111">(</span><span style="color:#75af00">model</span><span style="color:#111">);</span>
+</span></span><span style="display:flex;"><span style="white-space:pre;-webkit-user-select:none;user-select:none;margin-right:0.4em;padding:0 0.4em 0 0.4em;color:#7f7f7f"> 8</span><span>                <span style="color:#75af00">status</span><span style="color:#111">.</span><span style="color:#75af00">innerText</span> <span style="color:#f92672">=</span> <span style="color:#d88200">&#39;trafficcone.glb from poly.cam loaded&#39;</span><span style="color:#111">;</span>
+</span></span><span style="display:flex;"><span style="white-space:pre;-webkit-user-select:none;user-select:none;margin-right:0.4em;padding:0 0.4em 0 0.4em;color:#7f7f7f"> 9</span><span>            <span style="color:#111">},</span>
+</span></span><span style="display:flex;"><span style="white-space:pre;-webkit-user-select:none;user-select:none;margin-right:0.4em;padding:0 0.4em 0 0.4em;color:#7f7f7f">10</span><span>            <span style="color:#111">(</span><span style="color:#75af00">xhr</span><span style="color:#111">)</span> <span style="color:#111">=&gt;</span> <span style="color:#111">{</span>
+</span></span><span style="display:flex;"><span style="white-space:pre;-webkit-user-select:none;user-select:none;margin-right:0.4em;padding:0 0.4em 0 0.4em;color:#7f7f7f">11</span><span>                <span style="color:#75715e">// Progress
+</span></span></span><span style="display:flex;"><span style="white-space:pre;-webkit-user-select:none;user-select:none;margin-right:0.4em;padding:0 0.4em 0 0.4em;color:#7f7f7f">12</span><span>                <span style="color:#00a8c8">const</span> <span style="color:#75af00">percent</span> <span style="color:#f92672">=</span> <span style="color:#111">(</span><span style="color:#75af00">xhr</span><span style="color:#111">.</span><span style="color:#75af00">loaded</span> <span style="color:#f92672">/</span> <span style="color:#75af00">xhr</span><span style="color:#111">.</span><span style="color:#75af00">total</span><span style="color:#111">)</span> <span style="color:#f92672">*</span> <span style="color:#ae81ff">100</span><span style="color:#111">;</span>
+</span></span><span style="display:flex;"><span style="white-space:pre;-webkit-user-select:none;user-select:none;margin-right:0.4em;padding:0 0.4em 0 0.4em;color:#7f7f7f">13</span><span>                <span style="color:#75af00">status</span><span style="color:#111">.</span><span style="color:#75af00">innerText</span> <span style="color:#f92672">=</span> <span style="color:#d88200">`Loading: </span><span style="color:#d88200">${</span><span style="color:#111">Math</span><span style="color:#111">.</span><span style="color:#75af00">round</span><span style="color:#111">(</span><span style="color:#75af00">percent</span><span style="color:#111">)</span><span style="color:#d88200">}</span><span style="color:#d88200">%`</span><span style="color:#111">;</span>
+</span></span><span style="display:flex;"><span style="white-space:pre;-webkit-user-select:none;user-select:none;margin-right:0.4em;padding:0 0.4em 0 0.4em;color:#7f7f7f">14</span><span>            <span style="color:#111">},</span>
+</span></span><span style="display:flex;"><span style="white-space:pre;-webkit-user-select:none;user-select:none;margin-right:0.4em;padding:0 0.4em 0 0.4em;color:#7f7f7f">15</span><span>            <span style="color:#111">(</span><span style="color:#75af00">error</span><span style="color:#111">)</span> <span style="color:#111">=&gt;</span> <span style="color:#111">{</span>
+</span></span><span style="display:flex;"><span style="white-space:pre;-webkit-user-select:none;user-select:none;margin-right:0.4em;padding:0 0.4em 0 0.4em;color:#7f7f7f">16</span><span>                <span style="color:#75715e">// Error
+</span></span></span><span style="display:flex;"><span style="white-space:pre;-webkit-user-select:none;user-select:none;margin-right:0.4em;padding:0 0.4em 0 0.4em;color:#7f7f7f">17</span><span>                <span style="color:#75af00">console</span><span style="color:#111">.</span><span style="color:#75af00">error</span><span style="color:#111">(</span><span style="color:#d88200">&#39;An error happened&#39;</span><span style="color:#111">,</span> <span style="color:#75af00">error</span><span style="color:#111">);</span>
+</span></span><span style="display:flex;"><span style="white-space:pre;-webkit-user-select:none;user-select:none;margin-right:0.4em;padding:0 0.4em 0 0.4em;color:#7f7f7f">18</span><span>                <span style="color:#75af00">status</span><span style="color:#111">.</span><span style="color:#75af00">innerText</span> <span style="color:#f92672">=</span> <span style="color:#d88200">&#39;Error loading test.glb - Check console&#39;</span><span style="color:#111">;</span>
+</span></span><span style="display:flex;"><span style="white-space:pre;-webkit-user-select:none;user-select:none;margin-right:0.4em;padding:0 0.4em 0 0.4em;color:#7f7f7f">19</span><span>                <span style="color:#75af00">status</span><span style="color:#111">.</span><span style="color:#75af00">style</span><span style="color:#111">.</span><span style="color:#75af00">color</span> <span style="color:#f92672">=</span> <span style="color:#d88200">&#39;#ff4444&#39;</span><span style="color:#111">;</span>
+</span></span><span style="display:flex;"><span style="white-space:pre;-webkit-user-select:none;user-select:none;margin-right:0.4em;padding:0 0.4em 0 0.4em;color:#7f7f7f">20</span><span>            <span style="color:#111">}</span>
+</span></span><span style="display:flex;"><span style="white-space:pre;-webkit-user-select:none;user-select:none;margin-right:0.4em;padding:0 0.4em 0 0.4em;color:#7f7f7f">21</span><span>        <span style="color:#111">);</span></span></span></code></pre></div>
+The first difference is that this uses <code>GLTFLoader</code> not <code>OBJLoader</code>. But the more important difference is that this code defines 3 callbacks! The first callback (lines 4-9) is very similar to the one in the astronaut loader: once the object successfully loads, add it to the scene. Note: it doesn&rsquo;t have to call render, since the program is running an animation loop. The next two callbacks allow the program to provide periodic updates and to handle errors.</p>
+<p>The callback method works fine. Gemini chose it. However, there are newer ways to do asynchronous programming in JavaScript. JavaScript provides two mechanisms (one actually builds on the other). They are meant to make the code cleaner. For something simple like these loader callbacks, they offer little advantage. However, for more complicated situations, they can really help.</p>
+<p>The second method for asynchronous programming is a JavaScript concept called a <em>promise.</em> A promise is an object that a function can return. The idea is that rather than being the actual thing you expect the function to provide, the function provides a &ldquo;promise&rdquo; that you can check later to see what the actual thing you wanted is.</p>
+<p>Here is the astronaut loader using a promise:</p>
+<div class="highlight"><div style="color:#272822;background-color:#fafafa;-moz-tab-size:4;-o-tab-size:4;tab-size:4;-webkit-text-size-adjust:none;">
+<table style="border-spacing:0;padding:0;margin:0;border:0;"><tr><td style="vertical-align:top;padding:0;margin:0;border:0;">
+<pre tabindex="0" style="color:#272822;background-color:#fafafa;-moz-tab-size:4;-o-tab-size:4;tab-size:4;-webkit-text-size-adjust:none;"><code><span style="white-space:pre;-webkit-user-select:none;user-select:none;margin-right:0.4em;padding:0 0.4em 0 0.4em;color:#7f7f7f">45
+</span><span style="white-space:pre;-webkit-user-select:none;user-select:none;margin-right:0.4em;padding:0 0.4em 0 0.4em;color:#7f7f7f">46
+</span><span style="white-space:pre;-webkit-user-select:none;user-select:none;margin-right:0.4em;padding:0 0.4em 0 0.4em;color:#7f7f7f">47
+</span><span style="white-space:pre;-webkit-user-select:none;user-select:none;margin-right:0.4em;padding:0 0.4em 0 0.4em;color:#7f7f7f">48
+</span><span style="white-space:pre;-webkit-user-select:none;user-select:none;margin-right:0.4em;padding:0 0.4em 0 0.4em;color:#7f7f7f">49
+</span><span style="white-space:pre;-webkit-user-select:none;user-select:none;margin-right:0.4em;padding:0 0.4em 0 0.4em;color:#7f7f7f">50
+</span><span style="white-space:pre;-webkit-user-select:none;user-select:none;margin-right:0.4em;padding:0 0.4em 0 0.4em;color:#7f7f7f">51
+</span><span style="white-space:pre;-webkit-user-select:none;user-select:none;margin-right:0.4em;padding:0 0.4em 0 0.4em;color:#7f7f7f">52
+</span></code></pre></td>
+<td style="vertical-align:top;padding:0;margin:0;border:0;;width:100%">
+<pre tabindex="0" style="color:#272822;background-color:#fafafa;-moz-tab-size:4;-o-tab-size:4;tab-size:4;-webkit-text-size-adjust:none;"><code class="language-javascript" data-lang="javascript"><span style="display:flex;"><span><span style="color:#00a8c8">let</span> <span style="color:#75af00">obj</span> <span style="color:#f92672">=</span> <span style="color:#75af00">loader</span><span style="color:#111">.</span><span style="color:#75af00">loadAsync</span><span style="color:#111">(</span><span style="color:#d88200">&#34;./objects/07-astronaut.obj&#34;</span><span style="color:#111">);</span>
+</span></span><span style="display:flex;"><span><span style="color:#75af00">obj</span><span style="color:#111">.</span><span style="color:#75af00">then</span><span style="color:#111">(</span><span style="color:#00a8c8">function</span><span style="color:#111">(</span><span style="color:#75af00">astronaut</span><span style="color:#111">)</span> <span style="color:#111">{</span>
+</span></span><span style="display:flex;"><span>    <span style="color:#75af00">astronaut</span><span style="color:#111">.</span><span style="color:#75af00">position</span><span style="color:#111">.</span><span style="color:#75af00">set</span><span style="color:#111">(</span><span style="color:#f92672">-</span><span style="color:#ae81ff">2</span><span style="color:#111">,</span> <span style="color:#ae81ff">4</span><span style="color:#111">,</span> <span style="color:#ae81ff">0</span><span style="color:#111">);</span>
+</span></span><span style="display:flex;"><span>    <span style="color:#75af00">astronaut</span><span style="color:#111">.</span><span style="color:#75af00">scale</span><span style="color:#111">.</span><span style="color:#75af00">set</span><span style="color:#111">(</span><span style="color:#ae81ff">0.5</span><span style="color:#111">,</span> <span style="color:#ae81ff">0.5</span><span style="color:#111">,</span> <span style="color:#ae81ff">0.5</span><span style="color:#111">);</span>
+</span></span><span style="display:flex;"><span>    <span style="color:#75af00">scene</span><span style="color:#111">.</span><span style="color:#75af00">add</span><span style="color:#111">(</span><span style="color:#75af00">astronaut</span><span style="color:#111">);</span>
+</span></span><span style="display:flex;"><span>    <span style="color:#75715e">// note that we have to render
+</span></span></span><span style="display:flex;"><span>    <span style="color:#75af00">renderer</span><span style="color:#111">.</span><span style="color:#75af00">render</span><span style="color:#111">(</span><span style="color:#75af00">scene</span><span style="color:#111">,</span> <span style="color:#75af00">camera</span><span style="color:#111">);</span>
+</span></span><span style="display:flex;"><span>    <span style="color:#111">});</span></span></span></code></pre></td></tr></table>
+</div>
+</div>
+<p>What happens: we call the loader. We expect to get an object, but what it really provides us with is a <em>promise.</em> (We used a special version of the loader method that provides a promise.) We could go off to do other stuff until we want the object to &ldquo;make good&rdquo; on its promise. When we&rsquo;re ready for the promised object, we access the <code>then</code> method of the promise, where we provide a callback that receieves the object.</p>
+<p>In this case, the promise version is very similar to the callback version. The <code>then</code> clause is basically the same as the callback. Promises have a number of advantages in how they encapsulate the asynchronous behavior. For example, they provide a uniform way to handle errors, and they can be passed around (since they are objects).</p>
+<p>The third approach to asynchronous programming builds on promises. If something returns a promise to us, we can use the <code>await</code> keyword to resolve it. What await does is it waits for the promise to resolve and then returns the value that the promise resolved to. For loading the astronaut, this looks like:</p>
+<div class="highlight"><div style="color:#272822;background-color:#fafafa;-moz-tab-size:4;-o-tab-size:4;tab-size:4;-webkit-text-size-adjust:none;">
+<table style="border-spacing:0;padding:0;margin:0;border:0;"><tr><td style="vertical-align:top;padding:0;margin:0;border:0;">
+<pre tabindex="0" style="color:#272822;background-color:#fafafa;-moz-tab-size:4;-o-tab-size:4;tab-size:4;-webkit-text-size-adjust:none;"><code><span style="white-space:pre;-webkit-user-select:none;user-select:none;margin-right:0.4em;padding:0 0.4em 0 0.4em;color:#7f7f7f">59
+</span><span style="white-space:pre;-webkit-user-select:none;user-select:none;margin-right:0.4em;padding:0 0.4em 0 0.4em;color:#7f7f7f">60
+</span><span style="white-space:pre;-webkit-user-select:none;user-select:none;margin-right:0.4em;padding:0 0.4em 0 0.4em;color:#7f7f7f">61
+</span><span style="white-space:pre;-webkit-user-select:none;user-select:none;margin-right:0.4em;padding:0 0.4em 0 0.4em;color:#7f7f7f">62
+</span></code></pre></td>
+<td style="vertical-align:top;padding:0;margin:0;border:0;;width:100%">
+<pre tabindex="0" style="color:#272822;background-color:#fafafa;-moz-tab-size:4;-o-tab-size:4;tab-size:4;-webkit-text-size-adjust:none;"><code class="language-javascript" data-lang="javascript"><span style="display:flex;"><span><span style="color:#00a8c8">let</span> <span style="color:#75af00">astro</span> <span style="color:#f92672">=</span> <span style="color:#00a8c8">await</span> <span style="color:#75af00">loader</span><span style="color:#111">.</span><span style="color:#75af00">loadAsync</span><span style="color:#111">(</span><span style="color:#d88200">&#34;./objects/07-astronaut.obj&#34;</span><span style="color:#111">);</span>
+</span></span><span style="display:flex;"><span><span style="color:#75af00">astro</span><span style="color:#111">.</span><span style="color:#75af00">position</span><span style="color:#111">.</span><span style="color:#75af00">set</span><span style="color:#111">(</span><span style="color:#f92672">-</span><span style="color:#ae81ff">0</span><span style="color:#111">,</span> <span style="color:#ae81ff">4</span><span style="color:#111">,</span> <span style="color:#f92672">-</span><span style="color:#ae81ff">2</span><span style="color:#111">);</span>
+</span></span><span style="display:flex;"><span><span style="color:#75af00">astro</span><span style="color:#111">.</span><span style="color:#75af00">scale</span><span style="color:#111">.</span><span style="color:#75af00">set</span><span style="color:#111">(</span><span style="color:#ae81ff">0.5</span><span style="color:#111">,</span> <span style="color:#ae81ff">0.5</span><span style="color:#111">,</span> <span style="color:#ae81ff">0.5</span><span style="color:#111">);</span>
+</span></span><span style="display:flex;"><span><span style="color:#75af00">scene</span><span style="color:#111">.</span><span style="color:#75af00">add</span><span style="color:#111">(</span><span style="color:#75af00">astro</span><span style="color:#111">);</span></span></span></code></pre></td></tr></table>
+</div>
+</div>
+<p>This looks almost like non-asynchronous programming: the loader simply gives us the value we want. The downside is that our program &ldquo;stops&rdquo; until the promise is ready. It doesn&rsquo;t actually block: the function returns and then restarts at the appropriate time.</p>
+<p>While the await method is very clean in simple cases, it gives up control of what we do while waiting.</p>
+<a href="../../docs/10/" class="Next__Page">Next: Page &nbsp;10&nbsp;-&nbsp;Transformation in Three.js</a>
+
+		</div>
+	</article>
+</main>
+
+                </div>
+                    <div class="sidebar">
+<h2 class="Side_Title">Workbook 4: 3D</h2>
+<p class="Side__Note">Pages:</p>
+<ul class="Side__List">
+    <li class="Side__Item Side__Unselected"><a href="../../">Index (CS559 Workbook 6 - 3D and Three.js)</a></li>
+        <li class="Side__Item Side__Unselected"> <a href="../../docs/01/">1: Introduction: Welcome to 3D </a></li>
+        <li class="Side__Item Side__Unselected"> <a href="../../docs/02/">2: Hello Triangle! (introduction to APIs) </a></li>
+        <li class="Side__Item Side__Unselected"> <a href="../../docs/03/">3: Comparing 3D APIs </a></li>
+        <li class="Side__Item Side__Unselected"> <a href="../../docs/04/">4: Some 3D Math </a></li>
+        <li class="Side__Item Side__Unselected"> <a href="../../docs/05/">5: Three.js preliminaries </a></li>
+        <li class="Side__Item Side__Unselected"> <a href="../../docs/06/">6: Basics of Three.js Programming </a></li>
+        <li class="Side__Item Side__Unselected"> <a href="../../docs/07/">7: Another three.js example </a></li>
+        <li class="Side__Item Side__Unselected"> <a href="../../docs/08/">8: Objects and Primitives </a></li>
+        <li class="Side__Item Side__Selected"> 9: Loading Models </li>
+        <li class="Side__Item Side__Unselected"> <a href="../../docs/10/">10: Transformation in Three.js </a></li>
+        <li class="Side__Item Side__Unselected"> <a href="../../docs/11/">11: Lights, Camera, Action! </a></li>
+        <li class="Side__Item Side__Unselected"> <a href="../../docs/12/">12: Viewing: from world to screen </a></li>
+        <li class="Side__Item Side__Unselected"> <a href="../../docs/13/">13: Camera Transformations </a></li>
+        <li class="Side__Item Side__Unselected"> <a href="../../docs/14/">14: Appearance (colors) </a></li>
+        <li class="Side__Item Side__Unselected"> <a href="../../docs/15/">15: Lights </a></li>
+        <li class="Side__Item Side__Unselected"> <a href="../../docs/16/">16: Materials </a></li>
+        <li class="Side__Item Side__Unselected"> <a href="../../docs/17/">17: Animation and THREE </a></li>
+        <li class="Side__Item Side__Unselected"> <a href="../../docs/18/">18: Snowman </a></li>
+        <li class="Side__Item Side__Unselected"> <a href="../../docs/19/">19: Space-Age Sculpture Museum </a></li>
+        <li class="Side__Item Side__Unselected"> <a href="../../docs/20/">20: Transformations in 3D </a></li>
+        <li class="Side__Item Side__Unselected"> <a href="../../docs/21/">21: Rotations in 3D </a></li>
+        <li class="Side__Item Side__Unselected"> <a href="../../docs/22/">22: Euler Angles Toys </a></li>
+        <li class="Side__Item Side__Unselected"> <a href="../../docs/23/">23: Axis Angle Representations </a></li>
+        <li class="Side__Item Side__Unselected"> <a href="../../docs/24/">24: Quaternions </a></li>
+        <li class="Side__Item Side__Unselected"> <a href="../../docs/25/">25: Rotations: Summary </a></li>
+        <li class="Side__Item Side__Unselected"> <a href="../../docs/26/">26: Hierarchical Modeling in THREE </a></li>
+        <li class="Side__Item Side__Unselected"> <a href="../../docs/27/">27: Exercise: Quadcopter </a></li>
+        <li class="Side__Item Side__Unselected"> <a href="../../docs/28/">28: Last Page (rubric) </a></li>
+        <li class="Side__Item Side__Unselected"><a href="../../storepanels/">Local Storage Interface</a></li>
+</ul>
+</div>
+</div>
+<a id="localstore-json-file"href="../../wb_localstore_save.json"></a>
+<script>
+     
+async function checkRootFile() {
+  try {
+    const response = await fetch('/wb_localstore_save.json', { method: 'HEAD' });
+    
+    if (!response.ok) {
+      throw new Error('File not found at root');
+    }
+  } catch (error) {
+    alert('Configuration Error: The file "wb_localstore_save.json" must be located at the root of the domain. Make sure that you are running your server from the Workbook directory.');
+    console.error('Root check failed:', error);
+  }
+}
+checkRootFile();
+     
+        const WORKBOOK_CONFIG = {
+            localstorename: "wbsp26",  
+            workbookId: "wbsp26_04",  
+            pageId:     "p09",            
+            savefilename: "wb_localstore_save.json",
+            savefilepath: "\/wb_localstore_save.json", 
+            sheetsURL: "https:\/\/script.google.com\/a\/macros\/wisc.edu\/s\/AKfycbzHki6o6swxZjbpZ4sYVMT5fqEjsPJtQJG440ouFr-pRy-q9Il4loO3Y9sP4tUsfFxSYg\/exec",
+            bookname2char: "04",
+            pageType: "uint64",
+            solution: false
+        };
+</script><script src="../../js/localstore.js"></script><script src="../../js/check-protocol.js"></script>
+    </body>
+</html>
