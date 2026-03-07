@@ -1,0 +1,47 @@
+<!-- This code was written using Gemini -->
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>3D API Comparison: Hello Triangle</title>
+    <link rel="stylesheet" href="./style.css"> <script type="importmap">
+        {
+            "imports": {
+                "three": "https://unpkg.com/three@0.180.0/build/three.module.js"
+            }
+        }
+    </script>
+</head>
+<body>
+    <h1>API Plumbing: The "Hello Triangle"</h1>
+    <div class="grid-container">
+        <div class="renderer-box">
+            <h2>Immediate Mode GUI<br>Canvas 2D</h2>
+            <canvas id="canvas2d"></canvas>
+            <p class="caption">Direct CPU drawing commands. No pipeline.</p>
+        </div>
+        <div class="renderer-box">
+            <h2>The Scene Graph<br>THREE.js</h2>
+            <canvas id="threejsCanvas"></canvas>
+            <p class="caption">Forced to use 3D abstractions for a 2D shape.</p>
+        </div>
+        <div class="renderer-box">
+            <h2>The State Machine<br>WebGL 1.0</h2>
+            <canvas id="webglCanvas"></canvas>
+            <p class="caption">Bind buffers, set global state, draw.</p>
+        </div>
+        <div class="renderer-box">
+            <h2>The Explicit Pipeline<br>WebGPU</h2>
+            <canvas id="webgpuCanvas"></canvas>
+             <p class="caption">Pre-baked Pipeline State Objects (PSOs).</p>
+             <div id="webgpu-error" style="color:red; display:none;">WebGPU not supported yet.</div>
+        </div>
+    </div>
+
+    <script type="module" src="./triangle_canvas2d.js"></script>
+    <script type="module" src="./triangle_threejs.js"></script>
+    <script type="module" src="./triangle_webgl.js"></script>
+    <script type="module" src="./triangle_webgpu.js"></script>
+</body>
+</html>

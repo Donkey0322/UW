@@ -1,0 +1,141 @@
+<!DOCTYPE html>
+<html>
+    
+<!-- CS559 Workbook Pages - page content &copy; 2026, Michael Gleicher -->
+<!-- This page is part of a Workbook developed for the 
+    CS559 Computer Graphics Class at the University of Wisconsin
+    https://graphics.cs.wisc.edu/Courses/559-sp2026/ -->
+    <head>
+        <meta charset="UTF-8">
+        <link rel="stylesheet" href="../../css/workbook.css">
+        <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/katex@0.16.9/dist/katex.min.css" integrity="sha384-n8MVd4RsNIU0tAv4ct0nTaAbDJwPJzDEaqSD1odI+WdtXRGWt2kTvGFasHpSy3SV" crossorigin="anonymous">
+        <script src="../../js/resizeIFrames.js"></script>
+    </head>
+    <body>
+        <div class="container container--outer"><div class="maincolumn">
+<main class="main" role="main">
+	<article class="post">
+		<header class="post__header"><h1 class="post__title">Page 25: Rotations: Summary</h1>
+		</header>
+		<div class="content post__content clearfix"><p>After all that discussion of rotations, you probably have two big questions:</p>
+<ol>
+<li>What does three actually do?</li>
+<li>What do you really need to know about rotations?</li>
+</ol>
+<div class="resourcelink">
+    <a href="https://mediaspace.wisc.edu/media/t/1_yeu5r6ig?st=2046">2023 Video Clip: ThreeJS and Quaternions</a> [34:06 - 41:35 (7.5 mins)]
+    <br>
+    Part of 2023 <a href="https://mediaspace.wisc.edu/media/t/1_yeu5r6ig">Lecture 16</a>
+    |
+    <a href="https://cs559.github.io/LectureNotesPDFs/2023/16-Rotations-Meshes-post.pdf">Slides</a>
+</div>
+<h2 id="rotations-in-three">Rotations in three</h2>
+<p>Three&rsquo;s handling of rotations (and transformations in general) is quite general and flexible. It&rsquo;s one of the nice things about three.</p>
+<p>Three prefers to keep transformations separate: it stores position, orientation, and scale separately. It only combines them at the last possible moment when necessary for computation.</p>
+<p>Internally, three stores orientations as quaternions. It performs all rotation computations using quaternions.</p>
+<p>Three provides functions that let you use other forms of rotation representation. There are axis angle functions. There are Euler Angle functions. But, it converts these to quaternions for internal storage. This means that if you use other forms of rotations, it may have to make many conversions. For example, in the old spinning cube demo&hellip;</p>
+<div style="border: 2px solid black; padding: 0px 5px 0px 5px; margin: 0;border-radius: 5px;">
+    <a href="../../multiplepages/eg-three-check.html" class="boxtitlelink">multiplepages/eg-three-check.html</a>
+    <iframe
+        title="multiplepages/eg-three-check.html"
+        src="../../multiplepages/eg-three-check.html"
+        class="includebox includebox-standard"
+        width="100%"
+        height="100%"
+        scrolling="no"
+        frameborder="0"
+    ></iframe>
+</div>
+
+<p>When we update the rotations by adding to the Euler Angles&hellip;</p>
+<div class="highlight"><pre tabindex="0" style="color:#272822;background-color:#fafafa;-moz-tab-size:4;-o-tab-size:4;tab-size:4;-webkit-text-size-adjust:none;"><code class="language-javascript" data-lang="javascript"><span style="display:flex;"><span style="white-space:pre;-webkit-user-select:none;user-select:none;margin-right:0.4em;padding:0 0.4em 0 0.4em;color:#7f7f7f">1</span><span><span style="color:#75af00">cube</span><span style="color:#111">.</span><span style="color:#75af00">rotation</span><span style="color:#111">.</span><span style="color:#75af00">x</span> <span style="color:#f92672">+=</span> <span style="color:#ae81ff">0.5</span> <span style="color:#f92672">*</span> <span style="color:#75af00">timeDelta</span><span style="color:#111">;</span>
+</span></span><span style="display:flex;"><span style="white-space:pre;-webkit-user-select:none;user-select:none;margin-right:0.4em;padding:0 0.4em 0 0.4em;color:#7f7f7f">2</span><span><span style="color:#75af00">cube</span><span style="color:#111">.</span><span style="color:#75af00">rotation</span><span style="color:#111">.</span><span style="color:#75af00">y</span> <span style="color:#f92672">+=</span> <span style="color:#ae81ff">0.5</span> <span style="color:#f92672">*</span> <span style="color:#75af00">timeDelta</span><span style="color:#111">;</span></span></span></code></pre></div>
+<p>It needs to convert from its internal representation (quaternion) to an euler angle (so it knows the euler angle value to add to), and then convert the updated quantity back. The conversions are hidden in the get/set accessors (JavaScript syntax magic). But, when you say <code>rotation.x</code> you are actually calling a &ldquo;getter&rdquo; function that converts the internal quaternion to euler angles. These conversions can sometimes have small numerical errors that build up over repeated computations.</p>
+<p>However, most of the time, three&rsquo;s internal use of quaternions is transparent. You can access the x/y/z of the euler angles. You can mix and match use of the euler angles with axis angle or quaternion operations. Or, you can ignore all of this and operate on the matrices yourself.</p>
+<h2 id="what-to-remember-about-rotations">What to remember about rotations?</h2>
+<ol>
+<li>Remember the definition in terms of rigid transformations.</li>
+<li>Know the properties of rotation matrices (which are the properties of rotations).</li>
+<li>Understand what rotations around single axes are, and why they are easy. A dirty secret: often rotations around a single axis are enough.</li>
+<li>Understand the basic challenges of rotation in 3D. Why does it get so tricky?</li>
+<li>Know the main types of 3D rotation representations: Euler Angles, Axis-Angle, Quaternions, and Rotation Matrices. You do not need to know the details of each, but you should have the intuitions for each, and what they are good and bad at.</li>
+<li>Gain an understanding of Euler Angles. How we use 3 rotations about fixed axes (often X,Y,Z) to represent arbitrary rotations. You should have a sense of their benefits (easy to specify) and their problems (gimbal lock, unintuitive interpretations, weird interpolations, &hellip;)</li>
+<li>Gain an understanding of Axis Angle representations. How we use a vector and an angle together to represent an arbitrary rotation.</li>
+<li>Learn the basic ideas of using Quaternions for representing rotations. You don&rsquo;t need to know the details of how they work. You should have an intuition for why we like them so much.</li>
+<li>Understand the properties of rotation matrices, and why they aren&rsquo;t necessarily a good way to compute with rotations.</li>
+</ol>
+<a href="../../docs/26/" class="Next__Page">Next: Page &nbsp;26&nbsp;-&nbsp;Hierarchical Modeling in THREE</a>
+
+		</div>
+	</article>
+</main>
+
+                </div>
+                    <div class="sidebar">
+<h2 class="Side_Title">Workbook 4: 3D</h2>
+<p class="Side__Note">Pages:</p>
+<ul class="Side__List">
+    <li class="Side__Item Side__Unselected"><a href="../../">Index (CS559 Workbook 6 - 3D and Three.js)</a></li>
+        <li class="Side__Item Side__Unselected"> <a href="../../docs/01/">1: Introduction: Welcome to 3D </a></li>
+        <li class="Side__Item Side__Unselected"> <a href="../../docs/02/">2: Hello Triangle! (introduction to APIs) </a></li>
+        <li class="Side__Item Side__Unselected"> <a href="../../docs/03/">3: Comparing 3D APIs </a></li>
+        <li class="Side__Item Side__Unselected"> <a href="../../docs/04/">4: Some 3D Math </a></li>
+        <li class="Side__Item Side__Unselected"> <a href="../../docs/05/">5: Three.js preliminaries </a></li>
+        <li class="Side__Item Side__Unselected"> <a href="../../docs/06/">6: Basics of Three.js Programming </a></li>
+        <li class="Side__Item Side__Unselected"> <a href="../../docs/07/">7: Another three.js example </a></li>
+        <li class="Side__Item Side__Unselected"> <a href="../../docs/08/">8: Objects and Primitives </a></li>
+        <li class="Side__Item Side__Unselected"> <a href="../../docs/09/">9: Loading Models </a></li>
+        <li class="Side__Item Side__Unselected"> <a href="../../docs/10/">10: Transformation in Three.js </a></li>
+        <li class="Side__Item Side__Unselected"> <a href="../../docs/11/">11: Lights, Camera, Action! </a></li>
+        <li class="Side__Item Side__Unselected"> <a href="../../docs/12/">12: Viewing: from world to screen </a></li>
+        <li class="Side__Item Side__Unselected"> <a href="../../docs/13/">13: Camera Transformations </a></li>
+        <li class="Side__Item Side__Unselected"> <a href="../../docs/14/">14: Appearance (colors) </a></li>
+        <li class="Side__Item Side__Unselected"> <a href="../../docs/15/">15: Lights </a></li>
+        <li class="Side__Item Side__Unselected"> <a href="../../docs/16/">16: Materials </a></li>
+        <li class="Side__Item Side__Unselected"> <a href="../../docs/17/">17: Animation and THREE </a></li>
+        <li class="Side__Item Side__Unselected"> <a href="../../docs/18/">18: Snowman </a></li>
+        <li class="Side__Item Side__Unselected"> <a href="../../docs/19/">19: Space-Age Sculpture Museum </a></li>
+        <li class="Side__Item Side__Unselected"> <a href="../../docs/20/">20: Transformations in 3D </a></li>
+        <li class="Side__Item Side__Unselected"> <a href="../../docs/21/">21: Rotations in 3D </a></li>
+        <li class="Side__Item Side__Unselected"> <a href="../../docs/22/">22: Euler Angles Toys </a></li>
+        <li class="Side__Item Side__Unselected"> <a href="../../docs/23/">23: Axis Angle Representations </a></li>
+        <li class="Side__Item Side__Unselected"> <a href="../../docs/24/">24: Quaternions </a></li>
+        <li class="Side__Item Side__Selected"> 25: Rotations: Summary </li>
+        <li class="Side__Item Side__Unselected"> <a href="../../docs/26/">26: Hierarchical Modeling in THREE </a></li>
+        <li class="Side__Item Side__Unselected"> <a href="../../docs/27/">27: Exercise: Quadcopter </a></li>
+        <li class="Side__Item Side__Unselected"> <a href="../../docs/28/">28: Last Page (rubric) </a></li>
+        <li class="Side__Item Side__Unselected"><a href="../../storepanels/">Local Storage Interface</a></li>
+</ul>
+</div>
+</div>
+<a id="localstore-json-file"href="../../wb_localstore_save.json"></a>
+<script>
+     
+async function checkRootFile() {
+  try {
+    const response = await fetch('/wb_localstore_save.json', { method: 'HEAD' });
+    
+    if (!response.ok) {
+      throw new Error('File not found at root');
+    }
+  } catch (error) {
+    alert('Configuration Error: The file "wb_localstore_save.json" must be located at the root of the domain. Make sure that you are running your server from the Workbook directory.');
+    console.error('Root check failed:', error);
+  }
+}
+checkRootFile();
+     
+        const WORKBOOK_CONFIG = {
+            localstorename: "wbsp26",  
+            workbookId: "wbsp26_04",  
+            pageId:     "p25",            
+            savefilename: "wb_localstore_save.json",
+            savefilepath: "\/wb_localstore_save.json", 
+            sheetsURL: "https:\/\/script.google.com\/a\/macros\/wisc.edu\/s\/AKfycbzHki6o6swxZjbpZ4sYVMT5fqEjsPJtQJG440ouFr-pRy-q9Il4loO3Y9sP4tUsfFxSYg\/exec",
+            bookname2char: "04",
+            pageType: "uint64",
+            solution: false
+        };
+</script><script src="../../js/localstore.js"></script><script src="../../js/check-protocol.js"></script>
+    </body>
+</html>

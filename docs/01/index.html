@@ -1,0 +1,239 @@
+<!DOCTYPE html>
+<html>
+    
+<!-- CS559 Workbook Pages - page content &copy; 2026, Michael Gleicher -->
+<!-- This page is part of a Workbook developed for the 
+    CS559 Computer Graphics Class at the University of Wisconsin
+    https://graphics.cs.wisc.edu/Courses/559-sp2026/ -->
+    <head>
+        <meta charset="UTF-8">
+        <link rel="stylesheet" href="../../css/workbook.css">
+        <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/katex@0.16.9/dist/katex.min.css" integrity="sha384-n8MVd4RsNIU0tAv4ct0nTaAbDJwPJzDEaqSD1odI+WdtXRGWt2kTvGFasHpSy3SV" crossorigin="anonymous">
+        <script src="../../js/resizeIFrames.js"></script>
+    </head>
+    <body>
+        <div class="container container--outer"><div class="maincolumn">
+<main class="main" role="main">
+	<article class="post">
+		<header class="post__header"><h1 class="post__title">Page 1: Introduction: Welcome to 3D</h1>
+		</header>
+		<div class="content post__content clearfix"><p>Welcome to the third dimension&hellip;</p>
+<p>The goal of this page is to set the stage for learning about 3D graphics programming. We&rsquo;ll try to set up for what is coming. Make sure that everything here works, and you have a sense of where we are going.</p>
+<p>2023 Lecture 12 gives a quick introduction to 3D, followed by a walkthrough of how we use the three library in class.</p>
+<h2 id="a-first-check-do-things-work">A First Check&hellip; Do things work?</h2>
+<div style="border: 2px solid black; padding: 0px 5px 0px 5px; margin: 0;border-radius: 5px;">
+    <a href="../../multiplepages/eg-three-check.html" class="boxtitlelink">multiplepages/eg-three-check.html</a>
+    <iframe
+        title="multiplepages/eg-three-check.html"
+        src="../../multiplepages/eg-three-check.html"
+        class="includebox includebox-standard"
+        width="100%"
+        height="100%"
+        scrolling="no"
+        frameborder="0"
+    ></iframe>
+</div>
+
+<p>Just to make sure that things work, here is a simple scene made with the THREE library. You should see a spinning green cube. We&rsquo;ll look at the code later.</p>
+<p>If you don&rsquo;t see the picture (a spinning green cube against a black background), something is wrong. Fix it before going forward. There are many things that can go wrong - and it is better to sort them out now.</p>
+<p>This demo relies on a library (<code>three.js</code>) that is not built into the web browser. We are getting the library from a server on the web (a &ldquo;Content Distribution Network&rdquo; or CDN). I will often refer to <code>three.js</code> as three.</p>
+<p>Some things that are going on here&hellip;</p>
+<ol>
+<li>We are using a library that is not built into the browser (three) that we need to fetch over the internet. This might take some time to download the first time, but the browser should cache it so it is quick in the future. Also, you must be connected to the internet in order to download the library from the server.</li>
+<li>Three uses APIs built into the browser to draw things. This program has Three use a built-in API called WebGL. All modern browsers (including cell phones) support WebGL. But something can still go wrong (such as it not being enabled).</li>
+<li>Our program doesn&rsquo;t actually know where three is coming from. We instruct the browser (in the HTML page) where the library is using an <code>importmap</code>.</li>
+</ol>
+<p>If you don&rsquo;t see a spinning green cube, something is going wrong. Fix it now (come to office hours, post on Piazza, &hellip;).</p>
+<h2 id="is-this-really-3d">Is this really 3D?</h2>
+<p>What you actually see in the frame is a bunch of moving shapes. Each shape is a quadrilateral with a different color of green. But, your brain is probably interpreting it as a spinning cube - a 3D scene with 3D motion.</p>
+<p>The question is: why is this 3D? This involves both the perception side (what about these pictures makes our brains think it&rsquo;s 3D) and the implementation (how we create pictures with features that our brains interpret as 3D).</p>
+<h2 id="a-little-about-human-perception">A little about human perception&hellip;</h2>
+<p>The concepts here are introduced in the old lecture video:
+<div class="resourcelink">
+    <a href="https://mediaspace.wisc.edu/media/t/1_7sai3xzy?st=100">2023 Video Clip: These are Small, Those are Far Away</a> [1:40 - 9:05 (7.4 mins)]
+    <br>
+    Part of 2023 <a href="https://mediaspace.wisc.edu/media/t/1_7sai3xzy">Lecture 12</a>
+    |
+    <a href="https://cs559.github.io/LectureNotesPDFs/2023/12-3D-post.pdf">Slides</a>
+</div>
+<div class="resourcelink">
+    <a href="https://mediaspace.wisc.edu/media/t/1_7sai3xzy?st=545">2023 Video Clip: Key Concepts in 3D</a> [9:05 - 15:47 (6.7 mins)]
+    <br>
+    Part of 2023 <a href="https://mediaspace.wisc.edu/media/t/1_7sai3xzy">Lecture 12</a>
+    |
+    <a href="https://cs559.github.io/LectureNotesPDFs/2023/12-3D-post.pdf">Slides</a>
+</div></p>
+<p>We more or less see in 2D: the image that light makes on the retina (the part of our eye that measures light) is 2D. We can think of the eye like a camera: the picture it takes is basically 2D - it measures light (photons) that come in on a 2D surface. It&rsquo;s just that in the eye, the surface is curved, rather than the flat sensor of a camera.</p>
+<p>We measure the amount of light that comes in and where it comes in. We don&rsquo;t measure how far it has traveled.</p>
+<figure class="">
+<a href="../../docs/01/tree1.png">
+<img src="../../docs/01/tree1_hu_5e656bdd21394533.png" alt="tree1.png" />
+</a></figure>
+
+<p>Because of that, we can&rsquo;t rely on direct sensation to figure out distance. Something closer could fake us out.</p>
+<figure class="">
+<a href="../../docs/01/tree2.png">
+<img src="../../docs/01/tree2_hu_754286bd4d9b4140.png" alt="tree2.png" />
+</a></figure>
+
+<p>Taking this a step further, if we are looking through a window (or at a picture), we (generally) can&rsquo;t know if the light comes from an object at a distance, or light starting at the window or picture.</p>
+<figure class="">
+<a href="../../docs/01/tree3.png">
+<img src="../../docs/01/tree3_hu_a01e7d77edf13c61.png" alt="tree3.png" />
+</a></figure>
+
+<p>I said more or less, because our eyes (or cameras) can give us a little more information than just the 2D pictures:</p>
+<ol>
+<li>We can choose how to focus the lens of our eyes (or the camera), and use that to measure where something is. For eyes, this is called <em>accommodation</em>.</li>
+<li>We can move our heads. The change in viewpoint gives us clues about how far things are.</li>
+<li>We have two eyes. By comparing what we see in each one, we can infer a little about depth. This phenomenon is called <strong>stereo</strong> vision. There are two types of stereo effects: <em>vergence</em> (our eyes point in different directions), and <em>disparity</em> (the images they see are different).</li>
+</ol>
+<p>These are generally weak effects. Our brains&rsquo; interpretation of individual images is the primary way we &ldquo;see&rdquo; in 3D. I&rsquo;ve heard it described as we see in 2.1D, and our brains extend it to 3D (<a href="https://pages.graphics.cs.wisc.edu/VisSnacks/resources/visual-thinking/">in this perception book</a>).</p>
+
+
+<div class="expandbox">
+<details class="myexpand">
+    <summary class="myexpand-head">What about VR and 3D Movies?</summary>
+    <div class="markdown-inner myexpand-content">
+      <p>In specialized applications, we can make two pictures (one for each eye), and use special hardware to show each eye a different picture. This can be done with a VR headset, a set of special glasses (at the movies or with a &ldquo;3D&rdquo; TV), or asking people to stare at two images.</p>
+<p>There is a lot of debate as to how much stereo adds (especially for VR). It costs a lot (we need to have 2 pictures, and get each one to the correct eye). And it adds extra cues.</p>
+<p>The single-image cues are important in these cases. If the perspective, occlusion or lighting tells your brain one thing, and stereo tells you another, you will have &ldquo;cue conflict&rdquo;. Cue conflict causes all kinds of problems.</p>
+<p>Stereo cues are important in scientific domains where we are lacking other 3D cues. For example, when biochemists look at the shapes of molecules, some of the standard cues (familiarity, lighting, etc.) may not apply.</p>
+<p>In entertainment applications, there is a &ldquo;coolness&rdquo; factor to the extra 3D. There is some science that suggests that this can add to the &ldquo;engagement&rdquo; or &ldquo;immersion&rdquo; (the feeling of being there).</p>
+<p>Because stereo cues are weak, they are often exaggerated when created synthetically.</p>
+<p>If you want to make stereo, the computer graphics are basically the same. We pretty much just make two pictures with two different cameras at two different places.</p>
+
+    </div>
+</details>
+</div>
+<p><strong>We see by sensing in 2D. Our brains interpret things as 3D.</strong></p>
+<h2 id="faking-3d">Faking 3D</h2>
+<p>If we are only making one picture, what do we need to do to trick our brains into interpreting the picture as 3D? (The same things will apply if we are making 2 pictures for stereo.)</p>
+<p>Before answering that, let&rsquo;s look at some compelling evidence that we can be &ldquo;faked out&rdquo;. Not that we&rsquo;re fooled into thinking things are real, but that our brains can be tricked into making the 3D interpretation.</p>
+<p>My favorite examples to show in class are from the amazing &ldquo;pavement&rdquo; (chalk on roads/sidewalk) artist <a href="https://www.julianbeever.net/">Julian Beever</a>. You have to see it to believe it. For copyright reasons, I can&rsquo;t include much - but check it out at <a href="https://www.julianbeever.net/pavement-art-3d-illusions/">his gallery</a>.</p>
+<figure class="" style="width: 500px; ">
+    <a href="../../docs/01/beever-japwhale-i.jpg">
+        <img src="../../docs/01/beever-japwhale-i.jpg" alt="beever-japwhale-i.jpg" />
+    </a><figcaption><p>Pavement art by Julian Beever.
+            <a href="https://www.julianbeever.net/pavement-art-3d-illusions/">&nbsp;From his website, used under academic fair use.</a></p></figcaption>
+</figure>
+
+<p>For a more historical example, here is a picture I took at Belvedere Palace in Vienna. This shows that back in the 1800s, artists were already good at this. The technique of &ldquo;faking 3D&rdquo; by painting cues is called <em>trompe l’oeil</em> (pronounced tromp-loy).</p>
+<figure class="" style="width: 300px; ">
+    <a href="../../docs/01/belv-2.jpeg">
+        <img src="../../docs/01/belv-2.jpeg" alt="belv-2.jpeg" />
+    </a><figcaption><p>Painted walls at Belvedere Palace in Vienna.&nbsp;Taken by Gleicher in November 2025.</p></figcaption>
+</figure>
+
+<p>This example is a little less compelling, but makes it easier to see what is going on:
+<figure class="" style="width: 300px; ">
+    <a href="../../docs/01/belv-1.jpeg">
+        <img src="../../docs/01/belv-1.jpeg" alt="belv-1.jpeg" />
+    </a><figcaption><p>Painted walls at Belvedere Palace in Vienna.&nbsp;Taken by Gleicher in November 2025.</p></figcaption>
+</figure>
+</p>
+<p>What&rsquo;s happening in those pictures is very similar to what is happening in the spinning cube example. The spinning cube adds motion (which is also a strong depth cue).</p>
+<h2 id="3d-cues">3D Cues</h2>
+<p>There is a whole set of &ldquo;3D Cues&rdquo; - things in pictures that help our brains interpret them as 3D. These are important for us, because they are the things we need to program. This list is incomplete and simplified. The effects are additive; not all pictures have all of these. If you&rsquo;re missing one cue, you can sometimes make up for it by strengthening others.</p>
+<ol>
+<li>There needs to be a consistent 3D interpretation. The image must correspond to some 3D scene the brain can imagine.</li>
+<li><strong>Occlusion</strong> - closer objects block farther objects</li>
+<li><strong>Perspective</strong> - things get smaller as they are farther away</li>
+<li><strong>Parallax</strong> - when things move, they change shape and position because of the changing viewpoint</li>
+<li><strong>Familiar Size</strong> - if we know the size something should be, we can estimate how far it is by how big it appears</li>
+<li><strong>Relative Size</strong> - we can compare the sizes of objects to see how far we expect them to be</li>
+<li><strong>Lighting (shading)</strong> - things that are facing the light more directly are brighter</li>
+<li><strong>Lighting (global)</strong> - interactions between objects (shadows and reflections) can tell us about where they are in space</li>
+<li><strong>Texture and Pattern</strong> - small details can help us interpret depth</li>
+<li><strong>Long Distance Effects</strong> - there are things that happen at very long distances (Horizon Elevation, fog, etc.)</li>
+</ol>
+<p>Now we can ask, what makes the spinning cube 3D?</p>
+<ul>
+<li>It is a consistent 3D object (it has the geometry of a cube).</li>
+<li>The back is smaller than the front (this is subtle). This combines perspective and relative size.</li>
+<li>The parts of the cube that are closer to us block the parts farther away.</li>
+<li>The lighting is consistent; faces that point toward the light (which is roughly above and to the right of where we are viewing from) are brighter than those that face other directions</li>
+</ul>
+<p>For right now, we still haven&rsquo;t done any fancy lighting (like shadows), or patterns. But, this initial list tells us what we need to do:</p>
+<ol>
+<li>We need to represent scenes (arrangements of objects) in 3D.</li>
+<li>We need to put things in the right place on the screen (mapping the 3D world to the positions that they would appear in the &ldquo;window&rdquo;) to achieve appropriate perspective</li>
+<li>We need to account for occlusion (closer objects block farther objects, unless they are transparent)</li>
+<li>We need to have lighting</li>
+</ol>
+<p>Now, let&rsquo;s see how an API can support us in doing that.</p>
+<a href="../../docs/02/" class="Next__Page">Next: Page &nbsp;2&nbsp;-&nbsp;Hello Triangle! (introduction to APIs)</a>
+
+		</div>
+	</article>
+</main>
+
+                </div>
+                    <div class="sidebar">
+<h2 class="Side_Title">Workbook 4: 3D</h2>
+<p class="Side__Note">Pages:</p>
+<ul class="Side__List">
+    <li class="Side__Item Side__Unselected"><a href="../../">Index (CS559 Workbook 6 - 3D and Three.js)</a></li>
+        <li class="Side__Item Side__Selected"> 1: Introduction: Welcome to 3D </li>
+        <li class="Side__Item Side__Unselected"> <a href="../../docs/02/">2: Hello Triangle! (introduction to APIs) </a></li>
+        <li class="Side__Item Side__Unselected"> <a href="../../docs/03/">3: Comparing 3D APIs </a></li>
+        <li class="Side__Item Side__Unselected"> <a href="../../docs/04/">4: Some 3D Math </a></li>
+        <li class="Side__Item Side__Unselected"> <a href="../../docs/05/">5: Three.js preliminaries </a></li>
+        <li class="Side__Item Side__Unselected"> <a href="../../docs/06/">6: Basics of Three.js Programming </a></li>
+        <li class="Side__Item Side__Unselected"> <a href="../../docs/07/">7: Another three.js example </a></li>
+        <li class="Side__Item Side__Unselected"> <a href="../../docs/08/">8: Objects and Primitives </a></li>
+        <li class="Side__Item Side__Unselected"> <a href="../../docs/09/">9: Loading Models </a></li>
+        <li class="Side__Item Side__Unselected"> <a href="../../docs/10/">10: Transformation in Three.js </a></li>
+        <li class="Side__Item Side__Unselected"> <a href="../../docs/11/">11: Lights, Camera, Action! </a></li>
+        <li class="Side__Item Side__Unselected"> <a href="../../docs/12/">12: Viewing: from world to screen </a></li>
+        <li class="Side__Item Side__Unselected"> <a href="../../docs/13/">13: Camera Transformations </a></li>
+        <li class="Side__Item Side__Unselected"> <a href="../../docs/14/">14: Appearance (colors) </a></li>
+        <li class="Side__Item Side__Unselected"> <a href="../../docs/15/">15: Lights </a></li>
+        <li class="Side__Item Side__Unselected"> <a href="../../docs/16/">16: Materials </a></li>
+        <li class="Side__Item Side__Unselected"> <a href="../../docs/17/">17: Animation and THREE </a></li>
+        <li class="Side__Item Side__Unselected"> <a href="../../docs/18/">18: Snowman </a></li>
+        <li class="Side__Item Side__Unselected"> <a href="../../docs/19/">19: Space-Age Sculpture Museum </a></li>
+        <li class="Side__Item Side__Unselected"> <a href="../../docs/20/">20: Transformations in 3D </a></li>
+        <li class="Side__Item Side__Unselected"> <a href="../../docs/21/">21: Rotations in 3D </a></li>
+        <li class="Side__Item Side__Unselected"> <a href="../../docs/22/">22: Euler Angles Toys </a></li>
+        <li class="Side__Item Side__Unselected"> <a href="../../docs/23/">23: Axis Angle Representations </a></li>
+        <li class="Side__Item Side__Unselected"> <a href="../../docs/24/">24: Quaternions </a></li>
+        <li class="Side__Item Side__Unselected"> <a href="../../docs/25/">25: Rotations: Summary </a></li>
+        <li class="Side__Item Side__Unselected"> <a href="../../docs/26/">26: Hierarchical Modeling in THREE </a></li>
+        <li class="Side__Item Side__Unselected"> <a href="../../docs/27/">27: Exercise: Quadcopter </a></li>
+        <li class="Side__Item Side__Unselected"> <a href="../../docs/28/">28: Last Page (rubric) </a></li>
+        <li class="Side__Item Side__Unselected"><a href="../../storepanels/">Local Storage Interface</a></li>
+</ul>
+</div>
+</div>
+<a id="localstore-json-file"href="../../wb_localstore_save.json"></a>
+<script>
+     
+async function checkRootFile() {
+  try {
+    const response = await fetch('/wb_localstore_save.json', { method: 'HEAD' });
+    
+    if (!response.ok) {
+      throw new Error('File not found at root');
+    }
+  } catch (error) {
+    alert('Configuration Error: The file "wb_localstore_save.json" must be located at the root of the domain. Make sure that you are running your server from the Workbook directory.');
+    console.error('Root check failed:', error);
+  }
+}
+checkRootFile();
+     
+        const WORKBOOK_CONFIG = {
+            localstorename: "wbsp26",  
+            workbookId: "wbsp26_04",  
+            pageId:     "p01",            
+            savefilename: "wb_localstore_save.json",
+            savefilepath: "\/wb_localstore_save.json", 
+            sheetsURL: "https:\/\/script.google.com\/a\/macros\/wisc.edu\/s\/AKfycbzHki6o6swxZjbpZ4sYVMT5fqEjsPJtQJG440ouFr-pRy-q9Il4loO3Y9sP4tUsfFxSYg\/exec",
+            bookname2char: "04",
+            pageType: "uint64",
+            solution: false
+        };
+</script><script src="../../js/localstore.js"></script><script src="../../js/check-protocol.js"></script>
+    </body>
+</html>

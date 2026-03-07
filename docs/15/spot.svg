@@ -1,0 +1,83 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg id="Layer_1" xmlns="http://www.w3.org/2000/svg" version="1.1" viewBox="0 0 211.5 126">
+  <!-- Generator: Adobe Illustrator 30.2.1, SVG Export Plug-In . SVG Version: 2.1.1 Build 1)  -->
+  <defs>
+    <style>
+      .st0 {
+        stroke: #00aeef;
+      }
+
+      .st0, .st1, .st2, .st3 {
+        stroke-miterlimit: 10;
+      }
+
+      .st0, .st2, .st3 {
+        fill: none;
+      }
+
+      .st1 {
+        fill: #fff200;
+        stroke: #231f20;
+      }
+
+      .st1, .st3 {
+        stroke-width: 2px;
+      }
+
+      .st5, .st6 {
+        font-size: 9px;
+      }
+
+      .st2 {
+        stroke: #ec008c;
+      }
+
+      .st7, .st8 {
+        fill: #00aeef;
+      }
+
+      .st8 {
+        font-size: 9px;
+      }
+
+      .st8, .st6 {
+        font-family: 'Segoe UI', Roboto, Helvetica, Arial, sans-serif;
+        font-kerning: normal;
+      }
+
+      .st3 {
+        stroke: #000;
+      }
+
+      .st6 {
+        fill: #ec008c;
+      }
+    </style>
+  </defs>
+  <g>
+    <line class="st3" x1="45" y1="18" x2="9" y2="117"/>
+    <line class="st3" x1="45" y1="18" x2="81" y2="117"/>
+    <circle class="st1" cx="45" cy="18" r="6.75"/>
+    <line class="st2" x1="45" y1="117" x2="45" y2="27"/>
+    <text class="st6" transform="translate(49.5 45) rotate(90)">direction vector</text>
+    <g>
+      <path class="st0" d="M37.68,109.15c-5.32-.36-10.83-1.64-16.52-6.19"/>
+      <polygon class="st7" points="44.74 109.29 34.91 104.93 37.15 109.06 34.67 113.06 44.74 109.29"/>
+      <polygon class="st7" points="16.09 98.05 26.11 101.94 21.6 103.27 20.52 107.84 16.09 98.05"/>
+    </g>
+    <text class="st8" transform="translate(16.27 118.84)">θ (angle)</text>
+  </g>
+  <g>
+    <line class="st3" x1="97.16" y1="17.54" x2="177.65" y2="85.5"/>
+    <line class="st3" x1="97.16" y1="17.54" x2="202.5" y2="17.93"/>
+    <circle class="st1" cx="97.16" cy="17.54" r="6.75"/>
+    <line class="st2" x1="190.07" y1="51.71" x2="105.61" y2="20.64"/>
+    <text class="st6" transform="translate(124.05 22.63) rotate(20.19)">direction vector</text>
+    <g>
+      <path class="st0" d="M180.18,55.88c-2.18,4.87-5.28,9.6-11.51,13.37"/>
+      <polygon class="st7" points="182.74 49.3 175.26 57.01 179.92 56.34 182.81 60.04 182.74 49.3"/>
+      <polygon class="st7" points="162.31 72.31 169.41 64.24 169.11 68.93 173.03 71.52 162.31 72.31"/>
+    </g>
+    <text class="st8" transform="translate(181.88 79.31) rotate(-69.81)">θ (angle)</text>
+  </g>
+</svg>

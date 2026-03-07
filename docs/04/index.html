@@ -1,0 +1,228 @@
+<!DOCTYPE html>
+<html>
+    
+<!-- CS559 Workbook Pages - page content &copy; 2026, Michael Gleicher -->
+<!-- This page is part of a Workbook developed for the 
+    CS559 Computer Graphics Class at the University of Wisconsin
+    https://graphics.cs.wisc.edu/Courses/559-sp2026/ -->
+    <head>
+        <meta charset="UTF-8">
+        <link rel="stylesheet" href="../../css/workbook.css">
+        <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/katex@0.16.9/dist/katex.min.css" integrity="sha384-n8MVd4RsNIU0tAv4ct0nTaAbDJwPJzDEaqSD1odI+WdtXRGWt2kTvGFasHpSy3SV" crossorigin="anonymous">
+        <script src="../../js/resizeIFrames.js"></script>
+    </head>
+    <body>
+        <div class="container container--outer"><div class="maincolumn">
+<main class="main" role="main">
+	<article class="post">
+		<header class="post__header"><h1 class="post__title">Page 4: Some 3D Math</h1>
+		</header>
+		<div class="content post__content clearfix"><p>Before digging into 3D programming, we should review a few mathematical preliminaries. These are all things that will come up at some point. The key thing here is to define some words and concepts that will pop up over the remainder of the course.</p>
+<p>It&rsquo;s best to see these things explained with physical props, which I do in the video (although I was getting thrown off by watching myself mirrored):
+<div class="resourcelink">
+    <a href="https://mediaspace.wisc.edu/media/t/1_6xa2xw7n?st=300">2023 Video Clip: Some 3D Math</a> [5:00 - 10:30 (5.5 mins)]
+    <br>
+    Part of 2023 <a href="https://mediaspace.wisc.edu/media/t/1_6xa2xw7n">Lecture 13</a>
+    |
+    <a href="https://cs559.github.io/LectureNotesPDFs/2023/13-More3D-post.pdf">Slides</a>
+</div></p>
+<p>The video continues to talk about triangles (which this page does as well), again with physical props, and shapes in 3D.
+<div class="resourcelink">
+    <a href="https://mediaspace.wisc.edu/media/t/1_6xa2xw7n?st=630">2023 Video Clip: Triangles, Normals, Barycentric Interpolation</a> [10:30 - 15:49 (5.3 mins)]
+    <br>
+    Part of 2023 <a href="https://mediaspace.wisc.edu/media/t/1_6xa2xw7n">Lecture 13</a>
+    |
+    <a href="https://cs559.github.io/LectureNotesPDFs/2023/13-More3D-post.pdf">Slides</a>
+</div>
+<div class="resourcelink">
+    <a href="https://mediaspace.wisc.edu/media/t/1_6xa2xw7n?st=949">2023 Video Clip: Surfaces vs Volumes</a> [15:49 - 25:23 (9.6 mins)]
+    <br>
+    Part of 2023 <a href="https://mediaspace.wisc.edu/media/t/1_6xa2xw7n">Lecture 13</a>
+    |
+    <a href="https://cs559.github.io/LectureNotesPDFs/2023/13-More3D-post.pdf">Slides</a>
+</div></p>
+<p>The following is a summary of how we use coordinate systems in 3D.
+<div class="resourcelink">
+    <a href="https://mediaspace.wisc.edu/media/t/1_6xa2xw7n?st=1523">2023 Video Clip: Coordinates in 3D</a> [25:23 - 30:38 (5.2 mins)]
+    <br>
+    Part of 2023 <a href="https://mediaspace.wisc.edu/media/t/1_6xa2xw7n">Lecture 13</a>
+    |
+    <a href="https://cs559.github.io/LectureNotesPDFs/2023/13-More3D-post.pdf">Slides</a>
+</div></p>
+<h2 id="coordinate-systems-and-handedness">Coordinate Systems and Handedness</h2>
+<p>A 3D coordinate system has 3 axes: X, Y, and Z. If we define the axes to be orthogonal to each other, there is a choice as to which way the third axis goes.</p>
+<p>In class (and most of computer graphics), we use <strong>right-handed</strong> coordinate systems.</p>
+<p>This is easier to show than describe&hellip;</p>
+<p>Right-handed means the axes follow the &ldquo;right-hand rule&rdquo;: using your right hand, if you point your fingers along the X axis and curl them towards the Y axis, your thumb will point in the direction of the Z axis.</p>
+<p>Alternatively, if you point your right pointer finger towards the X axis and your (right) middle finger towards the Y axis, your thumb will point along the Z axis.</p>
+<p>Alternatively, you can point your (right) thumb in the X direction, point your fingers in the Y direction, and then your palm faces (or middle finger points) in the (positive) Z direction.</p>
+<p>The trick is that this only works for the right hand.</p>
+<p>These pictures are the &ldquo;standard&rdquo; we will use in class: the X axis is to the right (along the screen), the Y axis is up (along the screen), and the Z axis points towards us (out of the screen).</p>
+<div style="display: flex; gap: 0px; justify-content: center;">
+    <div style="text-align: center;">
+        <figure class="" style="width: 200px; ">
+            <a href="../../docs/04/rhr1.jpeg">
+                <img src="../../docs/04/rhr1.jpeg" alt="rhr1.jpeg" />
+            </a><figcaption><p>Fingers towards X, curl towards Y, thumb is +Z..&nbsp;</p></figcaption>
+        </figure>
+
+    </div>
+    <div style="text-align: center;">
+        <figure class="" style="width: 200px; ">
+            <a href="../../docs/04/rhr2.jpeg">
+                <img src="../../docs/04/rhr2.jpeg" alt="rhr2.jpeg" />
+            </a><figcaption><p>Index towards X, middle towards Y, thumb is +Z&nbsp;</p></figcaption>
+        </figure>
+
+     </div>
+    <div style="text-align: center;">
+        <figure class="" style="width: 200px; ">
+            <a href="../../docs/04/rhr3.jpeg">
+                <img src="../../docs/04/rhr3.jpeg" alt="rhr3.jpeg" />
+            </a><figcaption><p>Thumb towards X, pointer towards Y, middle finger is +Z.&nbsp;</p></figcaption>
+        </figure>
+
+    </div>
+</div>
+<p>Often when doing graphics, we need to think about the relationship between two coordinate systems. Since we only have one right hand, we might be tempted to use our left hand - it&rsquo;s a mistake that all graphics programmers make at some point. This is part of the reason I find it very helpful to have a physical coordinate system when I do graphics work. It&rsquo;s also a lot easier than twisting your hand in funny ways.</p>
+<figure class="" style="width: 300px; ">
+    <a href="../../docs/04/coordinate-system.jpg">
+        <img src="../../docs/04/coordinate-system.jpg" alt="coordinate-system.jpg" />
+    </a>
+</figure>
+
+<p>In class, and in Three, we use right-handed coordinate systems. Some other graphics systems use left-handed conventions.</p>
+<h3 id="cross-product">Cross Product</h3>
+<p>The cross product defines an operation between two vectors that creates a new vector that is perpendicular to both of its arguments. The direction of this new vector is defined by the coordinate system. Since our coordinate systems are defined to be right-handed, the direction will be right-handed.</p>
+<p>The cross product is defined such that <span class="katex"><span class="katex-html" aria-hidden="true"><span class="base"><span class="strut" style="height:0.4444em;"></span><span class="mord mathbf">z</span><span class="mspace" style="margin-right:0.2778em;"></span><span class="mrel">=</span><span class="mspace" style="margin-right:0.2778em;"></span></span><span class="base"><span class="strut" style="height:0.6667em;vertical-align:-0.0833em;"></span><span class="mord mathbf">x</span><span class="mspace" style="margin-right:0.2222em;"></span><span class="mbin">×</span><span class="mspace" style="margin-right:0.2222em;"></span></span><span class="base"><span class="strut" style="height:0.6389em;vertical-align:-0.1944em;"></span><span class="mord mathbf" style="margin-right:0.01597em;">y</span></span></span></span>.</p>
+<h3 id="coordinate-system-conventions">Coordinate System Conventions</h3>
+<p>For the screen, the systems we use (and the convention we will prefer in class) are to have X going to the right, Y going up, and Z coming out of the screen. This means as viewers, we are looking in the negative Z direction as we look at the screen.</p>
+<p>Other than the screen, coordinate systems are completely up to the user/programmer. I tend to like to have 3D coordinate systems with Y being up, which has the advantage that it matches the screen convention. This makes the floor be the X-Z plane. A different convention is to have Z being up, so X-Y is the floor.</p>
+<h2 id="triangles">Triangles</h2>
+<p>Triangles are the fundamental primitive of computer graphics. In many systems, almost everything ends up being triangles. Three is such a system. Most graphics hardware is based around drawing triangles. In fact, for some systems, lines are just degenerate triangles.</p>
+<p>If a triangle has collinear points, then the triangle collapses and has no area. For the rest of this section, we won&rsquo;t consider degenerate triangles.</p>
+<p>The three points of a non-degenerate triangle lie in a plane. We can talk about the direction perpendicular to this plane as its normal (or the triangle&rsquo;s normal). We follow the right-hand rule: the order of the points matters.</p>
+<figure class="" style="width: 80%; ">
+    <a href="../../docs/04/normal.svg">
+        <img src="../../docs/04/normal.svg" alt="normal.svg" />
+    </a>
+</figure>
+
+<p>The idea of the directed normal of a triangle will be very important. The general convention is that the normal should face &ldquo;outward&rdquo; from the object. This will be important since sometimes we use this direction to determine the appearance of the triangle - the outside should appear different than the inside; or sometimes the inside shouldn&rsquo;t appear at all.</p>
+<h3 id="barycentric-coordinates">Barycentric Coordinates</h3>
+<p>Barycentric coordinates use a triangle to define a coordinate system within the triangle (and for the entire plane the triangle is in).</p>
+<p>We define a point as a linear combination of the triangle&rsquo;s points. Here, I&rsquo;ll call the points <strong>p</strong>, and the weights <em>w</em>.</p>
+<div class="math-display" >
+    <div class="math-content"><span class="katex-display"><span class="katex"><span class="katex-html" aria-hidden="true"><span class="base"><span class="strut" style="height:0.6389em;vertical-align:-0.1944em;"></span><span class="mord mathbf">p</span><span class="mspace" style="margin-right:0.2778em;"></span><span class="mrel">=</span><span class="mspace" style="margin-right:0.2778em;"></span></span><span class="base"><span class="strut" style="height:0.7778em;vertical-align:-0.1944em;"></span><span class="mord"><span class="mord mathnormal" style="margin-right:0.02691em;">w</span><span class="msupsub"><span class="vlist-t vlist-t2"><span class="vlist-r"><span class="vlist" style="height:0.3011em;"><span style="top:-2.55em;margin-left:-0.0269em;margin-right:0.05em;"><span class="pstrut" style="height:2.7em;"></span><span class="sizing reset-size6 size3 mtight"><span class="mord mtight">1</span></span></span></span><span class="vlist-s">​</span></span><span class="vlist-r"><span class="vlist" style="height:0.15em;"><span></span></span></span></span></span></span><span class="mord"><span class="mord mathbf">p</span><span class="msupsub"><span class="vlist-t vlist-t2"><span class="vlist-r"><span class="vlist" style="height:0.3011em;"><span style="top:-2.55em;margin-left:0em;margin-right:0.05em;"><span class="pstrut" style="height:2.7em;"></span><span class="sizing reset-size6 size3 mtight"><span class="mord mathbf mtight">1</span></span></span></span><span class="vlist-s">​</span></span><span class="vlist-r"><span class="vlist" style="height:0.15em;"><span></span></span></span></span></span></span><span class="mspace" style="margin-right:0.2222em;"></span><span class="mbin">+</span><span class="mspace" style="margin-right:0.2222em;"></span></span><span class="base"><span class="strut" style="height:0.7778em;vertical-align:-0.1944em;"></span><span class="mord"><span class="mord mathnormal" style="margin-right:0.02691em;">w</span><span class="msupsub"><span class="vlist-t vlist-t2"><span class="vlist-r"><span class="vlist" style="height:0.3011em;"><span style="top:-2.55em;margin-left:-0.0269em;margin-right:0.05em;"><span class="pstrut" style="height:2.7em;"></span><span class="sizing reset-size6 size3 mtight"><span class="mord mtight">2</span></span></span></span><span class="vlist-s">​</span></span><span class="vlist-r"><span class="vlist" style="height:0.15em;"><span></span></span></span></span></span></span><span class="mord"><span class="mord mathbf">p</span><span class="msupsub"><span class="vlist-t vlist-t2"><span class="vlist-r"><span class="vlist" style="height:0.3011em;"><span style="top:-2.55em;margin-left:0em;margin-right:0.05em;"><span class="pstrut" style="height:2.7em;"></span><span class="sizing reset-size6 size3 mtight"><span class="mord mathbf mtight">2</span></span></span></span><span class="vlist-s">​</span></span><span class="vlist-r"><span class="vlist" style="height:0.15em;"><span></span></span></span></span></span></span><span class="mspace" style="margin-right:0.2222em;"></span><span class="mbin">+</span><span class="mspace" style="margin-right:0.2222em;"></span></span><span class="base"><span class="strut" style="height:0.6389em;vertical-align:-0.1944em;"></span><span class="mord"><span class="mord mathnormal" style="margin-right:0.02691em;">w</span><span class="msupsub"><span class="vlist-t vlist-t2"><span class="vlist-r"><span class="vlist" style="height:0.3011em;"><span style="top:-2.55em;margin-left:-0.0269em;margin-right:0.05em;"><span class="pstrut" style="height:2.7em;"></span><span class="sizing reset-size6 size3 mtight"><span class="mord mtight">3</span></span></span></span><span class="vlist-s">​</span></span><span class="vlist-r"><span class="vlist" style="height:0.15em;"><span></span></span></span></span></span></span><span class="mord"><span class="mord mathbf">p</span><span class="msupsub"><span class="vlist-t vlist-t2"><span class="vlist-r"><span class="vlist" style="height:0.3011em;"><span style="top:-2.55em;margin-left:0em;margin-right:0.05em;"><span class="pstrut" style="height:2.7em;"></span><span class="sizing reset-size6 size3 mtight"><span class="mord mathbf mtight">3</span></span></span></span><span class="vlist-s">​</span></span><span class="vlist-r"><span class="vlist" style="height:0.15em;"><span></span></span></span></span></span></span></span></span></span></span></div>
+    <div class="math-number">
+        (1)
+    </div>
+</div>
+<p>So, each point is scaled by its own weight. Barycentric coordinates add the constraint that the weights all sum to 1: <span class="katex"><span class="katex-html" aria-hidden="true"><span class="base"><span class="strut" style="height:0.7333em;vertical-align:-0.15em;"></span><span class="mord"><span class="mord mathnormal" style="margin-right:0.02691em;">w</span><span class="msupsub"><span class="vlist-t vlist-t2"><span class="vlist-r"><span class="vlist" style="height:0.3011em;"><span style="top:-2.55em;margin-left:-0.0269em;margin-right:0.05em;"><span class="pstrut" style="height:2.7em;"></span><span class="sizing reset-size6 size3 mtight"><span class="mord mtight">1</span></span></span></span><span class="vlist-s">​</span></span><span class="vlist-r"><span class="vlist" style="height:0.15em;"><span></span></span></span></span></span></span><span class="mspace" style="margin-right:0.2222em;"></span><span class="mbin">+</span><span class="mspace" style="margin-right:0.2222em;"></span></span><span class="base"><span class="strut" style="height:0.7333em;vertical-align:-0.15em;"></span><span class="mord"><span class="mord mathnormal" style="margin-right:0.02691em;">w</span><span class="msupsub"><span class="vlist-t vlist-t2"><span class="vlist-r"><span class="vlist" style="height:0.3011em;"><span style="top:-2.55em;margin-left:-0.0269em;margin-right:0.05em;"><span class="pstrut" style="height:2.7em;"></span><span class="sizing reset-size6 size3 mtight"><span class="mord mtight">2</span></span></span></span><span class="vlist-s">​</span></span><span class="vlist-r"><span class="vlist" style="height:0.15em;"><span></span></span></span></span></span></span><span class="mspace" style="margin-right:0.2222em;"></span><span class="mbin">+</span><span class="mspace" style="margin-right:0.2222em;"></span></span><span class="base"><span class="strut" style="height:0.5806em;vertical-align:-0.15em;"></span><span class="mord"><span class="mord mathnormal" style="margin-right:0.02691em;">w</span><span class="msupsub"><span class="vlist-t vlist-t2"><span class="vlist-r"><span class="vlist" style="height:0.3011em;"><span style="top:-2.55em;margin-left:-0.0269em;margin-right:0.05em;"><span class="pstrut" style="height:2.7em;"></span><span class="sizing reset-size6 size3 mtight"><span class="mord mtight">3</span></span></span></span><span class="vlist-s">​</span></span><span class="vlist-r"><span class="vlist" style="height:0.15em;"><span></span></span></span></span></span></span><span class="mspace" style="margin-right:0.2778em;"></span><span class="mrel">=</span><span class="mspace" style="margin-right:0.2778em;"></span></span><span class="base"><span class="strut" style="height:0.6444em;"></span><span class="mord">1</span></span></span></span>.</p>
+<p>If all of the <em>w</em> are positive, the point is inside the triangle. Because of the sum-to-one constraint, they are also all between <span class="katex"><span class="katex-html" aria-hidden="true"><span class="base"><span class="strut" style="height:0.7804em;vertical-align:-0.136em;"></span><span class="mord">0</span><span class="mspace" style="margin-right:0.2778em;"></span><span class="mrel">≤</span><span class="mspace" style="margin-right:0.2778em;"></span></span><span class="base"><span class="strut" style="height:0.786em;vertical-align:-0.15em;"></span><span class="mord"><span class="mord mathnormal" style="margin-right:0.02691em;">w</span><span class="msupsub"><span class="vlist-t vlist-t2"><span class="vlist-r"><span class="vlist" style="height:0.3117em;"><span style="top:-2.55em;margin-left:-0.0269em;margin-right:0.05em;"><span class="pstrut" style="height:2.7em;"></span><span class="sizing reset-size6 size3 mtight"><span class="mord mathnormal mtight">i</span></span></span></span><span class="vlist-s">​</span></span><span class="vlist-r"><span class="vlist" style="height:0.15em;"><span></span></span></span></span></span></span><span class="mspace" style="margin-right:0.2778em;"></span><span class="mrel">≤</span><span class="mspace" style="margin-right:0.2778em;"></span></span><span class="base"><span class="strut" style="height:0.6444em;"></span><span class="mord">1</span></span></span></span>. If one of the <em>w</em> is zero, the point is on the edge of the triangle opposite that vertex.</p>
+<p>Barycentric coordinates provide a way of specifying positions inside a triangle. They can also be used to test if a point is inside of a triangle.</p>
+<p>Barycentric coordinates are equal to the area of the triangle created by the point, as shown in this diagram:</p>
+<figure class="" style="width: 80%; ">
+    <a href="../../docs/04/barycentric.svg">
+        <img src="../../docs/04/barycentric.svg" alt="barycentric.svg" />
+    </a>
+</figure>
+
+<h2 id="shapes-in-3d">Shapes in 3D</h2>
+<p>In 2D, we could have points, curves, and areas (regions inside of things). The sets of points are different, but all of the different kinds of shapes are sets of 2D points.</p>
+<p>In 3D, we can have the same things, except that now all of the points have positions in 3D space. We can have a line or curve in 3D (think of a path through space, rather than in a 2D plane). The area or region of 2D is a <strong>surface</strong> in 3D: it is infinitely thin (it has area, but not volume). In 3D, we can have <strong>volumes</strong> - shapes that enclose an interior space.</p>
+<p>You can think of a block as a 3D volume. The boundary of the block (between its inside and outside) is a surface. The top of the block (a rectangle) is a surface. The block has edges which are curves (the boundary between the faces).</p>
+<p>Here is Gemini&rsquo;s attempt to explain the concept of 3D shape in a picture:
+<figure class="" style="width: 300px; ">
+    <a href="../../docs/04/gemini-shape.png">
+        <img src="../../docs/04/gemini-shape.png" alt="gemini-shape.png" />
+    </a>
+</figure>
+</p>
+<p>In computer graphics, we typically define shapes as surfaces: we care about what they look like (their boundaries), rather than what is inside. For almost everything in class, we will consider curves and surfaces in 3D. We will rarely talk about volumes. It is kind of like a movie set: we see the outside - we won&rsquo;t look inside to see that it is just a facade.</p>
+<p>If you are designing or manufacturing real objects, or analyzing some object in the world, the existence of the insides is important, so modeling the actual volumes becomes essential. The field of solid modeling (a big part of shape modeling) is concerned with this.</p>
+<h2 id="summary">Summary</h2>
+<p>The math from this page you need to know:</p>
+<ol>
+<li>Right-handed coordinate systems and the right-hand rule</li>
+<li>Cross products</li>
+<li>Coordinate systems with Y up and Z forward</li>
+<li>Triangles with Normals</li>
+<li>Barycentric coordinates for triangles</li>
+<li>Volumes vs. Surfaces</li>
+</ol>
+<a href="../../docs/05/" class="Next__Page">Next: Page &nbsp;5&nbsp;-&nbsp;Three.js preliminaries</a>
+
+		</div>
+	</article>
+</main>
+
+                </div>
+                    <div class="sidebar">
+<h2 class="Side_Title">Workbook 4: 3D</h2>
+<p class="Side__Note">Pages:</p>
+<ul class="Side__List">
+    <li class="Side__Item Side__Unselected"><a href="../../">Index (CS559 Workbook 6 - 3D and Three.js)</a></li>
+        <li class="Side__Item Side__Unselected"> <a href="../../docs/01/">1: Introduction: Welcome to 3D </a></li>
+        <li class="Side__Item Side__Unselected"> <a href="../../docs/02/">2: Hello Triangle! (introduction to APIs) </a></li>
+        <li class="Side__Item Side__Unselected"> <a href="../../docs/03/">3: Comparing 3D APIs </a></li>
+        <li class="Side__Item Side__Selected"> 4: Some 3D Math </li>
+        <li class="Side__Item Side__Unselected"> <a href="../../docs/05/">5: Three.js preliminaries </a></li>
+        <li class="Side__Item Side__Unselected"> <a href="../../docs/06/">6: Basics of Three.js Programming </a></li>
+        <li class="Side__Item Side__Unselected"> <a href="../../docs/07/">7: Another three.js example </a></li>
+        <li class="Side__Item Side__Unselected"> <a href="../../docs/08/">8: Objects and Primitives </a></li>
+        <li class="Side__Item Side__Unselected"> <a href="../../docs/09/">9: Loading Models </a></li>
+        <li class="Side__Item Side__Unselected"> <a href="../../docs/10/">10: Transformation in Three.js </a></li>
+        <li class="Side__Item Side__Unselected"> <a href="../../docs/11/">11: Lights, Camera, Action! </a></li>
+        <li class="Side__Item Side__Unselected"> <a href="../../docs/12/">12: Viewing: from world to screen </a></li>
+        <li class="Side__Item Side__Unselected"> <a href="../../docs/13/">13: Camera Transformations </a></li>
+        <li class="Side__Item Side__Unselected"> <a href="../../docs/14/">14: Appearance (colors) </a></li>
+        <li class="Side__Item Side__Unselected"> <a href="../../docs/15/">15: Lights </a></li>
+        <li class="Side__Item Side__Unselected"> <a href="../../docs/16/">16: Materials </a></li>
+        <li class="Side__Item Side__Unselected"> <a href="../../docs/17/">17: Animation and THREE </a></li>
+        <li class="Side__Item Side__Unselected"> <a href="../../docs/18/">18: Snowman </a></li>
+        <li class="Side__Item Side__Unselected"> <a href="../../docs/19/">19: Space-Age Sculpture Museum </a></li>
+        <li class="Side__Item Side__Unselected"> <a href="../../docs/20/">20: Transformations in 3D </a></li>
+        <li class="Side__Item Side__Unselected"> <a href="../../docs/21/">21: Rotations in 3D </a></li>
+        <li class="Side__Item Side__Unselected"> <a href="../../docs/22/">22: Euler Angles Toys </a></li>
+        <li class="Side__Item Side__Unselected"> <a href="../../docs/23/">23: Axis Angle Representations </a></li>
+        <li class="Side__Item Side__Unselected"> <a href="../../docs/24/">24: Quaternions </a></li>
+        <li class="Side__Item Side__Unselected"> <a href="../../docs/25/">25: Rotations: Summary </a></li>
+        <li class="Side__Item Side__Unselected"> <a href="../../docs/26/">26: Hierarchical Modeling in THREE </a></li>
+        <li class="Side__Item Side__Unselected"> <a href="../../docs/27/">27: Exercise: Quadcopter </a></li>
+        <li class="Side__Item Side__Unselected"> <a href="../../docs/28/">28: Last Page (rubric) </a></li>
+        <li class="Side__Item Side__Unselected"><a href="../../storepanels/">Local Storage Interface</a></li>
+</ul>
+</div>
+</div>
+<a id="localstore-json-file"href="../../wb_localstore_save.json"></a>
+<script>
+     
+async function checkRootFile() {
+  try {
+    const response = await fetch('/wb_localstore_save.json', { method: 'HEAD' });
+    
+    if (!response.ok) {
+      throw new Error('File not found at root');
+    }
+  } catch (error) {
+    alert('Configuration Error: The file "wb_localstore_save.json" must be located at the root of the domain. Make sure that you are running your server from the Workbook directory.');
+    console.error('Root check failed:', error);
+  }
+}
+checkRootFile();
+     
+        const WORKBOOK_CONFIG = {
+            localstorename: "wbsp26",  
+            workbookId: "wbsp26_04",  
+            pageId:     "p04",            
+            savefilename: "wb_localstore_save.json",
+            savefilepath: "\/wb_localstore_save.json", 
+            sheetsURL: "https:\/\/script.google.com\/a\/macros\/wisc.edu\/s\/AKfycbzHki6o6swxZjbpZ4sYVMT5fqEjsPJtQJG440ouFr-pRy-q9Il4loO3Y9sP4tUsfFxSYg\/exec",
+            bookname2char: "04",
+            pageType: "uint64",
+            solution: false
+        };
+</script><script src="../../js/localstore.js"></script><script src="../../js/check-protocol.js"></script>
+    </body>
+</html>

@@ -1,0 +1,294 @@
+<!DOCTYPE html>
+<html>
+    
+<!-- CS559 Workbook Pages - page content &copy; 2026, Michael Gleicher -->
+<!-- This page is part of a Workbook developed for the 
+    CS559 Computer Graphics Class at the University of Wisconsin
+    https://graphics.cs.wisc.edu/Courses/559-sp2026/ -->
+    <head>
+        <meta charset="UTF-8">
+        <link rel="stylesheet" href="../../css/workbook.css">
+        <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/katex@0.16.9/dist/katex.min.css" integrity="sha384-n8MVd4RsNIU0tAv4ct0nTaAbDJwPJzDEaqSD1odI+WdtXRGWt2kTvGFasHpSy3SV" crossorigin="anonymous">
+        <script src="../../js/resizeIFrames.js"></script>
+    </head>
+    <body>
+        <div class="container container--outer"><div class="maincolumn">
+<main class="main" role="main">
+	<article class="post">
+		<header class="post__header"><h1 class="post__title">Page 12: Viewing: from world to screen</h1>
+		</header>
+		<div class="content post__content clearfix"><p>Viewing is the process of transforming a point from a position in the world to a position on the screen.</p>
+<p>This can be thought of as the process of going from 3D to 2D, but that is a slight over-simplification. We still need the 3rd dimension (Z) to know what objects are in front so we can handle occlusion correctly. We&rsquo;ll discuss that more, but generally the simplification is OK because the X and Y positions are the most important things, and depth follows along.</p>
+<p>We can think of viewing in terms of a camera. The camera has its own coordinate system, centered at its &ldquo;focal&rdquo; (or eye) point. The position and aiming of the camera in the world give us the transformation between the world/scene and the camera. The projection transformation then converts from the camera coordinates to screen coordinates.</p>
+<p>We can think of taking a picture with a real camera in two steps: positioning and aiming the camera in the world, and then determining how the camera takes in the world and maps it to the 2D image. Positioning and aiming the camera is similar to manipulating any other rigid object in the world; we need to control its position and orientation. The way that the image is formed in the camera has some controls: we control how &ldquo;wide&rdquo; the lens is (the focal length - a concept we&rsquo;ll explain in a moment if you don&rsquo;t know it). Most other controls on a camera change how it responds to the amount of <span class="tooltip-trigger">light.
+    <span class="tooltip-box">
+        With real cameras, there are complex interactions between the viewing geometry and the quality/amount of light that comes through. We won&rsquo;t consider that now.
+    </span>
+</span>
+</p>
+<p>The basic concepts of viewing (cameras and projection) are covered well in the 2023 lectures. The video uses physical props (a real camera) and a 3D demo to show what is happening.
+<div class="resourcelink">
+    <a href="https://mediaspace.wisc.edu/media/t/1_upax0voh?st=1183">2023 Video Clip: The Camera in THREE</a> [19:43 - 32:38 (12.9 mins)]
+    <br>
+    Part of 2023 <a href="https://mediaspace.wisc.edu/media/t/1_upax0voh">Lecture 14</a>
+    |
+    <a href="https://cs559.github.io/LectureNotesPDFs/2023/14-3D3-post.pdf">Slides</a>
+</div>
+<div class="resourcelink">
+    <a href="https://mediaspace.wisc.edu/media/t/1_upax0voh?st=1958">2023 Video Clip: Key Concepts About the 3D Camera</a> [32:38 - 38:43 (6.1 mins)]
+    <br>
+    Part of 2023 <a href="https://mediaspace.wisc.edu/media/t/1_upax0voh">Lecture 14</a>
+    |
+    <a href="https://cs559.github.io/LectureNotesPDFs/2023/14-3D3-post.pdf">Slides</a>
+</div>
+<div class="resourcelink">
+    <a href="https://mediaspace.wisc.edu/media/t/1_upax0voh?st=2323">2023 Video Clip: Projections</a> [38:43 - 48:51 (10.1 mins)]
+    <br>
+    Part of 2023 <a href="https://mediaspace.wisc.edu/media/t/1_upax0voh">Lecture 14</a>
+    |
+    <a href="https://cs559.github.io/LectureNotesPDFs/2023/14-3D3-post.pdf">Slides</a>
+</div>
+<div class="resourcelink">
+    <a href="https://mediaspace.wisc.edu/media/t/1_upax0voh?st=2931">2023 Video Clip: Perspective View and History</a> [48:51 - 54:25 (5.6 mins)]
+    <br>
+    Part of 2023 <a href="https://mediaspace.wisc.edu/media/t/1_upax0voh">Lecture 14</a>
+    |
+    <a href="https://cs559.github.io/LectureNotesPDFs/2023/14-3D3-post.pdf">Slides</a>
+</div>
+<div class="resourcelink">
+    <a href="https://mediaspace.wisc.edu/media/t/1_upax0voh?st=3265">2023 Video Clip: FOV, Focal Length, and Math</a> [54:25 - 66:16 (11.8 mins)]
+    <br>
+    Part of 2023 <a href="https://mediaspace.wisc.edu/media/t/1_upax0voh">Lecture 14</a>
+    |
+    <a href="https://cs559.github.io/LectureNotesPDFs/2023/14-3D3-post.pdf">Slides</a>
+</div></p>
+<p>We&rsquo;ll discuss projection first, and then talk about the camera transformation.</p>
+<h2 id="the-coordinate-systems-we-care-about">The Coordinate Systems We Care About</h2>
+<p>A key to graphics in general is to work in a correct and convenient coordinate system. This is even more important when we talk about 3D, where there are even more coordinate systems to consider.</p>
+<p>The first coordinate system to discuss is the screen. The screen has a clear definition: it represents the rectangular &ldquo;window&rdquo; where the graphics will appear. In some graphics systems, this is the only coordinate system that is &ldquo;built in.&rdquo; Unlike with 2D APIs (where we often measure from the top left corner and have the Y axis facing downward), we will usually use the convention that the X axis goes to the right, the Y axis points upwards, and the origin (for X,Y) is at the center of the window.</p>
+<p>The screen coordinate system does have a Z-direction: given our conventions (Y up, right handed), the Z axis points out of the screen towards us. That means we are sighting down the negative Z axis (for normal viewing). You can think of the screen/window as a rectangular box (like a fishtank) that you are viewing from the front. We need the Z positions so we know what objects are in front of other objects (so that closer objects can occlude farther ones). Just as the screen has edges on the side (the top, bottom, left and right boundaries), it also has edges in the front and back. Objects that are too far behind, or too close to the view in front, are outside the box.</p>
+<p>We often refer to the screen-aligned box with <strong>normalized device coordinates</strong> (NDC). NDCs normalize the range along each axis, so that the center is 0,0,0 and the range along each axis is from -1 to 1. So X=1 is the right edge and Z=1 is the near edge (remember, the Z axis goes towards the viewer in a right-handed coordinate system).</p>
+<p>The other coordinate systems depend on the process of how we define the 3D world that we are drawing pictures of. I want to introduce these first, but they will make sense as we add the details of viewing.</p>
+<ul>
+<li><strong>Clip</strong> coordinates are a mathematical definition related to how we will use homogeneous coordinates. They are the boundaries of what is visible, but in homogeneous space (before the divide by w of homogeneous transformations).</li>
+<li><strong>View</strong> or <strong>Camera</strong> coordinates are a coordinate system that is centered at the viewpoint, and oriented so that the (negative Z) direction is the direction we are looking in.</li>
+<li><strong>World</strong> or <strong>Global</strong> coordinates are a coordinate system that describes where things are in an overall conceptual space. Often, this doesn&rsquo;t matter. If I am taking a picture in my office, it doesn&rsquo;t matter what the GPS coordinates of the building are. I can define everything in terms of the room that I am in, since it is the relative position of the objects to the camera that matters.</li>
+<li><strong>Scene</strong> is a coordinate system that we define that is convenient for describing things that we care about (not the whole world). For example, if I am making pictures in my office, I might define the coordinate system to be convenient for my office. It doesn&rsquo;t matter where the room is in the world.</li>
+<li><strong>Object</strong> coordinates are coordinate systems that are convenient for specific objects.</li>
+</ul>
+<p>I want to emphasize that it is the position of objects relative to the camera that ultimately matters. It doesn&rsquo;t matter where the camera and object are: if the object is in front of the camera, you see it. World and object coordinates are mainly there for our convenience. It isn&rsquo;t convenient to describe everything relative to the camera (especially if the camera moves around). Therefore we &ldquo;invent&rdquo; scene (or world) coordinates in which we can conveniently describe geometry and place the camera.</p>
+<h2 id="projection">Projection</h2>
+<p>A projection reduces the 3D scene to 2D (preserving some amount of depth information for occlusion). For now, we&rsquo;ll ignore the depth aspect in the result (so it is 3D to 2D). It is a transformation from the space in front of the camera (camera coordinates) to the coordinates of the camera&rsquo;s image plane (which are effectively screen coordinates or NDC).</p>
+<p>There are three main types of projections that are useful in viewing:</p>
+<ul>
+<li><strong>Orthographic</strong> - An orthographic projection basically flattens along an axis. Because our convention is that the camera sights down the (negative) Z axis, the default is to compress things along that axis. However, since we can rotate the camera, an orthographic projection can be along any axis. An orthographic projection preserves size. Objects that are far away appear the same size as objects that are close.</li>
+<li><strong>Perspective</strong> - A perspective projection means that objects that are farther away (in terms of depth) appear smaller. Perspective projection is the way we naturally see the world. It is the kind of picture a regular camera takes.</li>
+<li><strong>Isometric</strong> - An isometric projection is similar to an orthographic projection. However, it preserves distances in all dimensions.</li>
+</ul>
+<p>Here are some pictures to give you a sense of what the projections look like:
+<figure class="" style="width: 300px; ">
+    <a href="../../docs/12/projections.png">
+        <img src="../../docs/12/projections.png" alt="projections.png" />
+    </a>
+</figure>
+.</p>
+<p>Orthographic and Isometric projections are often used in mechanical design because they preserve distances - measurements can be taken from the images. Isometric views are sometimes used in computer games because they look cool. Sometimes we use orthographic projections in computer graphics because we don&rsquo;t want to think in 2D, without being concerned with things getting smaller as they get farther away.</p>
+<p>But, most of the time, in 3D graphics we use perspective projections.</p>
+
+
+<div class="expandbox">
+<details class="myexpand">
+    <summary class="myexpand-head">Isometric Projections</summary>
+    <div class="markdown-inner myexpand-content">
+      <p>Isometric projections are useful in providing a &ldquo;top-down-like&rdquo; view of a relatively flat world. This kind of design is common in games (or at least was common in games). Things can have height that sticks out of the world, but it&rsquo;s really a 2D-like map with some embellishment.</p>
+<p>In an isometric projection, each axis in the world is mapped to some direction on the screen. The common thing (for Y-up) is to map Y to Y, and X and Z to 120 degree directions as in the picture. Importantly, the length mappings must be preserved.</p>
+<figure class="" style="width: 300px; ">
+    <a href="../../docs/12/gemini-isometric.png">
+        <img src="../../docs/12/gemini-isometric.png" alt="gemini-isometric.png" />
+    </a><figcaption><p>&nbsp;This image was generated by Gemini.</p></figcaption>
+</figure>
+<p>Three does not have isometric projections built in (to my knowledge). However, it is easy to apply a matrix transformation to the objects (since the isometric projection is a simple affine transformation) and use an orthographic projection.</p>
+
+    </div>
+</details>
+</div>
+<h2 id="projection-details">Projection Details</h2>
+<p>Projections are in terms of the camera coordinates. Therefore, we need to define things in those terms.</p>
+<p>The camera position is the origin of its coordinate system. We call this the <strong>focal point</strong> or <strong>view point</strong>. We define the direction the camera is pointing as the <strong>viewing direction</strong>. This is typically the negative Z axis (although, for simplifying the math we might pick other things).</p>
+<p>We will also define the <strong>image plane</strong> - the surface that we are forming the image on (or projecting the image to). This is an actual plane in the world (just as the camera&rsquo;s sensor is in an actual place in the world when you take a picture). The image area is a rectangular portion of the image plane. We assume that the image plane is orthogonal to the viewing direction and that the image area is centered around the viewing direction axis.</p>
+
+
+<div class="expandbox">
+<details class="myexpand">
+    <summary class="myexpand-head">Generalized Viewing</summary>
+    <div class="markdown-inner myexpand-content">
+      <p>We are making some simplifying assumptions about viewing:</p>
+<ol>
+<li>The image plane is a plane</li>
+<li>The image plane is perpendicular to the viewing direction</li>
+<li>There is a single focal point</li>
+</ol>
+<p>This corresponds to a &ldquo;normal&rdquo; camera (and how we experience our eyes as cameras). However, there are cases where we break these assumptions to do fancier things.</p>
+<p>Relaxing these assumptions mimics more complex cameras in the real world, that have special purposes. For example, a <a href="https://en.wikipedia.org/wiki/View_camera">View Camera</a> allows the image plane to be adjusted to achieve different perspective effects (often used in architectural photography), and &ldquo;bug&rsquo;s-eye&rdquo; or &ldquo;fish-eye&rdquo; lenses often achieve extreme wide-angle effects by violating these assumptions.</p>
+<p>Technically, our eyes violate the &ldquo;image is a plane&rdquo; assumption (since our retina is curved).</p>
+
+    </div>
+</details>
+</div>
+<p>Here is a picture to help us define the terms for the two key types of projections:</p>
+<figure class="" style="width: 80%; ">
+    <a href="../../docs/12/perspective.svg">
+        <img src="../../docs/12/perspective.svg" alt="perspective.svg" />
+    </a>
+</figure>
+
+<p>Notice that with both types of projections, there is an area (shaded in yellow) that is the region of space that the camera &ldquo;sees&rdquo; - things in this space will be mapped to the (visible area of the) image plane. For perspective projection, the overall space in front of the eye is a pyramid (a triangle in 2D), and if we cut off things that are too close (closer than the image plane, assuming that the &ldquo;near&rdquo; edge is the image plane), we get a pyramid with its top cut off. The name of this shape is a <strong>frustum</strong>. The area for objects in an orthographic projection is a box.</p>
+<h2 id="perspective-projection">Perspective Projection</h2>
+<p>The Graphics in 5 Minutes videos provide an excellent introduction to perspective projections. His explanations include many more real-world aspects that are relevant to photography and vision.</p>
+<p><div class="resourcelink">Graphics in 5 minues <a href="https://www.youtube.com/watch?v=F5WA26W4JaM&amp;list=PLWfDJ5nla8UpwShx-lzLJqcp575fKpsSO&amp;index=12">Perspective projection in 5 minutes</a></div>
+<div class="resourcelink">Graphics in 5 minues <a href="https://www.youtube.com/watch?v=g7Pb8mrwcJ0&amp;list=PLWfDJ5nla8UpwShx-lzLJqcp575fKpsSO&amp;index=13">Perspective projection in 5 minutes: Part 2 -- the math!</a></div></p>
+<p>These videos should be considered as <strong>required</strong> - even if you know the stuff, his visual examples are quite useful. We won&rsquo;t worry about depth of field for now: in computer graphics, we often have a &ldquo;pinhole&rdquo; model where the aperture is infinitely small, so everything is in focus. (You&rsquo;ll understand that after watching the video.)</p>
+<p>To define the math of perspective projection, we will use this diagram. Notice that the X axis is the viewing direction. Our &ldquo;image plane&rdquo; is a vertical line. The image is positioned as the <em>focal length</em> along the viewing direction. We use the variable <em>d</em> to denote focal length (<em>f</em> usually means far).</p>
+<figure class="" style="width: 80%; ">
+    <a href="../../docs/12/perspective-math.svg">
+        <img src="../../docs/12/perspective-math.svg" alt="perspective-math.svg" />
+    </a>
+</figure>
+
+<p>In the diagram, there is a tree at distance <em>x</em> along the X axis. The height of the trunk of the tree is <em>y</em>. We need to project the point (x,y) to the image plane (so it will be (<em>d</em>,<em>y&rsquo;</em>)). Similar triangles (high school geometry) tell us</p>
+<div class="math-display" >
+    <div class="math-content"><span class="katex-display"><span class="katex"><span class="katex-html" aria-hidden="true"><span class="base"><span class="strut" style="height:2.1149em;vertical-align:-0.686em;"></span><span class="mord"><span class="mopen nulldelimiter"></span><span class="mfrac"><span class="vlist-t vlist-t2"><span class="vlist-r"><span class="vlist" style="height:1.4289em;"><span style="top:-2.314em;"><span class="pstrut" style="height:3em;"></span><span class="mord"><span class="mord mathnormal">d</span></span></span><span style="top:-3.23em;"><span class="pstrut" style="height:3em;"></span><span class="frac-line" style="border-bottom-width:0.04em;"></span></span><span style="top:-3.677em;"><span class="pstrut" style="height:3em;"></span><span class="mord"><span class="mord"><span class="mord mathnormal" style="margin-right:0.03588em;">y</span><span class="msupsub"><span class="vlist-t"><span class="vlist-r"><span class="vlist" style="height:0.7519em;"><span style="top:-3.063em;margin-right:0.05em;"><span class="pstrut" style="height:2.7em;"></span><span class="sizing reset-size6 size3 mtight"><span class="mord mtight"><span class="mord mtight">′</span></span></span></span></span></span></span></span></span></span></span></span><span class="vlist-s">​</span></span><span class="vlist-r"><span class="vlist" style="height:0.686em;"><span></span></span></span></span></span><span class="mclose nulldelimiter"></span></span><span class="mspace" style="margin-right:0.2778em;"></span><span class="mrel">=</span><span class="mspace" style="margin-right:0.2778em;"></span></span><span class="base"><span class="strut" style="height:1.7936em;vertical-align:-0.686em;"></span><span class="mord"><span class="mopen nulldelimiter"></span><span class="mfrac"><span class="vlist-t vlist-t2"><span class="vlist-r"><span class="vlist" style="height:1.1076em;"><span style="top:-2.314em;"><span class="pstrut" style="height:3em;"></span><span class="mord"><span class="mord mathnormal">x</span></span></span><span style="top:-3.23em;"><span class="pstrut" style="height:3em;"></span><span class="frac-line" style="border-bottom-width:0.04em;"></span></span><span style="top:-3.677em;"><span class="pstrut" style="height:3em;"></span><span class="mord"><span class="mord mathnormal" style="margin-right:0.03588em;">y</span></span></span></span><span class="vlist-s">​</span></span><span class="vlist-r"><span class="vlist" style="height:0.686em;"><span></span></span></span></span></span><span class="mclose nulldelimiter"></span></span></span></span></span></span></div>
+    <div class="math-number">
+        (1)
+    </div>
+</div>
+<p>which we can re-write as <span class="katex"><span class="katex-html" aria-hidden="true"><span class="base"><span class="strut" style="height:0.9463em;vertical-align:-0.1944em;"></span><span class="mord"><span class="mord mathnormal" style="margin-right:0.03588em;">y</span><span class="msupsub"><span class="vlist-t"><span class="vlist-r"><span class="vlist" style="height:0.7519em;"><span style="top:-3.063em;margin-right:0.05em;"><span class="pstrut" style="height:2.7em;"></span><span class="sizing reset-size6 size3 mtight"><span class="mord mtight"><span class="mord mtight">′</span></span></span></span></span></span></span></span></span><span class="mspace" style="margin-right:0.2778em;"></span><span class="mrel">=</span><span class="mspace" style="margin-right:0.2778em;"></span></span><span class="base"><span class="strut" style="height:1.2772em;vertical-align:-0.345em;"></span><span class="mord"><span class="mopen nulldelimiter"></span><span class="mfrac"><span class="vlist-t vlist-t2"><span class="vlist-r"><span class="vlist" style="height:0.9322em;"><span style="top:-2.655em;"><span class="pstrut" style="height:3em;"></span><span class="sizing reset-size6 size3 mtight"><span class="mord mtight"><span class="mord mathnormal mtight">x</span></span></span></span><span style="top:-3.23em;"><span class="pstrut" style="height:3em;"></span><span class="frac-line" style="border-bottom-width:0.04em;"></span></span><span style="top:-3.4461em;"><span class="pstrut" style="height:3em;"></span><span class="sizing reset-size6 size3 mtight"><span class="mord mtight"><span class="mord mathnormal mtight">d</span><span class="mord mathnormal mtight" style="margin-right:0.03588em;">y</span></span></span></span></span><span class="vlist-s">​</span></span><span class="vlist-r"><span class="vlist" style="height:0.345em;"><span></span></span></span></span></span><span class="mclose nulldelimiter"></span></span></span></span></span>. Basically, we divide by the distance.</p>
+<p>Now, you might wonder&hellip; how are we going to make this division by distance into a linear operation? This is where homogeneous coordinates come in handy. If you remember, to convert back from homogeneous coordinates to &ldquo;regular coordinates&rdquo; we divide by <em>w</em>. So, if we make <em>w=x</em> (the thing we want to divide by), we get what we want.</p>
+<p>So, our projective transformation will be:
+<div class="math-display" >
+    <div class="math-content"><span class="katex-display"><span class="katex"><span class="katex-html" aria-hidden="true"><span class="base"><span class="strut" style="height:4.5em;vertical-align:-2em;"></span><span class="mord"><span class="mtable"><span class="col-align-r"><span class="vlist-t vlist-t2"><span class="vlist-r"><span class="vlist" style="height:2.5em;"><span style="top:-4.66em;"><span class="pstrut" style="height:3em;"></span><span class="mord"><span class="mord"><span class="mord mathnormal">x</span><span class="msupsub"><span class="vlist-t"><span class="vlist-r"><span class="vlist" style="height:0.8019em;"><span style="top:-3.113em;margin-right:0.05em;"><span class="pstrut" style="height:2.7em;"></span><span class="sizing reset-size6 size3 mtight"><span class="mord mtight"><span class="mord mtight">′</span></span></span></span></span></span></span></span></span></span></span><span style="top:-3.16em;"><span class="pstrut" style="height:3em;"></span><span class="mord"><span class="mord"><span class="mord mathnormal" style="margin-right:0.03588em;">y</span><span class="msupsub"><span class="vlist-t"><span class="vlist-r"><span class="vlist" style="height:0.8019em;"><span style="top:-3.113em;margin-right:0.05em;"><span class="pstrut" style="height:2.7em;"></span><span class="sizing reset-size6 size3 mtight"><span class="mord mtight"><span class="mord mtight">′</span></span></span></span></span></span></span></span></span></span></span><span style="top:-1.66em;"><span class="pstrut" style="height:3em;"></span><span class="mord"><span class="mord mathnormal" style="margin-right:0.02691em;">w</span></span></span></span><span class="vlist-s">​</span></span><span class="vlist-r"><span class="vlist" style="height:2em;"><span></span></span></span></span></span><span class="col-align-l"><span class="vlist-t vlist-t2"><span class="vlist-r"><span class="vlist" style="height:2.5em;"><span style="top:-4.66em;"><span class="pstrut" style="height:3em;"></span><span class="mord"><span class="mord"></span><span class="mspace" style="margin-right:0.2778em;"></span><span class="mrel">=</span><span class="mspace" style="margin-right:0.2778em;"></span><span class="mord mathnormal">d</span><span class="mord mathnormal">x</span></span></span><span style="top:-3.16em;"><span class="pstrut" style="height:3em;"></span><span class="mord"><span class="mord"></span><span class="mspace" style="margin-right:0.2778em;"></span><span class="mrel">=</span><span class="mspace" style="margin-right:0.2778em;"></span><span class="mord mathnormal">d</span><span class="mord mathnormal" style="margin-right:0.03588em;">y</span></span></span><span style="top:-1.66em;"><span class="pstrut" style="height:3em;"></span><span class="mord"><span class="mord"></span><span class="mspace" style="margin-right:0.2778em;"></span><span class="mrel">=</span><span class="mspace" style="margin-right:0.2778em;"></span><span class="mord mathnormal">x</span></span></span></span><span class="vlist-s">​</span></span><span class="vlist-r"><span class="vlist" style="height:2em;"><span></span></span></span></span></span></span></span></span></span></span></span></div>
+    <div class="math-number">
+        (2)
+    </div>
+</div></p>
+<p>That&rsquo;s a simple linear equation that we can write with a matrix:
+<div class="math-display" >
+    <div class="math-content"><span class="katex-display"><span class="katex"><span class="katex-html" aria-hidden="true"><span class="base"><span class="strut" style="height:3.6em;vertical-align:-1.55em;"></span><span class="minner"><span class="mopen"><span class="delimsizing mult"><span class="vlist-t vlist-t2"><span class="vlist-r"><span class="vlist" style="height:2.05em;"><span style="top:-4.05em;"><span class="pstrut" style="height:5.6em;"></span><span style="width:0.667em;height:3.600em;"><svg xmlns="http://www.w3.org/2000/svg" width="0.667em" height="3.600em" viewBox="0 0 667 3600"><path d="M403 1759 V84 H666 V0 H319 V1759 v0 v1759 h347 v-84
+H403z M403 1759 V0 H319 V1759 v0 v1759 h84z"/></svg></span></span></span><span class="vlist-s">​</span></span><span class="vlist-r"><span class="vlist" style="height:1.55em;"><span></span></span></span></span></span></span><span class="mord"><span class="mtable"><span class="col-align-c"><span class="vlist-t vlist-t2"><span class="vlist-r"><span class="vlist" style="height:2.05em;"><span style="top:-4.21em;"><span class="pstrut" style="height:3em;"></span><span class="mord"><span class="mord"><span class="mord mathnormal">x</span><span class="msupsub"><span class="vlist-t"><span class="vlist-r"><span class="vlist" style="height:0.7519em;"><span style="top:-3.063em;margin-right:0.05em;"><span class="pstrut" style="height:2.7em;"></span><span class="sizing reset-size6 size3 mtight"><span class="mord mtight"><span class="mord mtight">′</span></span></span></span></span></span></span></span></span></span></span><span style="top:-3.01em;"><span class="pstrut" style="height:3em;"></span><span class="mord"><span class="mord"><span class="mord mathnormal" style="margin-right:0.03588em;">y</span><span class="msupsub"><span class="vlist-t"><span class="vlist-r"><span class="vlist" style="height:0.7519em;"><span style="top:-3.063em;margin-right:0.05em;"><span class="pstrut" style="height:2.7em;"></span><span class="sizing reset-size6 size3 mtight"><span class="mord mtight"><span class="mord mtight">′</span></span></span></span></span></span></span></span></span></span></span><span style="top:-1.81em;"><span class="pstrut" style="height:3em;"></span><span class="mord"><span class="mord mathnormal" style="margin-right:0.02691em;">w</span></span></span></span><span class="vlist-s">​</span></span><span class="vlist-r"><span class="vlist" style="height:1.55em;"><span></span></span></span></span></span></span></span><span class="mclose"><span class="delimsizing mult"><span class="vlist-t vlist-t2"><span class="vlist-r"><span class="vlist" style="height:2.05em;"><span style="top:-4.05em;"><span class="pstrut" style="height:5.6em;"></span><span style="width:0.667em;height:3.600em;"><svg xmlns="http://www.w3.org/2000/svg" width="0.667em" height="3.600em" viewBox="0 0 667 3600"><path d="M347 1759 V0 H0 V84 H263 V1759 v0 v1759 H0 v84 H347z
+M347 1759 V0 H263 V1759 v0 v1759 h84z"/></svg></span></span></span><span class="vlist-s">​</span></span><span class="vlist-r"><span class="vlist" style="height:1.55em;"><span></span></span></span></span></span></span></span><span class="mspace" style="margin-right:0.2778em;"></span><span class="mrel">=</span><span class="mspace" style="margin-right:0.2778em;"></span></span><span class="base"><span class="strut" style="height:3.6em;vertical-align:-1.55em;"></span><span class="minner"><span class="mopen"><span class="delimsizing mult"><span class="vlist-t vlist-t2"><span class="vlist-r"><span class="vlist" style="height:2.05em;"><span style="top:-4.05em;"><span class="pstrut" style="height:5.6em;"></span><span style="width:0.667em;height:3.600em;"><svg xmlns="http://www.w3.org/2000/svg" width="0.667em" height="3.600em" viewBox="0 0 667 3600"><path d="M403 1759 V84 H666 V0 H319 V1759 v0 v1759 h347 v-84
+H403z M403 1759 V0 H319 V1759 v0 v1759 h84z"/></svg></span></span></span><span class="vlist-s">​</span></span><span class="vlist-r"><span class="vlist" style="height:1.55em;"><span></span></span></span></span></span></span><span class="mord"><span class="mtable"><span class="col-align-c"><span class="vlist-t vlist-t2"><span class="vlist-r"><span class="vlist" style="height:2.05em;"><span style="top:-4.21em;"><span class="pstrut" style="height:3em;"></span><span class="mord"><span class="mord mathnormal">d</span></span></span><span style="top:-3.01em;"><span class="pstrut" style="height:3em;"></span><span class="mord"><span class="mord">0</span></span></span><span style="top:-1.81em;"><span class="pstrut" style="height:3em;"></span><span class="mord"><span class="mord">1</span></span></span></span><span class="vlist-s">​</span></span><span class="vlist-r"><span class="vlist" style="height:1.55em;"><span></span></span></span></span></span><span class="arraycolsep" style="width:0.5em;"></span><span class="arraycolsep" style="width:0.5em;"></span><span class="col-align-c"><span class="vlist-t vlist-t2"><span class="vlist-r"><span class="vlist" style="height:2.05em;"><span style="top:-4.21em;"><span class="pstrut" style="height:3em;"></span><span class="mord"><span class="mord">0</span></span></span><span style="top:-3.01em;"><span class="pstrut" style="height:3em;"></span><span class="mord"><span class="mord mathnormal">d</span></span></span><span style="top:-1.81em;"><span class="pstrut" style="height:3em;"></span><span class="mord"><span class="mord">0</span></span></span></span><span class="vlist-s">​</span></span><span class="vlist-r"><span class="vlist" style="height:1.55em;"><span></span></span></span></span></span><span class="arraycolsep" style="width:0.5em;"></span><span class="arraycolsep" style="width:0.5em;"></span><span class="col-align-c"><span class="vlist-t vlist-t2"><span class="vlist-r"><span class="vlist" style="height:2.05em;"><span style="top:-4.21em;"><span class="pstrut" style="height:3em;"></span><span class="mord"><span class="mord">0</span></span></span><span style="top:-3.01em;"><span class="pstrut" style="height:3em;"></span><span class="mord"><span class="mord">0</span></span></span><span style="top:-1.81em;"><span class="pstrut" style="height:3em;"></span><span class="mord"><span class="mord">0</span></span></span></span><span class="vlist-s">​</span></span><span class="vlist-r"><span class="vlist" style="height:1.55em;"><span></span></span></span></span></span></span></span><span class="mclose"><span class="delimsizing mult"><span class="vlist-t vlist-t2"><span class="vlist-r"><span class="vlist" style="height:2.05em;"><span style="top:-4.05em;"><span class="pstrut" style="height:5.6em;"></span><span style="width:0.667em;height:3.600em;"><svg xmlns="http://www.w3.org/2000/svg" width="0.667em" height="3.600em" viewBox="0 0 667 3600"><path d="M347 1759 V0 H0 V84 H263 V1759 v0 v1759 H0 v84 H347z
+M347 1759 V0 H263 V1759 v0 v1759 h84z"/></svg></span></span></span><span class="vlist-s">​</span></span><span class="vlist-r"><span class="vlist" style="height:1.55em;"><span></span></span></span></span></span></span></span><span class="mspace" style="margin-right:0.1667em;"></span><span class="minner"><span class="mopen"><span class="delimsizing mult"><span class="vlist-t vlist-t2"><span class="vlist-r"><span class="vlist" style="height:2.05em;"><span style="top:-4.05em;"><span class="pstrut" style="height:5.6em;"></span><span style="width:0.667em;height:3.600em;"><svg xmlns="http://www.w3.org/2000/svg" width="0.667em" height="3.600em" viewBox="0 0 667 3600"><path d="M403 1759 V84 H666 V0 H319 V1759 v0 v1759 h347 v-84
+H403z M403 1759 V0 H319 V1759 v0 v1759 h84z"/></svg></span></span></span><span class="vlist-s">​</span></span><span class="vlist-r"><span class="vlist" style="height:1.55em;"><span></span></span></span></span></span></span><span class="mord"><span class="mtable"><span class="col-align-c"><span class="vlist-t vlist-t2"><span class="vlist-r"><span class="vlist" style="height:2.05em;"><span style="top:-4.21em;"><span class="pstrut" style="height:3em;"></span><span class="mord"><span class="mord mathnormal">x</span></span></span><span style="top:-3.01em;"><span class="pstrut" style="height:3em;"></span><span class="mord"><span class="mord mathnormal" style="margin-right:0.03588em;">y</span></span></span><span style="top:-1.81em;"><span class="pstrut" style="height:3em;"></span><span class="mord"><span class="mord">1</span></span></span></span><span class="vlist-s">​</span></span><span class="vlist-r"><span class="vlist" style="height:1.55em;"><span></span></span></span></span></span></span></span><span class="mclose"><span class="delimsizing mult"><span class="vlist-t vlist-t2"><span class="vlist-r"><span class="vlist" style="height:2.05em;"><span style="top:-4.05em;"><span class="pstrut" style="height:5.6em;"></span><span style="width:0.667em;height:3.600em;"><svg xmlns="http://www.w3.org/2000/svg" width="0.667em" height="3.600em" viewBox="0 0 667 3600"><path d="M347 1759 V0 H0 V84 H263 V1759 v0 v1759 H0 v84 H347z
+M347 1759 V0 H263 V1759 v0 v1759 h84z"/></svg></span></span></span><span class="vlist-s">​</span></span><span class="vlist-r"><span class="vlist" style="height:1.55em;"><span></span></span></span></span></span></span></span></span></span></span></span></div>
+    <div class="math-number">
+        (3)
+    </div>
+</div></p>
+<p>Convince yourself that this works. It&rsquo;s simplified (in 2D), but it will extend naturally to 3D - it&rsquo;s much easier to understand in this form.</p>
+<p>A few things to notice before we move on&hellip;</p>
+<ol>
+<li>As the object gets farther, its projection on the image gets smaller. This is the expected perspective effect.</li>
+<li>The <em>field of view</em> (the angle that the camera can see) can be determined from the focal length and the &ldquo;height&rdquo; of the image area. Photographers like to talk about focal length, but interpreting that requires knowing the image size.</li>
+<li>If an object is at 0 distance, we get a divide by zero.</li>
+<li>All depths get projected exactly to the image plane. We lose all information about depth, so we cannot make closer objects occlude farther ones.</li>
+</ol>
+<h2 id="the-real-perspective-matrix">The Real Perspective Matrix</h2>
+<p>The 2D example gives you the intuition behind the &ldquo;real&rdquo; perspective matrix (a 4x4 homogeneous transformation that maps 3D space into the 3D space of the screen).</p>
+<p>Extending to 3D is easy: <em>x</em> and <em>y</em> are treated similarly, and <em>w</em> is determined by depth in the viewing direction (which is <strong>negative</strong> <em>z</em> for us).</p>
+<p>The tricky part is preserving the depth information. We cannot just make <em>z&rsquo;=z</em>, since that will turn into a constant when we divide by <em>w</em>. So instead, we set <em>z&rsquo;</em> to be a constant, which is divided by the depth. The resulting value is the reciprocal of the depth, not the depth. However, this does preserve the same ordering (modulo a sign flip), so it works for our purposes. So, a simple 3D perspective matrix is:
+<div class="math-display" >
+    <div class="math-content"><span class="katex-display"><span class="katex"><span class="katex-html" aria-hidden="true"><span class="base"><span class="strut" style="height:4.8em;vertical-align:-2.15em;"></span><span class="minner"><span class="mopen"><span class="delimsizing mult"><span class="vlist-t vlist-t2"><span class="vlist-r"><span class="vlist" style="height:2.65em;"><span style="top:-4.65em;"><span class="pstrut" style="height:6.8em;"></span><span style="width:0.667em;height:4.800em;"><svg xmlns="http://www.w3.org/2000/svg" width="0.667em" height="4.800em" viewBox="0 0 667 4800"><path d="M403 1759 V84 H666 V0 H319 V1759 v1200 v1759 h347 v-84
+H403z M403 1759 V0 H319 V1759 v1200 v1759 h84z"/></svg></span></span></span><span class="vlist-s">​</span></span><span class="vlist-r"><span class="vlist" style="height:2.15em;"><span></span></span></span></span></span></span><span class="mord"><span class="mtable"><span class="col-align-c"><span class="vlist-t vlist-t2"><span class="vlist-r"><span class="vlist" style="height:2.65em;"><span style="top:-4.81em;"><span class="pstrut" style="height:3em;"></span><span class="mord"><span class="mord"><span class="mord mathnormal">x</span><span class="msupsub"><span class="vlist-t"><span class="vlist-r"><span class="vlist" style="height:0.7519em;"><span style="top:-3.063em;margin-right:0.05em;"><span class="pstrut" style="height:2.7em;"></span><span class="sizing reset-size6 size3 mtight"><span class="mord mtight"><span class="mord mtight">′</span></span></span></span></span></span></span></span></span></span></span><span style="top:-3.61em;"><span class="pstrut" style="height:3em;"></span><span class="mord"><span class="mord"><span class="mord mathnormal" style="margin-right:0.03588em;">y</span><span class="msupsub"><span class="vlist-t"><span class="vlist-r"><span class="vlist" style="height:0.7519em;"><span style="top:-3.063em;margin-right:0.05em;"><span class="pstrut" style="height:2.7em;"></span><span class="sizing reset-size6 size3 mtight"><span class="mord mtight"><span class="mord mtight">′</span></span></span></span></span></span></span></span></span></span></span><span style="top:-2.41em;"><span class="pstrut" style="height:3em;"></span><span class="mord"><span class="mord"><span class="mord mathnormal" style="margin-right:0.04398em;">z</span><span class="msupsub"><span class="vlist-t"><span class="vlist-r"><span class="vlist" style="height:0.7519em;"><span style="top:-3.063em;margin-right:0.05em;"><span class="pstrut" style="height:2.7em;"></span><span class="sizing reset-size6 size3 mtight"><span class="mord mtight"><span class="mord mtight">′</span></span></span></span></span></span></span></span></span></span></span><span style="top:-1.21em;"><span class="pstrut" style="height:3em;"></span><span class="mord"><span class="mord mathnormal" style="margin-right:0.02691em;">w</span></span></span></span><span class="vlist-s">​</span></span><span class="vlist-r"><span class="vlist" style="height:2.15em;"><span></span></span></span></span></span></span></span><span class="mclose"><span class="delimsizing mult"><span class="vlist-t vlist-t2"><span class="vlist-r"><span class="vlist" style="height:2.65em;"><span style="top:-4.65em;"><span class="pstrut" style="height:6.8em;"></span><span style="width:0.667em;height:4.800em;"><svg xmlns="http://www.w3.org/2000/svg" width="0.667em" height="4.800em" viewBox="0 0 667 4800"><path d="M347 1759 V0 H0 V84 H263 V1759 v1200 v1759 H0 v84 H347z
+M347 1759 V0 H263 V1759 v1200 v1759 h84z"/></svg></span></span></span><span class="vlist-s">​</span></span><span class="vlist-r"><span class="vlist" style="height:2.15em;"><span></span></span></span></span></span></span></span><span class="mspace" style="margin-right:0.2778em;"></span><span class="mrel">=</span><span class="mspace" style="margin-right:0.2778em;"></span></span><span class="base"><span class="strut" style="height:4.8em;vertical-align:-2.15em;"></span><span class="minner"><span class="mopen"><span class="delimsizing mult"><span class="vlist-t vlist-t2"><span class="vlist-r"><span class="vlist" style="height:2.65em;"><span style="top:-4.65em;"><span class="pstrut" style="height:6.8em;"></span><span style="width:0.667em;height:4.800em;"><svg xmlns="http://www.w3.org/2000/svg" width="0.667em" height="4.800em" viewBox="0 0 667 4800"><path d="M403 1759 V84 H666 V0 H319 V1759 v1200 v1759 h347 v-84
+H403z M403 1759 V0 H319 V1759 v1200 v1759 h84z"/></svg></span></span></span><span class="vlist-s">​</span></span><span class="vlist-r"><span class="vlist" style="height:2.15em;"><span></span></span></span></span></span></span><span class="mord"><span class="mtable"><span class="col-align-c"><span class="vlist-t vlist-t2"><span class="vlist-r"><span class="vlist" style="height:2.65em;"><span style="top:-4.81em;"><span class="pstrut" style="height:3em;"></span><span class="mord"><span class="mord mathnormal">d</span></span></span><span style="top:-3.61em;"><span class="pstrut" style="height:3em;"></span><span class="mord"><span class="mord">0</span></span></span><span style="top:-2.41em;"><span class="pstrut" style="height:3em;"></span><span class="mord"><span class="mord">0</span></span></span><span style="top:-1.21em;"><span class="pstrut" style="height:3em;"></span><span class="mord"><span class="mord">0</span></span></span></span><span class="vlist-s">​</span></span><span class="vlist-r"><span class="vlist" style="height:2.15em;"><span></span></span></span></span></span><span class="arraycolsep" style="width:0.5em;"></span><span class="arraycolsep" style="width:0.5em;"></span><span class="col-align-c"><span class="vlist-t vlist-t2"><span class="vlist-r"><span class="vlist" style="height:2.65em;"><span style="top:-4.81em;"><span class="pstrut" style="height:3em;"></span><span class="mord"><span class="mord">0</span></span></span><span style="top:-3.61em;"><span class="pstrut" style="height:3em;"></span><span class="mord"><span class="mord mathnormal">d</span></span></span><span style="top:-2.41em;"><span class="pstrut" style="height:3em;"></span><span class="mord"><span class="mord">0</span></span></span><span style="top:-1.21em;"><span class="pstrut" style="height:3em;"></span><span class="mord"><span class="mord">0</span></span></span></span><span class="vlist-s">​</span></span><span class="vlist-r"><span class="vlist" style="height:2.15em;"><span></span></span></span></span></span><span class="arraycolsep" style="width:0.5em;"></span><span class="arraycolsep" style="width:0.5em;"></span><span class="col-align-c"><span class="vlist-t vlist-t2"><span class="vlist-r"><span class="vlist" style="height:2.65em;"><span style="top:-4.81em;"><span class="pstrut" style="height:3em;"></span><span class="mord"><span class="mord">0</span></span></span><span style="top:-3.61em;"><span class="pstrut" style="height:3em;"></span><span class="mord"><span class="mord">0</span></span></span><span style="top:-2.41em;"><span class="pstrut" style="height:3em;"></span><span class="mord"><span class="mord">0</span></span></span><span style="top:-1.21em;"><span class="pstrut" style="height:3em;"></span><span class="mord"><span class="mord">−</span><span class="mord">1</span></span></span></span><span class="vlist-s">​</span></span><span class="vlist-r"><span class="vlist" style="height:2.15em;"><span></span></span></span></span></span><span class="arraycolsep" style="width:0.5em;"></span><span class="arraycolsep" style="width:0.5em;"></span><span class="col-align-c"><span class="vlist-t vlist-t2"><span class="vlist-r"><span class="vlist" style="height:2.65em;"><span style="top:-4.81em;"><span class="pstrut" style="height:3em;"></span><span class="mord"><span class="mord">0</span></span></span><span style="top:-3.61em;"><span class="pstrut" style="height:3em;"></span><span class="mord"><span class="mord">0</span></span></span><span style="top:-2.41em;"><span class="pstrut" style="height:3em;"></span><span class="mord"><span class="mord">1</span></span></span><span style="top:-1.21em;"><span class="pstrut" style="height:3em;"></span><span class="mord"><span class="mord">0</span></span></span></span><span class="vlist-s">​</span></span><span class="vlist-r"><span class="vlist" style="height:2.15em;"><span></span></span></span></span></span></span></span><span class="mclose"><span class="delimsizing mult"><span class="vlist-t vlist-t2"><span class="vlist-r"><span class="vlist" style="height:2.65em;"><span style="top:-4.65em;"><span class="pstrut" style="height:6.8em;"></span><span style="width:0.667em;height:4.800em;"><svg xmlns="http://www.w3.org/2000/svg" width="0.667em" height="4.800em" viewBox="0 0 667 4800"><path d="M347 1759 V0 H0 V84 H263 V1759 v1200 v1759 H0 v84 H347z
+M347 1759 V0 H263 V1759 v1200 v1759 h84z"/></svg></span></span></span><span class="vlist-s">​</span></span><span class="vlist-r"><span class="vlist" style="height:2.15em;"><span></span></span></span></span></span></span></span><span class="mspace" style="margin-right:0.1667em;"></span><span class="minner"><span class="mopen"><span class="delimsizing mult"><span class="vlist-t vlist-t2"><span class="vlist-r"><span class="vlist" style="height:2.65em;"><span style="top:-4.65em;"><span class="pstrut" style="height:6.8em;"></span><span style="width:0.667em;height:4.800em;"><svg xmlns="http://www.w3.org/2000/svg" width="0.667em" height="4.800em" viewBox="0 0 667 4800"><path d="M403 1759 V84 H666 V0 H319 V1759 v1200 v1759 h347 v-84
+H403z M403 1759 V0 H319 V1759 v1200 v1759 h84z"/></svg></span></span></span><span class="vlist-s">​</span></span><span class="vlist-r"><span class="vlist" style="height:2.15em;"><span></span></span></span></span></span></span><span class="mord"><span class="mtable"><span class="col-align-c"><span class="vlist-t vlist-t2"><span class="vlist-r"><span class="vlist" style="height:2.65em;"><span style="top:-4.81em;"><span class="pstrut" style="height:3em;"></span><span class="mord"><span class="mord mathnormal">x</span></span></span><span style="top:-3.61em;"><span class="pstrut" style="height:3em;"></span><span class="mord"><span class="mord mathnormal" style="margin-right:0.03588em;">y</span></span></span><span style="top:-2.41em;"><span class="pstrut" style="height:3em;"></span><span class="mord"><span class="mord mathnormal" style="margin-right:0.04398em;">z</span></span></span><span style="top:-1.21em;"><span class="pstrut" style="height:3em;"></span><span class="mord"><span class="mord">1</span></span></span></span><span class="vlist-s">​</span></span><span class="vlist-r"><span class="vlist" style="height:2.15em;"><span></span></span></span></span></span></span></span><span class="mclose"><span class="delimsizing mult"><span class="vlist-t vlist-t2"><span class="vlist-r"><span class="vlist" style="height:2.65em;"><span style="top:-4.65em;"><span class="pstrut" style="height:6.8em;"></span><span style="width:0.667em;height:4.800em;"><svg xmlns="http://www.w3.org/2000/svg" width="0.667em" height="4.800em" viewBox="0 0 667 4800"><path d="M347 1759 V0 H0 V84 H263 V1759 v1200 v1759 H0 v84 H347z
+M347 1759 V0 H263 V1759 v1200 v1759 h84z"/></svg></span></span></span><span class="vlist-s">​</span></span><span class="vlist-r"><span class="vlist" style="height:2.15em;"><span></span></span></span></span></span></span></span></span></span></span></span></div>
+    <div class="math-number">
+        (4)
+    </div>
+</div></p>
+<p>Again, notice how the x and y get divided by (negative) z, but now the resulting <em>z&rsquo;</em> is <em>-1/z</em>.</p>
+<p>The &ldquo;full&rdquo; perspective matrix that you would see in a graphics textbook (or inside the three js code) performs scaling operations so that the resulting <em>z&rsquo;</em> scales the world distances near to far to -1 to 1 (since we want normalized coordinates). Similarly, it scales things in the x and y directions to be in the normalized range as well.</p>
+<p>This matrix is built into three. You should understand the intuitions. If you want to see how the scaling works, look at a graphics textbook. You can see the matrix in the three code if you like (search for &ldquo;makePerspective&rdquo;). It looks remarkably like the matrix I have here, except that it uses a few more variables.</p>
+<h2 id="the-camera">The Camera</h2>
+<p>The &ldquo;normal&rdquo; camera we will use to make scenes is the <code>PerspectiveCamera</code> - see its <a href="https://threejs.org/docs/#api/en/cameras/PerspectiveCamera" target="_blank">documentation</a>.</p>
+<p>The three.js perspective camera takes the field of view (not the focal length as a parameter). It also requires knowing the <em>aspect ratio</em> of the window you will be drawing to. This is important, since internally it works in normalized coordinates, so it needs to know how to stretch things so they don&rsquo;t look squished if the window isn&rsquo;t square. It also needs to know the near and far distances. You should set this to be the range of depths you expect objects to have.</p>
+<p>Note that the camera, by default, sights down the negative Z axis from the origin. We&rsquo;ll work with that on the next page.</p>
+<h2 id="summary">Summary</h2>
+<p>Projection is the key piece of getting from 3D to our 2D screen. You should understand the concepts of the key projection types (perspective, orthographic and isometric), and have the intuitions for how perspective transformations work and can be encoded as homogeneous transformations (4x4 matrices). Even though this matrix is built into (most) APIs, understanding it will help you appreciate the quirks of using it.</p>
+<a href="../../docs/13/" class="Next__Page">Next: Page &nbsp;13&nbsp;-&nbsp;Camera Transformations</a>
+
+		</div>
+	</article>
+</main>
+
+                </div>
+                    <div class="sidebar">
+<h2 class="Side_Title">Workbook 4: 3D</h2>
+<p class="Side__Note">Pages:</p>
+<ul class="Side__List">
+    <li class="Side__Item Side__Unselected"><a href="../../">Index (CS559 Workbook 6 - 3D and Three.js)</a></li>
+        <li class="Side__Item Side__Unselected"> <a href="../../docs/01/">1: Introduction: Welcome to 3D </a></li>
+        <li class="Side__Item Side__Unselected"> <a href="../../docs/02/">2: Hello Triangle! (introduction to APIs) </a></li>
+        <li class="Side__Item Side__Unselected"> <a href="../../docs/03/">3: Comparing 3D APIs </a></li>
+        <li class="Side__Item Side__Unselected"> <a href="../../docs/04/">4: Some 3D Math </a></li>
+        <li class="Side__Item Side__Unselected"> <a href="../../docs/05/">5: Three.js preliminaries </a></li>
+        <li class="Side__Item Side__Unselected"> <a href="../../docs/06/">6: Basics of Three.js Programming </a></li>
+        <li class="Side__Item Side__Unselected"> <a href="../../docs/07/">7: Another three.js example </a></li>
+        <li class="Side__Item Side__Unselected"> <a href="../../docs/08/">8: Objects and Primitives </a></li>
+        <li class="Side__Item Side__Unselected"> <a href="../../docs/09/">9: Loading Models </a></li>
+        <li class="Side__Item Side__Unselected"> <a href="../../docs/10/">10: Transformation in Three.js </a></li>
+        <li class="Side__Item Side__Unselected"> <a href="../../docs/11/">11: Lights, Camera, Action! </a></li>
+        <li class="Side__Item Side__Selected"> 12: Viewing: from world to screen </li>
+        <li class="Side__Item Side__Unselected"> <a href="../../docs/13/">13: Camera Transformations </a></li>
+        <li class="Side__Item Side__Unselected"> <a href="../../docs/14/">14: Appearance (colors) </a></li>
+        <li class="Side__Item Side__Unselected"> <a href="../../docs/15/">15: Lights </a></li>
+        <li class="Side__Item Side__Unselected"> <a href="../../docs/16/">16: Materials </a></li>
+        <li class="Side__Item Side__Unselected"> <a href="../../docs/17/">17: Animation and THREE </a></li>
+        <li class="Side__Item Side__Unselected"> <a href="../../docs/18/">18: Snowman </a></li>
+        <li class="Side__Item Side__Unselected"> <a href="../../docs/19/">19: Space-Age Sculpture Museum </a></li>
+        <li class="Side__Item Side__Unselected"> <a href="../../docs/20/">20: Transformations in 3D </a></li>
+        <li class="Side__Item Side__Unselected"> <a href="../../docs/21/">21: Rotations in 3D </a></li>
+        <li class="Side__Item Side__Unselected"> <a href="../../docs/22/">22: Euler Angles Toys </a></li>
+        <li class="Side__Item Side__Unselected"> <a href="../../docs/23/">23: Axis Angle Representations </a></li>
+        <li class="Side__Item Side__Unselected"> <a href="../../docs/24/">24: Quaternions </a></li>
+        <li class="Side__Item Side__Unselected"> <a href="../../docs/25/">25: Rotations: Summary </a></li>
+        <li class="Side__Item Side__Unselected"> <a href="../../docs/26/">26: Hierarchical Modeling in THREE </a></li>
+        <li class="Side__Item Side__Unselected"> <a href="../../docs/27/">27: Exercise: Quadcopter </a></li>
+        <li class="Side__Item Side__Unselected"> <a href="../../docs/28/">28: Last Page (rubric) </a></li>
+        <li class="Side__Item Side__Unselected"><a href="../../storepanels/">Local Storage Interface</a></li>
+</ul>
+</div>
+</div>
+<a id="localstore-json-file"href="../../wb_localstore_save.json"></a>
+<script>
+     
+async function checkRootFile() {
+  try {
+    const response = await fetch('/wb_localstore_save.json', { method: 'HEAD' });
+    
+    if (!response.ok) {
+      throw new Error('File not found at root');
+    }
+  } catch (error) {
+    alert('Configuration Error: The file "wb_localstore_save.json" must be located at the root of the domain. Make sure that you are running your server from the Workbook directory.');
+    console.error('Root check failed:', error);
+  }
+}
+checkRootFile();
+     
+        const WORKBOOK_CONFIG = {
+            localstorename: "wbsp26",  
+            workbookId: "wbsp26_04",  
+            pageId:     "p12",            
+            savefilename: "wb_localstore_save.json",
+            savefilepath: "\/wb_localstore_save.json", 
+            sheetsURL: "https:\/\/script.google.com\/a\/macros\/wisc.edu\/s\/AKfycbzHki6o6swxZjbpZ4sYVMT5fqEjsPJtQJG440ouFr-pRy-q9Il4loO3Y9sP4tUsfFxSYg\/exec",
+            bookname2char: "04",
+            pageType: "uint64",
+            solution: false
+        };
+</script><script src="../../js/localstore.js"></script><script src="../../js/check-protocol.js"></script>
+    </body>
+</html>

@@ -1,0 +1,51 @@
+<!-- This code was written using Gemini -->
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>3D API Comparison: Spinning Cube</title>
+    <link rel="stylesheet" href="style.css">
+
+    <script type="importmap">
+        {
+            "imports": {
+                "three": "https://unpkg.com/three@0.180.0/build/three.module.js",
+                "gl-matrix": "https://cdn.jsdelivr.net/npm/gl-matrix@3.4.3/+esm"
+            }
+        }
+    </script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/gl-matrix/2.8.1/gl-matrix-min.js"></script>
+</head>
+<body>
+    <h1>3D API Abstraction Comparison</h1>
+    <div class="grid-container">
+        <div class="renderer-box">
+            <h2>Let's pretend we are in the 90's<br>Canvas 2D (Painter's Algo)</h2>
+            <canvas id="canvas2d"></canvas>
+            <p class="caption">Manual projection, manual sorting, CPU rendering.</p>
+        </div>
+        <div class="renderer-box">
+            <h2>The High-Level Abstraction<br>THREE.js</h2>
+            <canvas id="threejsCanvas"></canvas>
+            <p class="caption">Scene graph, Materials, Lights. Matches lecture theory.</p>
+        </div>
+        <div class="renderer-box">
+            <h2>The State Machine Standard<br>WebGL 1.0</h2>
+            <canvas id="webglCanvas"></canvas>
+            <p class="caption">Global state, manual shaders, explicit buffers.</p>
+        </div>
+        <div class="renderer-box">
+            <h2>The Explicit Modern Pipeline<br>WebGPU</h2>
+            <canvas id="webgpuCanvas"></canvas>
+             <p class="caption">Pipelines, command encoders. Matches modern GPU hardware.</p>
+             <div id="webgpu-error" style="color:red; display:none;">WebGPU not supported yet.</div>
+        </div>
+    </div>
+
+    <script type="module" src="./cube_canvas2d.js"></script>
+    <script type="module" src="./cube_threejs.js"></script>
+    <script type="module" src="./cube_webgl.js"></script>
+    <script type="module" src="./cube_webgpu.js"></script>
+</body>
+</html>

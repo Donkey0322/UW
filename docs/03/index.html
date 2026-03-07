@@ -1,0 +1,194 @@
+<!DOCTYPE html>
+<html>
+    
+<!-- CS559 Workbook Pages - page content &copy; 2026, Michael Gleicher -->
+<!-- This page is part of a Workbook developed for the 
+    CS559 Computer Graphics Class at the University of Wisconsin
+    https://graphics.cs.wisc.edu/Courses/559-sp2026/ -->
+    <head>
+        <meta charset="UTF-8">
+        <link rel="stylesheet" href="../../css/workbook.css">
+        <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/katex@0.16.9/dist/katex.min.css" integrity="sha384-n8MVd4RsNIU0tAv4ct0nTaAbDJwPJzDEaqSD1odI+WdtXRGWt2kTvGFasHpSy3SV" crossorigin="anonymous">
+        <script src="../../js/resizeIFrames.js"></script>
+    </head>
+    <body>
+        <div class="container container--outer"><div class="maincolumn">
+<main class="main" role="main">
+	<article class="post">
+		<header class="post__header"><h1 class="post__title">Page 3: Comparing 3D APIs</h1>
+		</header>
+		<div class="content post__content clearfix"><p>On this page, we&rsquo;ll return to our spinning cube example to see the graphics concepts that we need to make it. We&rsquo;ll look at how we can implement these concepts in various APIs (we&rsquo;ll focus on three.js).</p>
+<p>The key lesson I want to convey is that the core concepts of 3D graphics lead directly to abstractions (or objects) in the high-level API.</p>
+
+
+<div class="expandbox">
+<details class="myexpand">
+    <summary class="myexpand-head">Other High Level APIs (Game Engines)</summary>
+    <div class="markdown-inner myexpand-content">
+      <p>In class, we&rsquo;ve chosen three.js as a representative, high-level 3D graphics API. The idea is that once you&rsquo;ve learned one of these, switching to a different one should not be difficult.</p>
+<p>We chose three.js because we wanted something that worked directly in the web browser on any platform. At the time we chose it, there weren&rsquo;t many other choices.</p>
+<p>We stuck with three.js because it has proven to be a well-designed, robust platform that nicely embodies graphics concepts. It also incorporates many advanced graphics features that we can use for more advanced demos.</p>
+<p>The main alternatives to three are game engines. These are also &ldquo;high-level graphics APIs&rdquo;, but they also have other features that make them better for developing interactive applications like games. While three.js focuses on the graphics parts, game engines have features in addition to graphics.</p>
+<p>If you want to make complex games, or more complicated interactive systems, a game engine is a good choice.</p>
+<p>For a class, where we want to focus on the graphics, the extra complexity of a game engine gets in the way. Commercial game engines (such as Unity or Unreal) do graphics in a similar way to three (they provide a scene graph API). However, they add many extra features that make them much harder to get started with.</p>
+
+    </div>
+</details>
+</div>
+<h2 id="the-cube-again">The Cube, Again&hellip;</h2>
+<p>Here is the spinning cube again (we&rsquo;ll keep coming back to it). But, rather than showing you my version (from the first page), I asked an AI (Gemini) to rewrite it using the four different APIs&hellip;</p>
+<p>
+<div style="border: 2px solid black; padding: 0px 5px 0px 5px; margin: 0;border-radius: 5px;">
+    <a href="../../experiments/spincube/index.html" class="boxtitlelink">experiments/spincube/index.html</a>
+    <iframe
+        title="experiments/spincube/index.html"
+        src="../../experiments/spincube/index.html"
+        class="includebox includebox-standard"
+        width="100%"
+        height="100%"
+        scrolling="no"
+        frameborder="0"
+    ></iframe>
+</div>
+</p>
+<p>If you want to see the actual programs, they are:</p>
+<ul>
+<li>HTML5 Canvas: <a href="../../experiments/spincube/cube_canvas2d.js" class="for_students">cube_canvas2d.js</a>
+</li>
+<li>Three.JS: <a href="../../experiments/spincube/cube_threejs.js" class="for_students">cube_threejs.js</a>
+</li>
+<li>WebGL: <a href="../../experiments/spincube/cube_webgl.js" class="for_students">cube_webgl.js</a>
+</li>
+<li>WebGPU: <a href="../../experiments/spincube/cube_webgpu.js" class="for_students">cube_webgpu.js</a>
+</li>
+</ul>
+<p>Notice how the three.js version is much shorter. This is because three.js builds in a lot of the things we need to do 3D graphics.</p>
+<table>
+  <thead>
+      <tr>
+          <th style="text-align: left">File</th>
+          <th style="text-align: left">Total Lines</th>
+          <th style="text-align: left">Code Lines (No comments/blanks)</th>
+      </tr>
+  </thead>
+  <tbody>
+      <tr>
+          <td style="text-align: left"><code>cube_threejs.js</code></td>
+          <td style="text-align: left">45</td>
+          <td style="text-align: left">26</td>
+      </tr>
+      <tr>
+          <td style="text-align: left"><code>cube_canvas2d.js</code></td>
+          <td style="text-align: left">118</td>
+          <td style="text-align: left">81</td>
+      </tr>
+      <tr>
+          <td style="text-align: left"><code>cube_webgl.js</code></td>
+          <td style="text-align: left">163</td>
+          <td style="text-align: left">113</td>
+      </tr>
+      <tr>
+          <td style="text-align: left"><code>cube_webgpu.js</code></td>
+          <td style="text-align: left">236</td>
+          <td style="text-align: left">188</td>
+      </tr>
+  </tbody>
+</table>
+<p>The code counts are actually even worse: all the libraries (other than three.js) require a separate matrix library. Since three.js is designed to do graphics, and you can&rsquo;t do 3D graphics without matrices, it has a matrix library built in.</p>
+<h2 id="how-do-you-do-this-in-canvas">How do you do this in Canvas?</h2>
+<p>We can think of all the things that we would need to do to make the spinning cube in Canvas. This can help us appreciate what three.js does for us.</p>
+<p>This refers to the code in <a href="../../experiments/spincube/cube_canvas2d.js" class="for_students">cube_canvas2d.js</a>
+.</p>
+<ol>
+<li>We need to define the cube. The cube is made of triangles, so we need a list of the polygons (their vertices and how they connect). (lines 14-27). Three has cubes built in, but more generally, it has good data structures for representing collections of triangles. That said, in three (like most 3D APIs), we need to break things into triangles.</li>
+<li>We need to position the cube in the scene (world). This takes care of the rotation for spinning. Because there is just one object, and it has a simple transformation, we can just have the world be &ldquo;implicit&rdquo; (no data structure to represent it), and have a single matrix to transform the one object. You can see the transformation on lines 53-57.</li>
+<li>We need the &ldquo;camera&rdquo; to transform points in the scene to positions on the screen. The program uses the matrix library to create the appropriate perspective matrix. (lines 48-51). In three, we abstract this as the camera.</li>
+<li>The drawing process needs to transform all of the points. (lines 63-67) Three takes care of this for us.</li>
+<li>For each polygon, we need to compute what direction it is facing (its &ldquo;normal&rdquo;) so that we can determine how much light it receives. (lines 71-84) Again, three takes care of this for us.</li>
+<li>For each polygon, we need to compute how much light hits it and determine its color accordingly. (lines 87-92) Three does this computation as part of its lighting system.</li>
+<li>To make sure the closer polygons cover the farther ones, the Canvas program uses something called the &ldquo;Painter&rsquo;s Algorithm.&rdquo; Basically, it takes the polygons and sorts them based on how far they are. (line 98). Three handles occlusions for us using a different algorithm that uses the graphics hardware.</li>
+<li>The program draws the polygons in the sorted order, making sure to apply the different transformations correctly. (lines 101-114). Three takes care of drawing all the objects for us, using the graphics hardware. Because of the way the graphics hardware handles occlusions, the order of the polygons doesn&rsquo;t matter.</li>
+</ol>
+<p>Basically, the Canvas program has to implement all of the 3D graphics concepts. Three encapsulates them nicely.</p>
+<h2 id="why-is-the-webgl-or-webgpu-program-so-long">Why is the WebGL (or WebGPU) program so long?</h2>
+<p>If you look at the WebGL version <a href="../../experiments/spincube/cube_webgl.js" class="for_students">cube_webgl.js</a>
+ or the WebGPU version <a href="../../experiments/spincube/cube_webgpu.js" class="for_students">cube_webgpu.js</a>
+, you will notice that (1) they are very long, (2) they include programs in other languages (that run directly on the hardware), and (3) the abstractions are more hardware-oriented (buffers, compilers) than graphics-oriented.</p>
+<p>You might think that since WebGL (or WebGPU) is meant for doing 3D graphics, it would make it easy to do basic 3D graphics. But a better way to think of these APIs is that they are not 3D graphics APIs: they are APIs to access the hardware. You still need to write all the graphics programming yourself (and map it to the hardware).</p>
+<p>If you look at the WebGL program, you will see that all the calculations are explicitly programmed. The lighting computations need to be written (in GLSL). The transformations need to be written (at least the program uses the matrix library rather than writing the rotation and perspective matrices). The shape data (the set of triangles) needs to be put in special memory blocks that can be transferred to the graphics hardware. The layout of the data in memory needs to be described to the graphics hardware. And so on.</p>
+<p>Because we want to focus on the graphics concepts, we&rsquo;ll use a high-level API to take care of these details. In a later workbook, we&rsquo;ll study how the graphics hardware works, so we can learn how to program it. But even then, we will use the high-level API so we can do the parts of hardware programming that are interesting.</p>
+<a href="../../docs/04/" class="Next__Page">Next: Page &nbsp;4&nbsp;-&nbsp;Some 3D Math</a>
+
+		</div>
+	</article>
+</main>
+
+                </div>
+                    <div class="sidebar">
+<h2 class="Side_Title">Workbook 4: 3D</h2>
+<p class="Side__Note">Pages:</p>
+<ul class="Side__List">
+    <li class="Side__Item Side__Unselected"><a href="../../">Index (CS559 Workbook 6 - 3D and Three.js)</a></li>
+        <li class="Side__Item Side__Unselected"> <a href="../../docs/01/">1: Introduction: Welcome to 3D </a></li>
+        <li class="Side__Item Side__Unselected"> <a href="../../docs/02/">2: Hello Triangle! (introduction to APIs) </a></li>
+        <li class="Side__Item Side__Selected"> 3: Comparing 3D APIs </li>
+        <li class="Side__Item Side__Unselected"> <a href="../../docs/04/">4: Some 3D Math </a></li>
+        <li class="Side__Item Side__Unselected"> <a href="../../docs/05/">5: Three.js preliminaries </a></li>
+        <li class="Side__Item Side__Unselected"> <a href="../../docs/06/">6: Basics of Three.js Programming </a></li>
+        <li class="Side__Item Side__Unselected"> <a href="../../docs/07/">7: Another three.js example </a></li>
+        <li class="Side__Item Side__Unselected"> <a href="../../docs/08/">8: Objects and Primitives </a></li>
+        <li class="Side__Item Side__Unselected"> <a href="../../docs/09/">9: Loading Models </a></li>
+        <li class="Side__Item Side__Unselected"> <a href="../../docs/10/">10: Transformation in Three.js </a></li>
+        <li class="Side__Item Side__Unselected"> <a href="../../docs/11/">11: Lights, Camera, Action! </a></li>
+        <li class="Side__Item Side__Unselected"> <a href="../../docs/12/">12: Viewing: from world to screen </a></li>
+        <li class="Side__Item Side__Unselected"> <a href="../../docs/13/">13: Camera Transformations </a></li>
+        <li class="Side__Item Side__Unselected"> <a href="../../docs/14/">14: Appearance (colors) </a></li>
+        <li class="Side__Item Side__Unselected"> <a href="../../docs/15/">15: Lights </a></li>
+        <li class="Side__Item Side__Unselected"> <a href="../../docs/16/">16: Materials </a></li>
+        <li class="Side__Item Side__Unselected"> <a href="../../docs/17/">17: Animation and THREE </a></li>
+        <li class="Side__Item Side__Unselected"> <a href="../../docs/18/">18: Snowman </a></li>
+        <li class="Side__Item Side__Unselected"> <a href="../../docs/19/">19: Space-Age Sculpture Museum </a></li>
+        <li class="Side__Item Side__Unselected"> <a href="../../docs/20/">20: Transformations in 3D </a></li>
+        <li class="Side__Item Side__Unselected"> <a href="../../docs/21/">21: Rotations in 3D </a></li>
+        <li class="Side__Item Side__Unselected"> <a href="../../docs/22/">22: Euler Angles Toys </a></li>
+        <li class="Side__Item Side__Unselected"> <a href="../../docs/23/">23: Axis Angle Representations </a></li>
+        <li class="Side__Item Side__Unselected"> <a href="../../docs/24/">24: Quaternions </a></li>
+        <li class="Side__Item Side__Unselected"> <a href="../../docs/25/">25: Rotations: Summary </a></li>
+        <li class="Side__Item Side__Unselected"> <a href="../../docs/26/">26: Hierarchical Modeling in THREE </a></li>
+        <li class="Side__Item Side__Unselected"> <a href="../../docs/27/">27: Exercise: Quadcopter </a></li>
+        <li class="Side__Item Side__Unselected"> <a href="../../docs/28/">28: Last Page (rubric) </a></li>
+        <li class="Side__Item Side__Unselected"><a href="../../storepanels/">Local Storage Interface</a></li>
+</ul>
+</div>
+</div>
+<a id="localstore-json-file"href="../../wb_localstore_save.json"></a>
+<script>
+     
+async function checkRootFile() {
+  try {
+    const response = await fetch('/wb_localstore_save.json', { method: 'HEAD' });
+    
+    if (!response.ok) {
+      throw new Error('File not found at root');
+    }
+  } catch (error) {
+    alert('Configuration Error: The file "wb_localstore_save.json" must be located at the root of the domain. Make sure that you are running your server from the Workbook directory.');
+    console.error('Root check failed:', error);
+  }
+}
+checkRootFile();
+     
+        const WORKBOOK_CONFIG = {
+            localstorename: "wbsp26",  
+            workbookId: "wbsp26_04",  
+            pageId:     "p03",            
+            savefilename: "wb_localstore_save.json",
+            savefilepath: "\/wb_localstore_save.json", 
+            sheetsURL: "https:\/\/script.google.com\/a\/macros\/wisc.edu\/s\/AKfycbzHki6o6swxZjbpZ4sYVMT5fqEjsPJtQJG440ouFr-pRy-q9Il4loO3Y9sP4tUsfFxSYg\/exec",
+            bookname2char: "04",
+            pageType: "uint64",
+            solution: false
+        };
+</script><script src="../../js/localstore.js"></script><script src="../../js/check-protocol.js"></script>
+    </body>
+</html>

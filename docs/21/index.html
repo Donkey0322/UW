@@ -1,0 +1,232 @@
+<!DOCTYPE html>
+<html>
+    
+<!-- CS559 Workbook Pages - page content &copy; 2026, Michael Gleicher -->
+<!-- This page is part of a Workbook developed for the 
+    CS559 Computer Graphics Class at the University of Wisconsin
+    https://graphics.cs.wisc.edu/Courses/559-sp2026/ -->
+    <head>
+        <meta charset="UTF-8">
+        <link rel="stylesheet" href="../../css/workbook.css">
+        <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/katex@0.16.9/dist/katex.min.css" integrity="sha384-n8MVd4RsNIU0tAv4ct0nTaAbDJwPJzDEaqSD1odI+WdtXRGWt2kTvGFasHpSy3SV" crossorigin="anonymous">
+        <script src="../../js/resizeIFrames.js"></script>
+    </head>
+    <body>
+        <div class="container container--outer"><div class="maincolumn">
+<main class="main" role="main">
+	<article class="post">
+		<header class="post__header"><h1 class="post__title">Page 21: Rotations in 3D</h1>
+		</header>
+		<div class="content post__content clearfix"><p>Rotations turn out to be much more complicated in 3D than in 2D.</p>
+<p>In 2D, rotations were simple enough that we didn&rsquo;t talk about them much. They had this matrix with sines and cosines. They spun things around. They had a center (at the origin), that we could shift around by composing with translations. We could measure rotations easily with an angle (in either degrees or radians).</p>
+<p>In 3D, rotations are more complicated. Specifying them requires providing enough information, which means we need to understand rotations so that we can use them effectively.</p>
+<p>The lecture videos explain rotations well. I think this is a topic where waving my hands actually works. There are lots of physical props (especially at the beginning). The lectures mix the three specific concepts in with the general math.
+<div class="resourcelink">
+    <a href="https://mediaspace.wisc.edu/media/t/1_mazc1p4f?st=2162">2023 Video Clip: Rotations are Special</a> [36:02 - 48:53 (12.8 mins)]
+    <br>
+    Part of 2023 <a href="https://mediaspace.wisc.edu/media/t/1_mazc1p4f">Lecture 15</a>
+    |
+    <a href="https://cs559.github.io/LectureNotesPDFs/2023/15-Rotations-post.pdf">Slides</a>
+</div>
+<div class="resourcelink">
+    <a href="https://mediaspace.wisc.edu/media/t/1_mazc1p4f?st=2933">2023 Video Clip: Changing the Origin for Rotation, Using Groups</a> [48:53 - 60:56 (12.1 mins)]
+    <br>
+    Part of 2023 <a href="https://mediaspace.wisc.edu/media/t/1_mazc1p4f">Lecture 15</a>
+    |
+    <a href="https://cs559.github.io/LectureNotesPDFs/2023/15-Rotations-post.pdf">Slides</a>
+</div>
+<div class="resourcelink">
+    <a href="https://mediaspace.wisc.edu/media/t/1_mazc1p4f?st=3656">2023 Video Clip: Euler&#39;s Theorems</a> [60:56 - 67:21 (6.4 mins)]
+    <br>
+    Part of 2023 <a href="https://mediaspace.wisc.edu/media/t/1_mazc1p4f">Lecture 15</a>
+    |
+    <a href="https://cs559.github.io/LectureNotesPDFs/2023/15-Rotations-post.pdf">Slides</a>
+</div>
+<div class="resourcelink">
+    <a href="https://mediaspace.wisc.edu/media/t/1_mazc1p4f?st=4041">2023 Video Clip: Good and Bad of Euler Angles, Quaternions</a> [67:21 - 73:33 (6.2 mins)]
+    <br>
+    Part of 2023 <a href="https://mediaspace.wisc.edu/media/t/1_mazc1p4f">Lecture 15</a>
+    |
+    <a href="https://cs559.github.io/LectureNotesPDFs/2023/15-Rotations-post.pdf">Slides</a>
+</div>
+<div class="resourcelink">
+    <a href="https://mediaspace.wisc.edu/media/t/1_yeu5r6ig?st=91">2023 Video Clip: Representing Rotations</a> [1:31 - 8:25 (6.9 mins)]
+    <br>
+    Part of 2023 <a href="https://mediaspace.wisc.edu/media/t/1_yeu5r6ig">Lecture 16</a>
+    |
+    <a href="https://cs559.github.io/LectureNotesPDFs/2023/16-Rotations-Meshes-post.pdf">Slides</a>
+</div></p>
+<h2 id="rotation-facts">Rotation Facts</h2>
+<p>Rotations are a type of <strong>rigid</strong> transformation. Rigid transformations preserve the distance and handedness between points. The distance between two points is not changed when they are transformed. The object will not be mirrored by a rigid transformation.</p>
+
+
+<div class="expandbox">
+<details class="myexpand">
+    <summary class="myexpand-head">Defining handedness</summary>
+    <div class="markdown-inner myexpand-content">
+      <p>I found it challenging to define handedness precisely. So I asked Gemini, and it provided a few definitions:</p>
+<p>Here are a few different ways to complete that sentence, depending on how technical you want to be:</p>
+<p><strong>The Analogy Approach (Most Intuitive):</strong></p>
+<blockquote>
+<p>&ldquo;Rigid transformations preserve handedness. This means <strong>no combination of moving or rotating will ever mirror an object, just as you can never rotate a right shoe to make it perfectly fit on a left foot.</strong>&rdquo;</p>
+</blockquote>
+<p><strong>The Geometry Approach (More Technical):</strong></p>
+<blockquote>
+<p>&ldquo;Rigid transformations preserve handedness. This means <strong>the relative order of an object&rsquo;s local X, Y, and Z axes is permanently locked, ensuring the object can never be reflected or turned inside out.</strong>&rdquo;</p>
+</blockquote>
+<p><strong>The Short &amp; Punchy Approach:</strong></p>
+<blockquote>
+<p>&ldquo;Rigid transformations preserve handedness. This means <strong>an object can be translated or rotated anywhere in space, but it can never be mirrored into its opposite reflection.</strong>&rdquo;</p>
+</blockquote>
+
+    </div>
+</details>
+</div>
+<p>Translations are also a rigid transformation. Rotations are rigid transformations where one point does not move (in a translation, all points move by the same amount).</p>
+<p>In 2D, only one point didn&rsquo;t move in a rotation (the center). The center of rotation was a point. In 3D, an entire line doesn&rsquo;t move in a rotation. A way to think about this: if the 2D planes were stacked in 3D, each plane would have its center, and those center points would be on a line. We call this line of points that do not change the axis of rotation.</p>
+<p>The standard 2D rotation is a rotation around the Z axis.</p>
+<p>Of course, we could rotate around any of the three coordinate axes.</p>
+<div style="border: 2px solid black; padding: 0px 5px 0px 5px; margin: 0;border-radius: 5px;">
+    <a href="../../docs/21/rotations.html" class="boxtitlelink">rotations.html</a>
+    <iframe
+        title="rotations.html"
+        src="../../docs/21/rotations.html"
+        class="includebox includebox-standard"
+        width="100%"
+        height="450px"
+        scrolling="no"
+        frameborder="0"
+    ></iframe>
+</div>
+
+<p>Here, we are drawing the coordinate axes and you can see the cubes rotating around each. The bottom row is an orthographic view. Notice that the Z rotation is the standard 2D rotation.</p>
+<p>Every rotation has an axis. And the axis can be any line. In order to specify a rotation, we need to specify both the amount of rotation and the axis of rotation.</p>
+<h2 id="composition-of-rotations">Composition of Rotations</h2>
+<p>The composition of any sequence of rotations is a rotation. Put simply, if you rotate an object, rotate it again, then rotate it a third time, there will always be one rotation that gets you from the initial state to the final state. No matter how many rotations you put together.</p>
+<p>In a single axis (like in 2D):
+<span class="katex"><span class="katex-html" aria-hidden="true"><span class="base"><span class="strut" style="height:1em;vertical-align:-0.25em;"></span><span class="mord"><span class="mord mathnormal" style="margin-right:0.00773em;">R</span><span class="msupsub"><span class="vlist-t vlist-t2"><span class="vlist-r"><span class="vlist" style="height:0.1514em;"><span style="top:-2.55em;margin-left:-0.0077em;margin-right:0.05em;"><span class="pstrut" style="height:2.7em;"></span><span class="sizing reset-size6 size3 mtight"><span class="mord mathnormal mtight" style="margin-right:0.04398em;">z</span></span></span></span><span class="vlist-s">​</span></span><span class="vlist-r"><span class="vlist" style="height:0.15em;"><span></span></span></span></span></span></span><span class="mopen">(</span><span class="mord mathnormal" style="margin-right:0.0037em;">α</span><span class="mclose">)</span><span class="mspace" style="margin-right:0.2222em;"></span><span class="mbin">∘</span><span class="mspace" style="margin-right:0.2222em;"></span></span><span class="base"><span class="strut" style="height:1em;vertical-align:-0.25em;"></span><span class="mord"><span class="mord mathnormal" style="margin-right:0.00773em;">R</span><span class="msupsub"><span class="vlist-t vlist-t2"><span class="vlist-r"><span class="vlist" style="height:0.1514em;"><span style="top:-2.55em;margin-left:-0.0077em;margin-right:0.05em;"><span class="pstrut" style="height:2.7em;"></span><span class="sizing reset-size6 size3 mtight"><span class="mord mathnormal mtight" style="margin-right:0.04398em;">z</span></span></span></span><span class="vlist-s">​</span></span><span class="vlist-r"><span class="vlist" style="height:0.15em;"><span></span></span></span></span></span></span><span class="mopen">(</span><span class="mord mathnormal" style="margin-right:0.05278em;">β</span><span class="mclose">)</span><span class="mspace" style="margin-right:0.2778em;"></span><span class="mrel">=</span><span class="mspace" style="margin-right:0.2778em;"></span></span><span class="base"><span class="strut" style="height:1em;vertical-align:-0.25em;"></span><span class="mord"><span class="mord mathnormal" style="margin-right:0.00773em;">R</span><span class="msupsub"><span class="vlist-t vlist-t2"><span class="vlist-r"><span class="vlist" style="height:0.1514em;"><span style="top:-2.55em;margin-left:-0.0077em;margin-right:0.05em;"><span class="pstrut" style="height:2.7em;"></span><span class="sizing reset-size6 size3 mtight"><span class="mord mathnormal mtight" style="margin-right:0.04398em;">z</span></span></span></span><span class="vlist-s">​</span></span><span class="vlist-r"><span class="vlist" style="height:0.15em;"><span></span></span></span></span></span></span><span class="mopen">(</span><span class="mord mathnormal" style="margin-right:0.0037em;">α</span><span class="mspace" style="margin-right:0.2222em;"></span><span class="mbin">+</span><span class="mspace" style="margin-right:0.2222em;"></span></span><span class="base"><span class="strut" style="height:1em;vertical-align:-0.25em;"></span><span class="mord mathnormal" style="margin-right:0.05278em;">β</span><span class="mclose">)</span></span></span></span>.
+That is, the composition of rotations is the same as adding the angles. We can simply measure the amount of rotation about that axis. This works no matter what the axis is - providing that both rotations have the same axis.</p>
+<p>If the axes are different, the composition of the rotations is still a rotation, except that it is (generally) not a rotation about either of the axes! It is a rotation by some amount, around some other axis: <span class="katex"><span class="katex-html" aria-hidden="true"><span class="base"><span class="strut" style="height:1em;vertical-align:-0.25em;"></span><span class="mord"><span class="mord mathnormal" style="margin-right:0.00773em;">R</span><span class="msupsub"><span class="vlist-t vlist-t2"><span class="vlist-r"><span class="vlist" style="height:0.1514em;"><span style="top:-2.55em;margin-left:-0.0077em;margin-right:0.05em;"><span class="pstrut" style="height:2.7em;"></span><span class="sizing reset-size6 size3 mtight"><span class="mord mathnormal mtight">x</span></span></span></span><span class="vlist-s">​</span></span><span class="vlist-r"><span class="vlist" style="height:0.15em;"><span></span></span></span></span></span></span><span class="mopen">(</span><span class="mord mathnormal" style="margin-right:0.0037em;">α</span><span class="mclose">)</span><span class="mspace" style="margin-right:0.2222em;"></span><span class="mbin">∘</span><span class="mspace" style="margin-right:0.2222em;"></span></span><span class="base"><span class="strut" style="height:1.0361em;vertical-align:-0.2861em;"></span><span class="mord"><span class="mord mathnormal" style="margin-right:0.00773em;">R</span><span class="msupsub"><span class="vlist-t vlist-t2"><span class="vlist-r"><span class="vlist" style="height:0.1514em;"><span style="top:-2.55em;margin-left:-0.0077em;margin-right:0.05em;"><span class="pstrut" style="height:2.7em;"></span><span class="sizing reset-size6 size3 mtight"><span class="mord mathnormal mtight" style="margin-right:0.03588em;">y</span></span></span></span><span class="vlist-s">​</span></span><span class="vlist-r"><span class="vlist" style="height:0.2861em;"><span></span></span></span></span></span></span><span class="mopen">(</span><span class="mord mathnormal" style="margin-right:0.05278em;">β</span><span class="mclose">)</span><span class="mspace" style="margin-right:0.2778em;"></span><span class="mrel">=</span><span class="mspace" style="margin-right:0.2778em;"></span></span><span class="base"><span class="strut" style="height:1em;vertical-align:-0.25em;"></span><span class="mord"><span class="mord mathnormal" style="margin-right:0.00773em;">R</span><span class="msupsub"><span class="vlist-t vlist-t2"><span class="vlist-r"><span class="vlist" style="height:0.3361em;"><span style="top:-2.55em;margin-left:-0.0077em;margin-right:0.05em;"><span class="pstrut" style="height:2.7em;"></span><span class="sizing reset-size6 size3 mtight"><span class="mclose mtight">?</span></span></span></span><span class="vlist-s">​</span></span><span class="vlist-r"><span class="vlist" style="height:0.15em;"><span></span></span></span></span></span></span><span class="mopen">(</span><span class="mclose">?)</span></span></span></span>. We would need to figure out both what the new axis is, and the amount. This turns out to be tricky.</p>
+<p>And to make things even trickier, transformations do not commute. If we have two rotations, <span class="katex"><span class="katex-html" aria-hidden="true"><span class="base"><span class="strut" style="height:0.8333em;vertical-align:-0.15em;"></span><span class="mord"><span class="mord mathnormal" style="margin-right:0.00773em;">R</span><span class="msupsub"><span class="vlist-t vlist-t2"><span class="vlist-r"><span class="vlist" style="height:0.3011em;"><span style="top:-2.55em;margin-left:-0.0077em;margin-right:0.05em;"><span class="pstrut" style="height:2.7em;"></span><span class="sizing reset-size6 size3 mtight"><span class="mord mtight">1</span></span></span></span><span class="vlist-s">​</span></span><span class="vlist-r"><span class="vlist" style="height:0.15em;"><span></span></span></span></span></span></span><span class="mspace" style="margin-right:0.2222em;"></span><span class="mbin">∘</span><span class="mspace" style="margin-right:0.2222em;"></span></span><span class="base"><span class="strut" style="height:0.8889em;vertical-align:-0.1944em;"></span><span class="mord"><span class="mord mathnormal" style="margin-right:0.00773em;">R</span><span class="msupsub"><span class="vlist-t vlist-t2"><span class="vlist-r"><span class="vlist" style="height:0.3011em;"><span style="top:-2.55em;margin-left:-0.0077em;margin-right:0.05em;"><span class="pstrut" style="height:2.7em;"></span><span class="sizing reset-size6 size3 mtight"><span class="mord mtight">2</span></span></span></span><span class="vlist-s">​</span></span><span class="vlist-r"><span class="vlist" style="height:0.15em;"><span></span></span></span></span></span></span><span class="mspace" style="margin-right:0.2778em;"></span><span class="mrel"><span class="mrel"><span class="mord vbox"><span class="thinbox"><span class="rlap"><span class="strut" style="height:0.8889em;vertical-align:-0.1944em;"></span><span class="inner"><span class="mord"><span class="mrel"></span></span></span><span class="fix"></span></span></span></span></span><span class="mrel">=</span></span><span class="mspace" style="margin-right:0.2778em;"></span></span><span class="base"><span class="strut" style="height:0.8333em;vertical-align:-0.15em;"></span><span class="mord"><span class="mord mathnormal" style="margin-right:0.00773em;">R</span><span class="msupsub"><span class="vlist-t vlist-t2"><span class="vlist-r"><span class="vlist" style="height:0.3011em;"><span style="top:-2.55em;margin-left:-0.0077em;margin-right:0.05em;"><span class="pstrut" style="height:2.7em;"></span><span class="sizing reset-size6 size3 mtight"><span class="mord mtight">2</span></span></span></span><span class="vlist-s">​</span></span><span class="vlist-r"><span class="vlist" style="height:0.15em;"><span></span></span></span></span></span></span><span class="mspace" style="margin-right:0.2222em;"></span><span class="mbin">∘</span><span class="mspace" style="margin-right:0.2222em;"></span></span><span class="base"><span class="strut" style="height:0.8333em;vertical-align:-0.15em;"></span><span class="mord"><span class="mord mathnormal" style="margin-right:0.00773em;">R</span><span class="msupsub"><span class="vlist-t vlist-t2"><span class="vlist-r"><span class="vlist" style="height:0.3011em;"><span style="top:-2.55em;margin-left:-0.0077em;margin-right:0.05em;"><span class="pstrut" style="height:2.7em;"></span><span class="sizing reset-size6 size3 mtight"><span class="mord mtight">1</span></span></span></span><span class="vlist-s">​</span></span><span class="vlist-r"><span class="vlist" style="height:0.15em;"><span></span></span></span></span></span></span></span></span></span>. Here is an example (the demo was created by Codex 5.3 in Co-Pilot). The example is a 90 degree rotation about X and a 90 degree rotation around Z - in different orders.</p>
+<div style="border: 2px solid black; padding: 0px 5px 0px 5px; margin: 0;border-radius: 5px;">
+    <a href="../../experiments/doesnotcommute/index.html" class="boxtitlelink">experiments/doesnotcommute/index.html</a>
+    <iframe
+        title="experiments/doesnotcommute/index.html"
+        src="../../experiments/doesnotcommute/index.html"
+        class="includebox includebox-standard"
+        width="100%"
+        height="100%"
+        scrolling="no"
+        frameborder="0"
+    ></iframe>
+</div>
+
+<p>This means that even if we have the same axes, we can not combine the rotations if there is another rotation in between. So, for example, if we have <span class="katex"><span class="katex-html" aria-hidden="true"><span class="base"><span class="strut" style="height:1em;vertical-align:-0.25em;"></span><span class="mord"><span class="mord mathnormal" style="margin-right:0.00773em;">R</span><span class="msupsub"><span class="vlist-t vlist-t2"><span class="vlist-r"><span class="vlist" style="height:0.1514em;"><span style="top:-2.55em;margin-left:-0.0077em;margin-right:0.05em;"><span class="pstrut" style="height:2.7em;"></span><span class="sizing reset-size6 size3 mtight"><span class="mord mathnormal mtight">x</span></span></span></span><span class="vlist-s">​</span></span><span class="vlist-r"><span class="vlist" style="height:0.15em;"><span></span></span></span></span></span></span><span class="mopen">(</span><span class="mord mathnormal" style="margin-right:0.0037em;">α</span><span class="mclose">)</span><span class="mspace" style="margin-right:0.2222em;"></span><span class="mbin">∘</span><span class="mspace" style="margin-right:0.2222em;"></span></span><span class="base"><span class="strut" style="height:1.0361em;vertical-align:-0.2861em;"></span><span class="mord"><span class="mord mathnormal" style="margin-right:0.00773em;">R</span><span class="msupsub"><span class="vlist-t vlist-t2"><span class="vlist-r"><span class="vlist" style="height:0.1514em;"><span style="top:-2.55em;margin-left:-0.0077em;margin-right:0.05em;"><span class="pstrut" style="height:2.7em;"></span><span class="sizing reset-size6 size3 mtight"><span class="mord mathnormal mtight" style="margin-right:0.03588em;">y</span></span></span></span><span class="vlist-s">​</span></span><span class="vlist-r"><span class="vlist" style="height:0.2861em;"><span></span></span></span></span></span></span><span class="mopen">(</span><span class="mord mathnormal" style="margin-right:0.05278em;">β</span><span class="mclose">)</span><span class="mspace" style="margin-right:0.2222em;"></span><span class="mbin">∘</span><span class="mspace" style="margin-right:0.2222em;"></span></span><span class="base"><span class="strut" style="height:1em;vertical-align:-0.25em;"></span><span class="mord"><span class="mord mathnormal" style="margin-right:0.00773em;">R</span><span class="msupsub"><span class="vlist-t vlist-t2"><span class="vlist-r"><span class="vlist" style="height:0.1514em;"><span style="top:-2.55em;margin-left:-0.0077em;margin-right:0.05em;"><span class="pstrut" style="height:2.7em;"></span><span class="sizing reset-size6 size3 mtight"><span class="mord mathnormal mtight">x</span></span></span></span><span class="vlist-s">​</span></span><span class="vlist-r"><span class="vlist" style="height:0.15em;"><span></span></span></span></span></span></span><span class="mopen">(</span><span class="mord mathnormal" style="margin-right:0.05556em;">γ</span><span class="mclose">)</span></span></span></span>, the combination of the first x and y is an axis that is not x, so it cannot be combined easily with the second x.</p>
+<h2 id="one-solution">One Solution</h2>
+<p>While rotations are transformations of some amount around some axis, that isn&rsquo;t necessarily an easy way to compute with them.</p>
+<p>Another fact about rotations is that they are linear transformations. A rotation in 3D can be represented as a 3x3 matrix. Rotation matrices (the subset of all matrices that are rotations) have some special properties:</p>
+<ol>
+<li>Their rows are mutually orthogonal. Their columns are mutually orthogonal.</li>
+<li>Each row has magnitude one (it has vector length 1). Each column also has that same property.</li>
+<li>The matrix has determinant 1.</li>
+</ol>
+<p>The linear algebra term for properties 1 and 2 is &ldquo;ortho-normal&rdquo;. The fact that the determinant is positive means we call the matrix positive.</p>
+<p>If we can figure out the matrix for our rotations, we can work with them easily. Matrices (and the transformations they encode) compose by multiplication so that we can combine transformations as we need.</p>
+<p>However, there are some problems with using matrices to represent rotations. Some of the big ones:</p>
+<ol>
+<li>They have no intuitive meaning. It is difficult to interpret (or specify) the 9 numbers of a rotation matrix to mean some specific goal.</li>
+<li>It is 9 numbers, which is a lot. Especially when we need to do computations. Every composition involves multiplying two of these matrices together.</li>
+<li>The 9 numbers must have the exact mathematical properties (rows/columns having unit magnitude, rows/columns being orthogonal). If we have small computation errors, the matrix will stop being a rotation matrix. These errors tend to build up over time.</li>
+<li>There is no easy way to interpolate between transformations. For example, there is no easy &ldquo;half way&rdquo;. Computing a transformation that does &ldquo;half&rdquo; requires taking the square root of the matrix (since the operation composed with itself will be the transformation). Matrix square roots are hard.</li>
+</ol>
+<p>That said, matrices are a common choice for representing the transformations in 3D graphics systems. They are more general - as they can represent any affine transformation (not just rotations). But, in order to handle rotations well, we need a better choice.</p>
+<p>The choice made by most graphics systems (including three) is to specify and store rotations using some other mechanism, and then to convert these to matrices for the final combinations.</p>
+<p>If you remember, internally, three keeps translation, rotation, and scale separate. That allows us to compute with rotations using something other than matrices. Internally, three uses unit quaternions to represent rotations. But before we can explain them, we need to understand more about rotations.</p>
+<h2 id="other-representations-of-rotations">Other representations of rotations</h2>
+<p>Rotation matrices are not &ldquo;user friendly&rdquo; - the 9 numbers are hard to interpret, and have complex relationships that must be maintained.</p>
+<p>The other main representations of rotations are based on the work of mathematician Leonhard Euler. Euler is pronounced &ldquo;oy-ler&rdquo; (rhymes with boiler). Do not say &ldquo;you-ler&rdquo;. Even though he lived in the 1700s, he was responsible for many of the important foundations of computer graphics. He has many different mathematical techniques named after him.</p>
+<p>Euler was a very important mathematician who invented many things. Confusingly, he invented both of the main ways we work with rotations. So, they could both be called &ldquo;Euler Angles&rdquo;. In fact the term &ldquo;Euler Angles&rdquo; is ambiguous. It&rsquo;s an important enough term that I will tell you the common usage in graphics, but be aware: it can mean different things.</p>
+<p>There are two key theorems that Euler showed. Each leads to a practical way to specify angles that we use in computer graphics:</p>
+<ol>
+<li>Any rotation can be expressed as a single rotation around an arbitrary axis. This means that if you compose a bunch of rotations, the result is a rotation around some axis. It might be a different axis than the rotations you composed, but there will be some axis and some amount of rotation around that axis.</li>
+<li>Any rotation can be expressed as 3 rotations around fixed axes. That means I can pick 3 axes, for example X, Y and Z. Any rotation (the composition of an arbitrary sequence of rotations) can be turned into a sequence of three rotations around those axes in that order.</li>
+</ol>
+<p>Each one of these theorems leads to a way to represent and specify rotations.</p>
+<p>With the first theorem, it suggests we can specify a rotation by giving the axis (a line or vector) and a single angle (the amount to rotate around that line).</p>
+<p>With the second theorem we can choose convention (a list of axes), and then give the amount to rotate around each (3 numbers). An interesting thing about this: it is very general. As long as the consecutive axes are not parallel, any choice of axes can work. In computer graphics, we tend to prefer to pick the global coordinate axes (x,y,z). But in other situations, they use different axes.</p>
+<p>This second method of specifying rotations, as the amount of rotation around three pre-determined axes, is commonly known in graphics as Euler Angles. We will explore them on the next page.</p>
+<a href="../../docs/22/" class="Next__Page">Next: Page &nbsp;22&nbsp;-&nbsp;Euler Angles Toys</a>
+
+		</div>
+	</article>
+</main>
+
+                </div>
+                    <div class="sidebar">
+<h2 class="Side_Title">Workbook 4: 3D</h2>
+<p class="Side__Note">Pages:</p>
+<ul class="Side__List">
+    <li class="Side__Item Side__Unselected"><a href="../../">Index (CS559 Workbook 6 - 3D and Three.js)</a></li>
+        <li class="Side__Item Side__Unselected"> <a href="../../docs/01/">1: Introduction: Welcome to 3D </a></li>
+        <li class="Side__Item Side__Unselected"> <a href="../../docs/02/">2: Hello Triangle! (introduction to APIs) </a></li>
+        <li class="Side__Item Side__Unselected"> <a href="../../docs/03/">3: Comparing 3D APIs </a></li>
+        <li class="Side__Item Side__Unselected"> <a href="../../docs/04/">4: Some 3D Math </a></li>
+        <li class="Side__Item Side__Unselected"> <a href="../../docs/05/">5: Three.js preliminaries </a></li>
+        <li class="Side__Item Side__Unselected"> <a href="../../docs/06/">6: Basics of Three.js Programming </a></li>
+        <li class="Side__Item Side__Unselected"> <a href="../../docs/07/">7: Another three.js example </a></li>
+        <li class="Side__Item Side__Unselected"> <a href="../../docs/08/">8: Objects and Primitives </a></li>
+        <li class="Side__Item Side__Unselected"> <a href="../../docs/09/">9: Loading Models </a></li>
+        <li class="Side__Item Side__Unselected"> <a href="../../docs/10/">10: Transformation in Three.js </a></li>
+        <li class="Side__Item Side__Unselected"> <a href="../../docs/11/">11: Lights, Camera, Action! </a></li>
+        <li class="Side__Item Side__Unselected"> <a href="../../docs/12/">12: Viewing: from world to screen </a></li>
+        <li class="Side__Item Side__Unselected"> <a href="../../docs/13/">13: Camera Transformations </a></li>
+        <li class="Side__Item Side__Unselected"> <a href="../../docs/14/">14: Appearance (colors) </a></li>
+        <li class="Side__Item Side__Unselected"> <a href="../../docs/15/">15: Lights </a></li>
+        <li class="Side__Item Side__Unselected"> <a href="../../docs/16/">16: Materials </a></li>
+        <li class="Side__Item Side__Unselected"> <a href="../../docs/17/">17: Animation and THREE </a></li>
+        <li class="Side__Item Side__Unselected"> <a href="../../docs/18/">18: Snowman </a></li>
+        <li class="Side__Item Side__Unselected"> <a href="../../docs/19/">19: Space-Age Sculpture Museum </a></li>
+        <li class="Side__Item Side__Unselected"> <a href="../../docs/20/">20: Transformations in 3D </a></li>
+        <li class="Side__Item Side__Selected"> 21: Rotations in 3D </li>
+        <li class="Side__Item Side__Unselected"> <a href="../../docs/22/">22: Euler Angles Toys </a></li>
+        <li class="Side__Item Side__Unselected"> <a href="../../docs/23/">23: Axis Angle Representations </a></li>
+        <li class="Side__Item Side__Unselected"> <a href="../../docs/24/">24: Quaternions </a></li>
+        <li class="Side__Item Side__Unselected"> <a href="../../docs/25/">25: Rotations: Summary </a></li>
+        <li class="Side__Item Side__Unselected"> <a href="../../docs/26/">26: Hierarchical Modeling in THREE </a></li>
+        <li class="Side__Item Side__Unselected"> <a href="../../docs/27/">27: Exercise: Quadcopter </a></li>
+        <li class="Side__Item Side__Unselected"> <a href="../../docs/28/">28: Last Page (rubric) </a></li>
+        <li class="Side__Item Side__Unselected"><a href="../../storepanels/">Local Storage Interface</a></li>
+</ul>
+</div>
+</div>
+<a id="localstore-json-file"href="../../wb_localstore_save.json"></a>
+<script>
+     
+async function checkRootFile() {
+  try {
+    const response = await fetch('/wb_localstore_save.json', { method: 'HEAD' });
+    
+    if (!response.ok) {
+      throw new Error('File not found at root');
+    }
+  } catch (error) {
+    alert('Configuration Error: The file "wb_localstore_save.json" must be located at the root of the domain. Make sure that you are running your server from the Workbook directory.');
+    console.error('Root check failed:', error);
+  }
+}
+checkRootFile();
+     
+        const WORKBOOK_CONFIG = {
+            localstorename: "wbsp26",  
+            workbookId: "wbsp26_04",  
+            pageId:     "p21",            
+            savefilename: "wb_localstore_save.json",
+            savefilepath: "\/wb_localstore_save.json", 
+            sheetsURL: "https:\/\/script.google.com\/a\/macros\/wisc.edu\/s\/AKfycbzHki6o6swxZjbpZ4sYVMT5fqEjsPJtQJG440ouFr-pRy-q9Il4loO3Y9sP4tUsfFxSYg\/exec",
+            bookname2char: "04",
+            pageType: "uint64",
+            solution: false
+        };
+</script><script src="../../js/localstore.js"></script><script src="../../js/check-protocol.js"></script>
+    </body>
+</html>

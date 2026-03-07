@@ -1,0 +1,148 @@
+<!DOCTYPE html>
+<html>
+    
+<!-- CS559 Workbook Pages - page content &copy; 2026, Michael Gleicher -->
+<!-- This page is part of a Workbook developed for the 
+    CS559 Computer Graphics Class at the University of Wisconsin
+    https://graphics.cs.wisc.edu/Courses/559-sp2026/ -->
+    <head>
+        <meta charset="UTF-8">
+        <link rel="stylesheet" href="../../css/workbook.css">
+        <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/katex@0.16.9/dist/katex.min.css" integrity="sha384-n8MVd4RsNIU0tAv4ct0nTaAbDJwPJzDEaqSD1odI+WdtXRGWt2kTvGFasHpSy3SV" crossorigin="anonymous">
+        <script src="../../js/resizeIFrames.js"></script>
+    </head>
+    <body>
+        <div class="container container--outer"><div class="maincolumn">
+<main class="main" role="main">
+	<article class="post">
+		<header class="post__header"><h1 class="post__title">Page 14: Appearance (colors)</h1>
+		</header>
+		<div class="content post__content clearfix"><p>In 2D, we gave things color, and that was the color the object appeared. The artist or designer might choose the color to match some real-world phenomena, but basically programs must choose the colors directly. Interactions between objects are limited (for example, a transparent object might be affected by the colors of the objects drawn before it).</p>
+<p>In 3D, it&rsquo;s more complicated. Here are two spheres. They look the same (nearly identical).</p>
+<div style="border: 2px solid black; padding: 0px 5px 0px 5px; margin: 0;border-radius: 5px;">
+    <a href="../../docs/14/spheres.html" class="boxtitlelink">spheres.html</a>
+    <iframe
+        title="spheres.html"
+        src="../../docs/14/spheres.html"
+        class="includebox includebox-standard"
+        width="100%"
+        height="100%"
+        scrolling="no"
+        frameborder="0"
+    ></iframe>
+</div>
+
+<p>On the left, we have a sphere made of green stuff (in this case, it would be some non-shiny, slightly metallic material) lit by a white light from above. On the right is a white sphere lit by a green light. For any point in a picture, the color depends on the color of the object, the color of the light, and the geometry between the point and light (simplistically, the parts of the sphere facing the light get more light, so they appear brighter).</p>
+<p>In the real world, the color that something appears depends on many things:</p>
+<ol>
+<li>The surface properties of the object. If we paint an object with blue paint, or make it out of shiny gold, that affects the color we see.</li>
+<li>The light that reaches the object. If a lot of white light hits a point, it will appear different than if a little bit of red light hits the object. The amount, the color, and the directionality of the light all matter.</li>
+<li>The geometry of the object. For example, if it faces the light source, it will get more light.</li>
+<li>Where we are looking from. Some lighting effects depend on where we look from: a mirror reflection is an obvious example. But any shiny reflection from a bright spot is a similar phenomenon.</li>
+<li>Other objects. Most light doesn&rsquo;t come directly from a light source: it comes from being bounced off of other surfaces. Shadows and (mirror) reflections are the most obvious of these effects.</li>
+</ol>
+<p>For computer graphics, we distinguish #5 from everything else. Real lighting requires considering many objects all at once; however, this is complicated and expensive (since we need to consider lots of objects). We often simplify things by talking in terms of <strong>local</strong> (or direct) lighting vs. <strong>global</strong> lighting.</p>
+<ul>
+<li>With <strong>local</strong> appearance models, each point on each object is considered independently from all other objects. We may consider the camera and the light sources, but we do not consider other objects (or even other points on the same object).</li>
+<li>With <strong>global</strong> appearance models, we consider many points when trying to determine the color of any one. This mimics the real world. In the extreme case, every point in the world might affect every other point (since light might bounce around from anywhere to anywhere else).</li>
+</ul>
+<p>In class, we will focus on local appearance models. Traditionally, with &ldquo;interactive&rdquo; computer graphics, the methods are local, and we will use hacks to fake global effects.</p>
+
+
+<div class="expandbox">
+<details class="myexpand">
+    <summary class="myexpand-head">Preview: Why Local Models</summary>
+    <div class="markdown-inner myexpand-content">
+      <p>The need for local appearance models will become clearer when we understand how the hardware works to draw scenes efficiently. But basically, each pixel on each triangle is computed as a separate computation that doesn&rsquo;t consider any other triangles (or even, any other pixels on the triangle).</p>
+<p>Having each triangle (and pixel) be independent means that the hardware can process them in parallel. But it does mean that each coloring computation can only look at a limited amount of data. It cannot depend on the (potentially unbounded) set of other triangles.</p>
+
+    </div>
+</details>
+</div>
+<p>In this workbook, we restrict ourselves to local models without some of the advanced features we will use in subsequent workbooks (to create fancier effects):</p>
+<ul>
+<li>Each triangle has a single &ldquo;material&rdquo; (including color information) that determines how it responds to light.</li>
+<li>When computing lighting, at a point, we consider only the light that comes directly from the light source. We do not consider if another object either reflects or blocks the light.</li>
+</ul>
+<p>For now, that means each triangle will be a solid color (which might mean different parts of it appear differently if they get different light). We will not see lighting effects that depend on another object (so no shadows or inter-object reflections). In the future, we will relax these restrictions.</p>
+<h2 id="lighting-and-shading-101">Lighting and Shading 101</h2>
+<p>The problem of figuring out what color a 3D object appears is often called &ldquo;lighting&rdquo; or &ldquo;shading&rdquo; in computer graphics.</p>
+<p>Lighting computations have two parts: <strong>transport</strong>, which figures out what light gets to the point, and <strong>reflectance</strong>, which figures out the color that point appears given its material and the light it receives.</p>
+<p>With local lighting, we simplify transport to be computations that consider just the light and the point.</p>
+<h2 id="summary-appearance">Summary: Appearance</h2>
+<p>We are focusing on <em>local</em> appearance models. That means that the colors that something appears depend on the light sources, the material properties, and the geometry of the point relative to the light sources and camera.</p>
+<a href="../../docs/15/" class="Next__Page">Next: Page &nbsp;15&nbsp;-&nbsp;Lights</a>
+
+		</div>
+	</article>
+</main>
+
+                </div>
+                    <div class="sidebar">
+<h2 class="Side_Title">Workbook 4: 3D</h2>
+<p class="Side__Note">Pages:</p>
+<ul class="Side__List">
+    <li class="Side__Item Side__Unselected"><a href="../../">Index (CS559 Workbook 6 - 3D and Three.js)</a></li>
+        <li class="Side__Item Side__Unselected"> <a href="../../docs/01/">1: Introduction: Welcome to 3D </a></li>
+        <li class="Side__Item Side__Unselected"> <a href="../../docs/02/">2: Hello Triangle! (introduction to APIs) </a></li>
+        <li class="Side__Item Side__Unselected"> <a href="../../docs/03/">3: Comparing 3D APIs </a></li>
+        <li class="Side__Item Side__Unselected"> <a href="../../docs/04/">4: Some 3D Math </a></li>
+        <li class="Side__Item Side__Unselected"> <a href="../../docs/05/">5: Three.js preliminaries </a></li>
+        <li class="Side__Item Side__Unselected"> <a href="../../docs/06/">6: Basics of Three.js Programming </a></li>
+        <li class="Side__Item Side__Unselected"> <a href="../../docs/07/">7: Another three.js example </a></li>
+        <li class="Side__Item Side__Unselected"> <a href="../../docs/08/">8: Objects and Primitives </a></li>
+        <li class="Side__Item Side__Unselected"> <a href="../../docs/09/">9: Loading Models </a></li>
+        <li class="Side__Item Side__Unselected"> <a href="../../docs/10/">10: Transformation in Three.js </a></li>
+        <li class="Side__Item Side__Unselected"> <a href="../../docs/11/">11: Lights, Camera, Action! </a></li>
+        <li class="Side__Item Side__Unselected"> <a href="../../docs/12/">12: Viewing: from world to screen </a></li>
+        <li class="Side__Item Side__Unselected"> <a href="../../docs/13/">13: Camera Transformations </a></li>
+        <li class="Side__Item Side__Selected"> 14: Appearance (colors) </li>
+        <li class="Side__Item Side__Unselected"> <a href="../../docs/15/">15: Lights </a></li>
+        <li class="Side__Item Side__Unselected"> <a href="../../docs/16/">16: Materials </a></li>
+        <li class="Side__Item Side__Unselected"> <a href="../../docs/17/">17: Animation and THREE </a></li>
+        <li class="Side__Item Side__Unselected"> <a href="../../docs/18/">18: Snowman </a></li>
+        <li class="Side__Item Side__Unselected"> <a href="../../docs/19/">19: Space-Age Sculpture Museum </a></li>
+        <li class="Side__Item Side__Unselected"> <a href="../../docs/20/">20: Transformations in 3D </a></li>
+        <li class="Side__Item Side__Unselected"> <a href="../../docs/21/">21: Rotations in 3D </a></li>
+        <li class="Side__Item Side__Unselected"> <a href="../../docs/22/">22: Euler Angles Toys </a></li>
+        <li class="Side__Item Side__Unselected"> <a href="../../docs/23/">23: Axis Angle Representations </a></li>
+        <li class="Side__Item Side__Unselected"> <a href="../../docs/24/">24: Quaternions </a></li>
+        <li class="Side__Item Side__Unselected"> <a href="../../docs/25/">25: Rotations: Summary </a></li>
+        <li class="Side__Item Side__Unselected"> <a href="../../docs/26/">26: Hierarchical Modeling in THREE </a></li>
+        <li class="Side__Item Side__Unselected"> <a href="../../docs/27/">27: Exercise: Quadcopter </a></li>
+        <li class="Side__Item Side__Unselected"> <a href="../../docs/28/">28: Last Page (rubric) </a></li>
+        <li class="Side__Item Side__Unselected"><a href="../../storepanels/">Local Storage Interface</a></li>
+</ul>
+</div>
+</div>
+<a id="localstore-json-file"href="../../wb_localstore_save.json"></a>
+<script>
+     
+async function checkRootFile() {
+  try {
+    const response = await fetch('/wb_localstore_save.json', { method: 'HEAD' });
+    
+    if (!response.ok) {
+      throw new Error('File not found at root');
+    }
+  } catch (error) {
+    alert('Configuration Error: The file "wb_localstore_save.json" must be located at the root of the domain. Make sure that you are running your server from the Workbook directory.');
+    console.error('Root check failed:', error);
+  }
+}
+checkRootFile();
+     
+        const WORKBOOK_CONFIG = {
+            localstorename: "wbsp26",  
+            workbookId: "wbsp26_04",  
+            pageId:     "p14",            
+            savefilename: "wb_localstore_save.json",
+            savefilepath: "\/wb_localstore_save.json", 
+            sheetsURL: "https:\/\/script.google.com\/a\/macros\/wisc.edu\/s\/AKfycbzHki6o6swxZjbpZ4sYVMT5fqEjsPJtQJG440ouFr-pRy-q9Il4loO3Y9sP4tUsfFxSYg\/exec",
+            bookname2char: "04",
+            pageType: "uint64",
+            solution: false
+        };
+</script><script src="../../js/localstore.js"></script><script src="../../js/check-protocol.js"></script>
+    </body>
+</html>

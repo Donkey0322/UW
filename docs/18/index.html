@@ -1,0 +1,222 @@
+<!DOCTYPE html>
+<html>
+    
+<!-- CS559 Workbook Pages - page content &copy; 2026, Michael Gleicher -->
+<!-- This page is part of a Workbook developed for the 
+    CS559 Computer Graphics Class at the University of Wisconsin
+    https://graphics.cs.wisc.edu/Courses/559-sp2026/ -->
+    <head>
+        <meta charset="UTF-8">
+        <link rel="stylesheet" href="../../css/workbook.css">
+        <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/katex@0.16.9/dist/katex.min.css" integrity="sha384-n8MVd4RsNIU0tAv4ct0nTaAbDJwPJzDEaqSD1odI+WdtXRGWt2kTvGFasHpSy3SV" crossorigin="anonymous">
+        <script src="../../js/resizeIFrames.js"></script>
+    </head>
+    <body>
+        <div class="container container--outer"><div class="maincolumn">
+<main class="main" role="main">
+	<article class="post">
+		<header class="post__header"><h1 class="post__title">Page 18: Snowman</h1>
+		</header>
+		<div class="content post__content clearfix"><p>OK. The time has come for one of the big things in class: making a snowman. It&rsquo;s been the mascot of CS559 for years.</p>
+<p>You have made a 2D snowman as an exercise, but now we&rsquo;ll make it in 3D as a way to practice programming in three and trying out the concepts.</p>
+<p>Note: the goal here is to show that you can make objects by using transformations to assemble collections of &ldquo;primitive&rdquo; (built-in) objects and applying standard materials. We want you to make a &ldquo;standard&rdquo; snowman this way. Use this as a chance to practice the basic skills.</p>
+<p>We know that AI can add all kinds of advanced features to make a fancy snowman. We know that you can find a complicated model of a fancy snowman. Make a basic snowman yourself first.</p>
+<p>That said, after making a basic snowman, you can make some extra, possibly fancier, snowmen too. Remember the ground rules: you should only use the graphics techniques we&rsquo;ve learned about so far. No textures or shaders or other stuff we haven&rsquo;t talked about yet.</p>
+<p>We&rsquo;ve seen some very creative snowmen over the years. The snowdog was a personal favorite. Notice that there is a (well-done) standard snowman as well. Because this was a different class, the students used shadows and backgrounds. We haven&rsquo;t learned about those yet this year.</p>
+<figure class="" style="width: 300px; ">
+    <a href="../../docs/18/snowdog.png">
+        <img src="../../docs/18/snowdog.png" alt="snowdog.png" />
+    </a><figcaption><p>A classic snowman and a snow dog.&nbsp;From a CS559 Spring 25 honors class student.</p></figcaption>
+</figure>
+
+<h2 id="exercise-make-a-snowman-using-three">Exercise: Make a snowman using THREE!</h2>
+<p>You should make the snowman using THREE primitives. You can use <a href="https://threejs.org/docs/api/en/geometries/SphereGeometry.html" target="_blank">spheres</a> for the snowballs (the main parts of the body), a <a href="https://threejs.org/docs/#api/en/geometries/ConeGeometry" target="_blank">cone</a> to make a carrot nose, a cylinder and a ring to make a top hat, etc.</p>
+<p>You&rsquo;ll need to make primitives (Spheres, Cones, &hellip;) and use their transformations (position, scale, rotation) to assemble the snowman.</p>
+<p>You can use simple materials of different colors (e.g., <a href="https://threejs.org/docs/#api/en/materials/MeshPhongMaterial" target="_blank">MeshPhongMaterial</a> or <a href="https://threejs.org/docs/#api/en/materials/MeshStandardMaterial" target="_blank">MeshStandardMaterial</a>). A white standard material won&rsquo;t look like snow, but it will be good enough for this assignment. Our goal is that you know how to apply materials to get different colors, not necessarily to make materials to get special effects (like snow).</p>
+<p>The main point of the assignment is to create a specific shape using THREE primitives.</p>
+<p>At a minimum, your snowman must have a body, a head, eyes, and a nose. We were thinking of the &ldquo;classic three-ball snowman&rdquo; (see the <a href="https://en.wikipedia.org/wiki/Snowman" target="_blank">Wikipedia Page</a>, for example), which gives enough parts (3 sections of the body, eyes, a nose, a mouth). You can add the hat and corncob pipe too. If you want to be more creative, make a regular snowman first, and then put another one next to it.</p>
+<p>You do not need to animate your snowman. It&rsquo;s an advanced feature.</p>
+<p>Please put in a piece of ground (it can be a flat box) that the snowman stands on.</p>
+<p>
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+We&rsquo;ve given you a start in 
+<a href="../../for_students/04-18-01.js" class="box-html" data-tag="ex-snowman">04-18-01.js</a>
+ (<a href="../../for_students/04-18-01.html" class="box-html" data-tag="ex-snowman">04-18-01.html</a>) where you should put your drawing code.</p>
+<p>Here is a place to put the snowman. We have already loaded THREE and OrbitControls. Please add OrbitControls to your picture. Note: we haven&rsquo;t given you much in this file. It&rsquo;s up to you to make the lights, camera, objects, etc. We just took care of the renderer.</p>
+
+<div id="box-04-18-01" style="border: 2px solid black; padding: 0px 5px 0px 5px; margin: 0;border-radius: 5px;">
+    <span class="boxframename">04-18-01</span>&nbsp;
+    <input type="checkbox" id="check-04-18-01">
+    &nbsp;<span class="boxframekind tooltip-trigger">rubric<span class="tooltip-box" style="text-align:left">
+Kinds of boxes:<br>
+<span ><b>view</b> - look at the box and experiment with it</span><br/>
+<span ><b>examine</b> - look at the code for the box</span><br/>
+<span ><b>edit</b> - change the box's content</span><br/>
+<span style="color: yellow;"><b>rubric</b> - several steps are suggested in the rubric</span>
+<span ><b>page</b> - form elements on page in rubric</span><br/>
+</span></span>&nbsp;&nbsp;
+        <a href=../../for_students/04-18-01.html class="boxtitlelink">04-18-01.html</a>
+        &nbsp;&nbsp;<a href="../../for_students/04-18-01.js" class="boxtitlelink">04-18-01.js</a>
+    <iframe
+        title="ex-snowman"
+        src="../../for_students/04-18-01.html"
+        class="includebox includebox-standard"
+        width="100%"
+        height="100%"
+        scrolling="no"
+        frameborder="0"
+        id="box-iframe-04-18-01"
+    ></iframe>
+    <div class="box-rubric-container">
+        <table class="frame-rubric-table">
+            <thead><tr>
+                <td></td>
+                <td><span class="boxframekind tooltip-trigger">Kind<span class="tooltip-box" style="text-align:left">
+Kind of rubric items:<br/>
+<b>standard</b> - expected from all students<br/>
+<b>advanced</b> - used to get a better grade<br/>
+<b>creative</b> - an opportunity to do something creative<br/>
+<b>optional</b> - not required, but encouraged
+</span>
+</span></span></td>
+                <td>Description</td>
+            </tr></thead>
+        <tbody><tr>
+                <td><input type="checkbox" class="sitekey" id="check-04-18-01-0"></td>
+                <td>standard</td>
+                <td>Visible Objects (requires lights, camera, at least some shapes)</td>
+            </tr><tr>
+                <td><input type="checkbox" class="sitekey" id="check-04-18-01-1"></td>
+                <td>standard</td>
+                <td>Different materials used (everything isn&#39;t the same color)</td>
+            </tr><tr>
+                <td><input type="checkbox" class="sitekey" id="check-04-18-01-2"></td>
+                <td>standard</td>
+                <td>There is a ground, Snowman on ground</td>
+            </tr><tr>
+                <td><input type="checkbox" class="sitekey" id="check-04-18-01-3"></td>
+                <td>standard</td>
+                <td>Snowman Body as 3 stacked spheres</td>
+            </tr><tr>
+                <td><input type="checkbox" class="sitekey" id="check-04-18-01-4"></td>
+                <td>advanced</td>
+                <td>Nice Snowman (eyes, nose, mouth)</td>
+            </tr><tr>
+                <td><input type="checkbox" class="sitekey" id="check-04-18-01-5"></td>
+                <td>optional</td>
+                <td>Animated snowman</td>
+            </tr><tr>
+                <td><input type="checkbox" class="sitekey" id="check-04-18-01-6"></td>
+                <td>creative</td>
+                <td>Second, creative snowman</td>
+            </tr></tbody>
+        </table>
+    </div>
+</div>
+<p>We will make a gallery of snowmen. If your snowman is selected, we will give your name and github ID unless you specify that you want to be anonymous in this box. Or, you can put a message in the box that we will include in the gallery.</p>
+<div class="input-group">
+    <label for="snowman-statement" style="vertical-align: top;">Snowman Statement</label>
+    <textarea id="snowman-statement" class="" rows="3" cols="60" placeholder="Type Here..."></textarea>
+</div>
+<a href="../../docs/19/" class="Next__Page">Next: Page &nbsp;19&nbsp;-&nbsp;Space-Age Sculpture Museum</a>
+
+		</div>
+	</article>
+</main>
+
+                </div>
+                    <div class="sidebar">
+<h2 class="Side_Title">Workbook 4: 3D</h2>
+<p class="Side__Note">Pages:</p>
+<ul class="Side__List">
+    <li class="Side__Item Side__Unselected"><a href="../../">Index (CS559 Workbook 6 - 3D and Three.js)</a></li>
+        <li class="Side__Item Side__Unselected"> <a href="../../docs/01/">1: Introduction: Welcome to 3D </a></li>
+        <li class="Side__Item Side__Unselected"> <a href="../../docs/02/">2: Hello Triangle! (introduction to APIs) </a></li>
+        <li class="Side__Item Side__Unselected"> <a href="../../docs/03/">3: Comparing 3D APIs </a></li>
+        <li class="Side__Item Side__Unselected"> <a href="../../docs/04/">4: Some 3D Math </a></li>
+        <li class="Side__Item Side__Unselected"> <a href="../../docs/05/">5: Three.js preliminaries </a></li>
+        <li class="Side__Item Side__Unselected"> <a href="../../docs/06/">6: Basics of Three.js Programming </a></li>
+        <li class="Side__Item Side__Unselected"> <a href="../../docs/07/">7: Another three.js example </a></li>
+        <li class="Side__Item Side__Unselected"> <a href="../../docs/08/">8: Objects and Primitives </a></li>
+        <li class="Side__Item Side__Unselected"> <a href="../../docs/09/">9: Loading Models </a></li>
+        <li class="Side__Item Side__Unselected"> <a href="../../docs/10/">10: Transformation in Three.js </a></li>
+        <li class="Side__Item Side__Unselected"> <a href="../../docs/11/">11: Lights, Camera, Action! </a></li>
+        <li class="Side__Item Side__Unselected"> <a href="../../docs/12/">12: Viewing: from world to screen </a></li>
+        <li class="Side__Item Side__Unselected"> <a href="../../docs/13/">13: Camera Transformations </a></li>
+        <li class="Side__Item Side__Unselected"> <a href="../../docs/14/">14: Appearance (colors) </a></li>
+        <li class="Side__Item Side__Unselected"> <a href="../../docs/15/">15: Lights </a></li>
+        <li class="Side__Item Side__Unselected"> <a href="../../docs/16/">16: Materials </a></li>
+        <li class="Side__Item Side__Unselected"> <a href="../../docs/17/">17: Animation and THREE </a></li>
+        <li class="Side__Item Side__Selected"> 18: Snowman </li>
+        <li class="Side__Item Side__Unselected"> <a href="../../docs/19/">19: Space-Age Sculpture Museum </a></li>
+        <li class="Side__Item Side__Unselected"> <a href="../../docs/20/">20: Transformations in 3D </a></li>
+        <li class="Side__Item Side__Unselected"> <a href="../../docs/21/">21: Rotations in 3D </a></li>
+        <li class="Side__Item Side__Unselected"> <a href="../../docs/22/">22: Euler Angles Toys </a></li>
+        <li class="Side__Item Side__Unselected"> <a href="../../docs/23/">23: Axis Angle Representations </a></li>
+        <li class="Side__Item Side__Unselected"> <a href="../../docs/24/">24: Quaternions </a></li>
+        <li class="Side__Item Side__Unselected"> <a href="../../docs/25/">25: Rotations: Summary </a></li>
+        <li class="Side__Item Side__Unselected"> <a href="../../docs/26/">26: Hierarchical Modeling in THREE </a></li>
+        <li class="Side__Item Side__Unselected"> <a href="../../docs/27/">27: Exercise: Quadcopter </a></li>
+        <li class="Side__Item Side__Unselected"> <a href="../../docs/28/">28: Last Page (rubric) </a></li>
+        <li class="Side__Item Side__Unselected"><a href="../../storepanels/">Local Storage Interface</a></li>
+</ul>
+</div>
+</div>
+<a id="localstore-json-file"href="../../wb_localstore_save.json"></a>
+<script>
+     
+async function checkRootFile() {
+  try {
+    const response = await fetch('/wb_localstore_save.json', { method: 'HEAD' });
+    
+    if (!response.ok) {
+      throw new Error('File not found at root');
+    }
+  } catch (error) {
+    alert('Configuration Error: The file "wb_localstore_save.json" must be located at the root of the domain. Make sure that you are running your server from the Workbook directory.');
+    console.error('Root check failed:', error);
+  }
+}
+checkRootFile();
+     
+        const WORKBOOK_CONFIG = {
+            localstorename: "wbsp26",  
+            workbookId: "wbsp26_04",  
+            pageId:     "p18",            
+            savefilename: "wb_localstore_save.json",
+            savefilepath: "\/wb_localstore_save.json", 
+            sheetsURL: "https:\/\/script.google.com\/a\/macros\/wisc.edu\/s\/AKfycbzHki6o6swxZjbpZ4sYVMT5fqEjsPJtQJG440ouFr-pRy-q9Il4loO3Y9sP4tUsfFxSYg\/exec",
+            bookname2char: "04",
+            pageType: "uint64",
+            solution: false
+        };
+</script><script src="../../js/localstore.js"></script><script src="../../js/check-protocol.js"></script>
+    </body>
+</html>
