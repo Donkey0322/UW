@@ -87,7 +87,7 @@ int main() {
         char *arr = (char *)map;
         for (int i = 0; i < len; i++) {
             if (arr[i] != newval) {
-                printf(1, "XV6: Parent sees %d at Map 1, but expected %d\n", arr[i], val);
+                printf(1, "XV6: Parent sees %d at Map 1, but expected %d\n", arr[i], newval);
                 failed();
             }
         }
