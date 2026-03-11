@@ -1,0 +1,14 @@
+{
+  "//": "CS559 three.js target revision: r180",
+  "compilerOptions": {
+    "module": "es2020",
+    "target": "es2020",
+    "lib": ["es2020", "dom", "dom.iterable"],
+    "checkJs": true,
+    "baseUrl": "./",
+    "paths": {
+      "three": ["_common/types/three/src/Three.d.ts"],
+      "three/examples/jsm/controls/OrbitControls.js": ["_common/types/three/OrbitControls.d.ts"]
+    }
+  }
+}
