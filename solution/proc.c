@@ -90,6 +90,7 @@ allocproc(void)
 found:
   p->state = EMBRYO;
   p->pid = nextpid++;
+  init_mmaps(p);
 
   release(&ptable.lock);
 
@@ -205,6 +206,16 @@ int fork(void)
   np->parent = curproc;
   *np->tf = *curproc->tf;
 
+  // Copy memory mappings from parent to child.
+  if (copy_maps(curproc, np) < 0)
+  {
+    kfree(np->kstack);
+    np->kstack = 0;
+    freevm(np->pgdir);
+    np->state = UNUSED;
+    return -1;
+  }
+
   // Clear %eax so that fork returns 0 in the child.
   np->tf->eax = 0;
 
@@ -247,6 +258,8 @@ void exit(void)
       curproc->ofile[fd] = 0;
     }
   }
+  if (delete_mmaps(curproc) < 0)
+    panic("exit: delete_mmaps failed");
 
   begin_op();
   iput(curproc->cwd);
