@@ -80,6 +80,20 @@ void trap(struct trapframe *tf)
 
   // ==== Solution Starts Here ====
   case T_PGFLT: // 14
+    if (myproc() == 0)
+    {
+      cprintf("page fault with no current process\n");
+      panic("trap");
+    }
+
+    if (handle_page_fault(rcr2()) < 0)
+    {
+      cprintf("pid %d %s: trap %d err %d on cpu %d "
+              "eip 0x%x addr 0x%x--kill proc\n",
+              myproc()->pid, myproc()->name, tf->trapno,
+              tf->err, cpuid(), tf->eip, rcr2());
+      myproc()->killed = 1;
+    }
     break;
   // ==== Solution Ends Here ====
 
