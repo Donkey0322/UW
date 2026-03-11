@@ -37,28 +37,34 @@ int remove_map(uint addr);
  *
  * @return Returns the starting address of the mapping if successful, or FAILED if an error occurs.
  */
-int sys_wmap(void) {
+int sys_wmap(void)
+{
     uint addr;
     int length, flags;
     int fd;
     struct file *f;
     // Integer arguements
-    if (argint(0, (int *)&addr) < 0 || argint(1, &length) < 0 || argint(2, &flags) < 0) {
+    if (argint(0, (int *)&addr) < 0 || argint(1, &length) < 0 || argint(2, &flags) < 0)
+    {
         cprintf("wmap arg ERROR: size or flags\n");
         return FAILED;
     }
     // File descriptor arguement
-    if (argfd(3, &fd, &f) < 0) {
+    if (argfd(3, &fd, &f) < 0)
+    {
         fd = -1;
         f = 0;
-    } else {
+    }
+    else
+    {
         // NOTE: without filedup(), if the file is closed before pgfault handler
         // reads the file, xv6 will panic. Close it in munmap in case of full unmapping.
         f = filedup(f);
     }
 
     // Validate input
-    if (validate_input(addr, length, flags, fd, f) < 0) {
+    if (validate_input(addr, length, flags, fd, f) < 0)
+    {
         cprintf("wmap ERROR: invalid input\n");
         return FAILED;
     }
@@ -73,19 +79,23 @@ int sys_wmap(void) {
  *
  * @return Returns 0 on success, or FAILED if an error occurs.
  */
-int sys_wunmap(void) {
+int sys_wunmap(void)
+{
     uint addr;
     // validate input
-    if (argint(0, (int *)&addr) < 0) {
+    if (argint(0, (int *)&addr) < 0)
+    {
         cprintf("wunmap arg ERROR: addr\n");
         return FAILED;
     }
-    if (addr % PGSIZE != 0) {
+    if (addr % PGSIZE != 0)
+    {
         cprintf("wunmap ERROR: addr not page aligned\n");
         return FAILED;
     }
 
-    if (remove_map(addr) < 0) {
+    if (remove_map(addr) < 0)
+    {
         cprintf("wunmap ERROR: unmap failed\n");
         return FAILED;
     }
@@ -100,37 +110,42 @@ int sys_wunmap(void) {
  *
  * @return Returns 0 on success, or FAILED if an error occurs.
  */
-int sys_wpunmap(void) {
+int sys_wpunmap(void)
+{
     uint addr;
     int length;
     // validate input
-    if (argint(0, (int *)&addr) < 0 || argint(1, &length) < 0) {
+    if (argint(0, (int *)&addr) < 0 || argint(1, &length) < 0)
+    {
         cprintf("wpunmap arg ERROR: size or flags\n");
         return FAILED;
     }
-    if ((addr+length) % PGSIZE != 0) {
+    if ((addr + length) % PGSIZE != 0)
+    {
         cprintf("wpunmap ERROR: partial unmap addr end not page aligned\n");
         return FAILED;
     }
-    if (length <= 0){
+    if (length <= 0)
+    {
         cprintf("wpunmap ERROR: partial unmap length <= 0\n");
         return FAILED;
     }
-    
+
     // TODO: implement your partial unmap here
 
     return 0;
 }
-
 
 /**
  * @brief System call to retrieve detailed information about all memory mappings in the process's address space.
  *
  * @return Returns 0 on success, or FAILED if an error occurs.
  */
-int sys_getwmapinfo(void) {
+int sys_getwmapinfo(void)
+{
     struct wmapinfo *info;
-    if (argptr(0, (void *)&info, sizeof(*info)) < 0) {
+    if (argptr(0, (void *)&info, sizeof(*info)) < 0)
+    {
         cprintf("getwmapinfo arg ERROR\n");
         return FAILED;
     }
@@ -145,9 +160,11 @@ int sys_getwmapinfo(void) {
  *
  * @return Returns 0 on success, or FAILED if an error occurs.
  */
-int sys_getpgdirinfo(void) {
+int sys_getpgdirinfo(void)
+{
     struct pgdirinfo *info;
-    if (argptr(0, (void *)&info, sizeof(*info)) < 0) {
+    if (argptr(0, (void *)&info, sizeof(*info)) < 0)
+    {
         return FAILED;
     }
 
@@ -165,7 +182,8 @@ int sys_getpgdirinfo(void) {
  *
  * @return 0 if input is valid, or a negative error code if validation fails.
  */
-int validate_input(uint addr, int length, int flags, int fd, struct file *f) {
+int validate_input(uint addr, int length, int flags, int fd, struct file *f)
+{
     return 0;
 }
 
@@ -175,8 +193,9 @@ int validate_input(uint addr, int length, int flags, int fd, struct file *f) {
  *
  * @return Pointer to the unused mmap structure if found, or NULL if not found.
  */
-struct mmap_region *find_unused_mmap(struct proc *proc) {
-    return (struct mmap_region*)0;
+struct mmap_region *find_unused_mmap(struct proc *proc)
+{
+    return (struct mmap_region *)0;
 }
 
 /**
@@ -187,8 +206,9 @@ struct mmap_region *find_unused_mmap(struct proc *proc) {
  * @param length The length of the mapping.
  * @return Pointer to the placed mmap structure if successful, or NULL if failed.
  */
-struct mmap_region *fix_addr_place_mmap(struct proc *proc, uint addr, int length, int flags) {
-    return (struct mmap_region*)0;
+struct mmap_region *fix_addr_place_mmap(struct proc *proc, uint addr, int length, int flags)
+{
+    return (struct mmap_region *)0;
 }
 
 /**
@@ -198,8 +218,9 @@ struct mmap_region *fix_addr_place_mmap(struct proc *proc, uint addr, int length
  * @param length The length of the mapping.
  * @return Pointer to the placed mmap structure if successful, or NULL if failed.
  */
-struct mmap_region *find_addr_place_mmap(struct proc *proc, int length, int flags) {
-    return (struct mmap_region*)0;
+struct mmap_region *find_addr_place_mmap(struct proc *proc, int length, int flags)
+{
+    return (struct mmap_region *)0;
 }
 
 // ====================================================================
@@ -214,7 +235,8 @@ struct mmap_region *find_addr_place_mmap(struct proc *proc, int length, int flag
  * @param addr The virtual address of the memory mapping to remove.
  * @return 0 if successful, or a negative error code if an error occurs.
  */
-int remove_map(uint addr) {
+int remove_map(uint addr)
+{
     return 0;
 }
 
@@ -223,11 +245,13 @@ int remove_map(uint addr) {
  *
  * @return The number of bytes written if successful, or -1 if an error occurs.
  */
-int write_to_file(struct file *f, uint va, int offset, int n_bytes) {
+int write_to_file(struct file *f, uint va, int offset, int n_bytes)
+{
     int r;
     int max = ((MAXOPBLOCKS - 1 - 1 - 2) / 2) * 512;
     int i = 0;
-    while (i < n_bytes) {
+    while (i < n_bytes)
+    {
         int n1 = n_bytes - i;
         if (n1 > max)
             n1 = max;
@@ -257,7 +281,8 @@ int write_to_file(struct file *f, uint va, int offset, int n_bytes) {
  *
  * @param mmap Pointer to the mmap_region struct to reset.
  */
-void init_one_mmap(struct mmap_region *mmap) {
+void init_one_mmap(struct mmap_region *mmap)
+{
     mmap->addr = -1;
     mmap->length = -1;
     mmap->flags = -1;
@@ -273,7 +298,8 @@ void init_one_mmap(struct mmap_region *mmap) {
  *
  * @param proc Pointer to the process structure to initialize.
  */
-void init_mmaps(struct proc *proc) {
+void init_mmaps(struct proc *proc)
+{
 }
 
 /**
@@ -283,7 +309,8 @@ void init_mmaps(struct proc *proc) {
  * @param pte Pointer to the page table entry. this will be updated with the address of the page table entry.
  * @return Physical address of the page if found, or 0 if not found.
  */
-uint get_physical_page(struct proc *p, uint va, pte_t **pte) {
+uint get_physical_page(struct proc *p, uint va, pte_t **pte)
+{
     return 0;
 }
 
@@ -294,7 +321,8 @@ uint get_physical_page(struct proc *p, uint va, pte_t **pte) {
  * @param end Virtual address end.
  * @return number of loaded pages.
  */
-int count_loaded_pages(struct proc *p, uint start, uint end) {
+int count_loaded_pages(struct proc *p, uint start, uint end)
+{
     return 0;
 }
 
@@ -309,7 +337,8 @@ int count_loaded_pages(struct proc *p, uint start, uint end) {
  * @param pgflt_vaddr The virtual address that caused the page fault.
  * @return Returns 0 on success, or FAILED if an error occurs.
  */
-int handle_page_fault(uint pgflt_vaddr) {
+int handle_page_fault(uint pgflt_vaddr)
+{
     return 0;
 }
 
@@ -324,7 +353,8 @@ int handle_page_fault(uint pgflt_vaddr) {
  *
  * @return Returns 0 on success, or FAILED if an error occurs.
  */
-int copy_maps(struct proc *parent, struct proc *child) {
+int copy_maps(struct proc *parent, struct proc *child)
+{
     return 0;
 }
 
@@ -338,6 +368,7 @@ int copy_maps(struct proc *parent, struct proc *child) {
  *
  * @return Returns 0 on success, or FAILED if an error occurs.
  */
-int delete_mmaps(struct proc *curproc) {
+int delete_mmaps(struct proc *curproc)
+{
     return 0;
 }
