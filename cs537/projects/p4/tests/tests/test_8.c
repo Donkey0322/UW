@@ -61,7 +61,7 @@ int main() {
         for (int j = 0; j < PGSIZE; j++) {
             char c = arr[i * PGSIZE + j];
             if (c != val) {
-                printf(1, "Cause: expected %c at 0x%x, but found %c\n", c, map + i * PGSIZE + j, arr[i * PGSIZE + j]);
+                printf(1, "Cause: expected %c at 0x%x, but found %c\n", val, map + i * PGSIZE + j, arr[i * PGSIZE + j]);
                 failed();
             }
         }
