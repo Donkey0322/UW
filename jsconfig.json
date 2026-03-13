@@ -8,7 +8,9 @@
     "baseUrl": "./",
     "paths": {
       "three": ["_common/types/three/src/Three.d.ts"],
-      "three/examples/jsm/controls/OrbitControls.js": ["_common/types/three/OrbitControls.d.ts"]
+      "three/examples/jsm/controls/OrbitControls.js": [
+        "_common/types/three/OrbitControls.d.ts"
+      ]
     }
   }
 }
