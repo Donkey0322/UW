@@ -21,12 +21,29 @@ let controls = new OrbitControls(camera, renderer.domElement);
 // scene.add(new T.AmbientLight("white",0.2));
 
 //** STUDENT: Add some lights here */
+scene.add(new T.HemisphereLight("white", 0x444444, 0.6));
+
+let redLight = new T.DirectionalLight("red", 1.2);
+redLight.position.set(5, 6, 5);
+scene.add(redLight);
+
+let greenLight = new T.DirectionalLight("green", 1.2);
+greenLight.position.set(-5, 6, 5);
+scene.add(greenLight);
+
+let blueLight = new T.DirectionalLight("blue", 1.2);
+blueLight.position.set(0, 6, -5);
+scene.add(blueLight);
+
+let whitePoint = new T.PointLight("white", 1.5);
+whitePoint.position.set(0, 4, 0);
+scene.add(whitePoint);
 
 // make a ground plane
 let groundBox = new T.BoxGeometry(6, 0.1, 6);
 let groundMesh = new T.Mesh(
-groundBox,
-new T.MeshStandardMaterial({ color: 0x888888 })
+  groundBox,
+  new T.MeshStandardMaterial({ color: 0x888888 }),
 );
 // put the top of the box at the ground level (0)
 groundMesh.position.y = -0.05;
@@ -60,20 +77,18 @@ cube5.position.set(-2, 1, -2);
 scene.add(cube5);
 
 let lastTimestamp; // undefined to start
-  
+
 function animate(timestamp) {
-    // Convert time change from milliseconds to seconds
-    let timeDelta = 0.001 * (lastTimestamp ? timestamp - lastTimestamp : 0);
-    lastTimestamp = timestamp;
+  // Convert time change from milliseconds to seconds
+  let timeDelta = 0.001 * (lastTimestamp ? timestamp - lastTimestamp : 0);
+  lastTimestamp = timestamp;
 
-    cube5.rotateX(0.5 * timeDelta);
-    cube5.rotateY(0.5 * timeDelta);
-    renderer.render(scene, camera);
+  cube5.rotateX(0.5 * timeDelta);
+  cube5.rotateY(0.5 * timeDelta);
+  renderer.render(scene, camera);
 
-    window.requestAnimationFrame(animate);
+  window.requestAnimationFrame(animate);
 }
 window.requestAnimationFrame(animate);
-
-
 
 // 2026 Workbook
