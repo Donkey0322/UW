@@ -1,0 +1,18 @@
+{
+  "//": "CS559 three.js target revision: r180",
+  "compilerOptions": {
+    "module": "es2022",
+    "target": "esnext",
+    "lib": ["esnext", "dom", "dom.iterable"],
+    "checkJs": true,
+    "baseUrl": "./",
+    "paths": {
+      "three": ["_common/types/three/src/Three.d.ts"],
+      "three/examples/jsm/controls/OrbitControls.js": ["_common/types/three/OrbitControls.d.ts"],
+      "three/addons/*": ["_common/types/three/examples/jsm/*"],
+      "CS559/*": ["_common/CS559-Lib/*"],
+      "CS559-Framework/*": ["_common/CS559-Framework/*"],
+      "examples/*": ["Workbook07/static/examples/*"]
+    }
+  }
+}
