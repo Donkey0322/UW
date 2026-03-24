@@ -94,6 +94,19 @@ void bst_destroy(bst_t *tree)
     free(tree);
 }
 
+// Lock the root node of the tree
+static bst_node_t *lock_root(bst_t *tree)
+{
+    pthread_mutex_lock(&tree->lock);
+    bst_node_t *root = tree->root;
+    if (root != NULL)
+    {
+        NODE_LOCK(root);
+    }
+    pthread_mutex_unlock(&tree->lock);
+    return root;
+}
+
 /*
  * Insert a key-value pair. Returns 0 on success, -1 on duplicate key
  * or allocation failure.
@@ -106,55 +119,72 @@ int bst_insert(bst_t *tree, int key, int value)
         return -1;
     }
 
+    pthread_mutex_lock(&tree->lock);
+
     if (tree->root == NULL)
     {
         bst_node_t *root = bst_node_create(key, value);
         if (root == NULL)
         {
+            pthread_mutex_unlock(&tree->lock);
             return -1;
         }
         tree->root = root;
+        pthread_mutex_unlock(&tree->lock);
         return 0;
     }
 
-    bst_node_t *cur = tree->root;
+    bst_node_t *current = tree->root;
+    NODE_LOCK(current);
+    pthread_mutex_unlock(&tree->lock);
 
     while (1)
     {
-        if (key == cur->key)
+        if (key == current->key)
         {
+            NODE_UNLOCK(current);
             return -1;
         }
 
-        if (key < cur->key)
+        if (key < current->key)
         {
-            if (cur->left == NULL)
+            if (current->left == NULL)
             {
                 bst_node_t *node = bst_node_create(key, value);
                 if (node == NULL)
                 {
+                    NODE_UNLOCK(current);
                     return -1;
                 }
-                cur->left = node;
+                current->left = node;
+                NODE_UNLOCK(current);
                 return 0;
             }
-            bst_node_t *next = cur->left;
-            cur = next;
+
+            bst_node_t *next = current->left;
+            NODE_LOCK(next);
+            NODE_UNLOCK(current);
+            current = next;
         }
         else
         {
-            if (cur->right == NULL)
+            if (current->right == NULL)
             {
                 bst_node_t *node = bst_node_create(key, value);
                 if (node == NULL)
                 {
+                    NODE_UNLOCK(current);
                     return -1;
                 }
-                cur->right = node;
+                current->right = node;
+                NODE_UNLOCK(current);
                 return 0;
             }
-            bst_node_t *next = cur->right;
-            cur = next;
+
+            bst_node_t *next = current->right;
+            NODE_LOCK(next);
+            NODE_UNLOCK(current);
+            current = next;
         }
     }
 }
@@ -168,28 +198,31 @@ int bst_lookup(bst_t *tree, int key, int *value)
         return -1;
     }
 
-    if (tree->root == NULL)
+    bst_node_t *current = lock_root(tree);
+    if (current == NULL)
     {
         return -1;
     }
 
-    bst_node_t *cur = tree->root;
-
     while (1)
     {
-        if (key == cur->key)
+        if (key == current->key)
         {
-            *value = cur->value;
+            *value = current->value;
+            NODE_UNLOCK(current);
             return 0;
         }
 
-        bst_node_t *next = (key < cur->key) ? cur->left : cur->right;
+        bst_node_t *next = (key < current->key) ? current->left : current->right;
         if (next == NULL)
         {
+            NODE_UNLOCK(current);
             return -1;
         }
 
-        cur = next;
+        NODE_LOCK(next);
+        NODE_UNLOCK(current);
+        current = next;
     }
 }
 
@@ -205,10 +238,20 @@ static void delete_two_children(bst_node_t *cur)
     bst_node_t *succ_parent = cur;
     bst_node_t *succ = cur->right;
 
+    NODE_LOCK(succ);
+
     while (succ->left != NULL)
     {
+        bst_node_t *next = succ->left;
+        NODE_LOCK(next);
+
+        if (succ_parent != cur)
+        {
+            NODE_UNLOCK(succ_parent);
+        }
+
         succ_parent = succ;
-        succ = succ->left;
+        succ = next;
     }
 
     /* Copy successor's data into the node being "deleted" */
@@ -223,8 +266,10 @@ static void delete_two_children(bst_node_t *cur)
     else
     {
         succ_parent->left = succ->right;
+        NODE_UNLOCK(succ_parent);
     }
 
+    NODE_UNLOCK(succ);
     bst_node_free(succ);
 }
 
@@ -237,107 +282,137 @@ int bst_delete(bst_t *tree, int key)
         return -1;
     }
 
-    if (tree->root == NULL)
+    pthread_mutex_lock(&tree->lock);
+    bst_node_t *current = tree->root;
+
+    if (current == NULL)
     {
+        pthread_mutex_unlock(&tree->lock);
         return -1;
     }
 
-    bst_node_t *cur = tree->root;
+    NODE_LOCK(current);
 
     // Deleting the root node
-    if (cur->key == key)
+    if (current->key == key)
     {
         /* Leaf */
-        if (cur->left == NULL && cur->right == NULL)
+        if (current->left == NULL && current->right == NULL)
         {
             tree->root = NULL;
-            bst_node_free(cur);
+            pthread_mutex_unlock(&tree->lock);
+            NODE_UNLOCK(current);
+            bst_node_free(current);
             return 0;
         }
 
         // One child
-        if (cur->left == NULL || cur->right == NULL)
+        if (current->left == NULL || current->right == NULL)
         {
-            tree->root = (cur->left != NULL) ? cur->left : cur->right;
-            bst_node_free(cur);
+            tree->root = (current->left != NULL) ? current->left : current->right;
+            pthread_mutex_unlock(&tree->lock);
+            NODE_UNLOCK(current);
+            bst_node_free(current);
             return 0;
         }
 
         // Two children
-        delete_two_children(cur);
+        pthread_mutex_unlock(&tree->lock);
+        delete_two_children(current);
+        NODE_UNLOCK(current);
         return 0;
     }
 
-    // Step one level down from root so we have parent + cur.
-    bst_node_t *parent = cur;
-    int is_left;
+    pthread_mutex_unlock(&tree->lock);
 
-    if (key < cur->key)
+    // Step one level down from root so we have parent + cur.
+    bst_node_t *parent = current;
+    int is_left;
+    bst_node_t *next;
+
+    if (key < current->key)
     {
-        if (cur->left == NULL)
-        {
-            return -1;
-        }
-        cur = cur->left;
+        next = current->left;
         is_left = 1;
     }
     else
     {
-        if (cur->right == NULL)
-        {
-            return -1;
-        }
-        cur = cur->right;
+        next = current->right;
         is_left = 0;
     }
 
-    while (cur->key != key)
+    // Test 17: Correct API return values
+    if (next == NULL)
     {
-        bst_node_t *next;
-        if (key < cur->key)
+        NODE_UNLOCK(current);
+        return -1;
+    }
+
+    NODE_LOCK(next);
+    current = next;
+
+    while (current->key != key)
+    {
+        if (key < current->key)
         {
-            next = cur->left;
+            next = current->left;
             is_left = 1;
         }
         else
         {
-            next = cur->right;
+            next = current->right;
             is_left = 0;
         }
 
         if (next == NULL)
         {
+            NODE_UNLOCK(current);
+            NODE_UNLOCK(parent);
             return -1;
         }
 
-        parent = cur;
-        cur = next;
+        // Test 14: Concurrent mixed workload — inserts + deletes + lookups
+        NODE_LOCK(next);
+
+        bst_node_t *old_parent = parent;
+        parent = current;
+        current = next;
+
+        NODE_UNLOCK(old_parent);
     }
 
     // Leaf: remove node, relink parent to NULL
-    if (cur->left == NULL && cur->right == NULL)
+    if (current->left == NULL && current->right == NULL)
     {
         if (is_left)
             parent->left = NULL;
         else
             parent->right = NULL;
-        bst_node_free(cur);
+
+        NODE_UNLOCK(current);
+        bst_node_free(current);
+        NODE_UNLOCK(parent);
         return 0;
     }
 
     // One child: splice out cur, relink parent to cur's child
-    if (cur->left == NULL || cur->right == NULL)
+    if (current->left == NULL || current->right == NULL)
     {
-        bst_node_t *child = (cur->left != NULL) ? cur->left : cur->right;
+        bst_node_t *child = (current->left != NULL) ? current->left : current->right;
         if (is_left)
             parent->left = child;
         else
             parent->right = child;
-        bst_node_free(cur);
+
+        NODE_UNLOCK(current);
+        bst_node_free(current);
+        NODE_UNLOCK(parent);
         return 0;
     }
 
     // Two children: delegate to helper
-    delete_two_children(cur);
+    delete_two_children(current);
+    NODE_UNLOCK(current);
+    NODE_UNLOCK(parent);
     return 0;
 }
