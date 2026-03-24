@@ -16,12 +16,13 @@
 #include <errno.h>
 #include <stdlib.h>
 
+// Node allocation / deallocation
 
-//Node allocation / deallocation
-
-static bst_node_t *bst_node_create(int key, int value) {
+static bst_node_t *bst_node_create(int key, int value)
+{
     bst_node_t *node = (bst_node_t *)malloc(sizeof(*node));
-    if (node == NULL) {
+    if (node == NULL)
+    {
         return NULL;
     }
 
@@ -31,7 +32,8 @@ static bst_node_t *bst_node_create(int key, int value) {
     node->left = NULL;
     node->right = NULL;
 
-    if (pthread_mutex_init(&node->lock, NULL) != 0) {
+    if (pthread_mutex_init(&node->lock, NULL) != 0)
+    {
         free(node);
         return NULL;
     }
@@ -39,22 +41,26 @@ static bst_node_t *bst_node_create(int key, int value) {
     return node;
 }
 
-//Free a node that is being physically removed from the tree.
-static void bst_node_free(bst_node_t *node) {
+// Free a node that is being physically removed from the tree.
+static void bst_node_free(bst_node_t *node)
+{
     pthread_mutex_destroy(&node->lock);
     free(node);
 }
 
-//Tree init/destroy
+// Tree init/destroy
 
-bst_t *bst_init(void) {
+bst_t *bst_init(void)
+{
     bst_t *tree = (bst_t *)malloc(sizeof(*tree));
-    if (tree == NULL) {
+    if (tree == NULL)
+    {
         return NULL;
     }
 
     tree->root = NULL;
-    if (pthread_mutex_init(&tree->lock, NULL) != 0) {
+    if (pthread_mutex_init(&tree->lock, NULL) != 0)
+    {
         free(tree);
         return NULL;
     }
@@ -62,9 +68,11 @@ bst_t *bst_init(void) {
     return tree;
 }
 
-//Called after all threads have joined - no locking needed.
-static void bst_destroy_node(bst_node_t *node) {
-    if (node == NULL) {
+// Called after all threads have joined - no locking needed.
+static void bst_destroy_node(bst_node_t *node)
+{
+    if (node == NULL)
+    {
         return;
     }
 
@@ -74,8 +82,10 @@ static void bst_destroy_node(bst_node_t *node) {
     free(node);
 }
 
-void bst_destroy(bst_t *tree) {
-    if (tree == NULL) {
+void bst_destroy(bst_t *tree)
+{
+    if (tree == NULL)
+    {
         return;
     }
 
@@ -88,15 +98,19 @@ void bst_destroy(bst_t *tree) {
  * Insert a key-value pair. Returns 0 on success, -1 on duplicate key
  * or allocation failure.
  */
-int bst_insert(bst_t *tree, int key, int value) {
-    if (tree == NULL) {
+int bst_insert(bst_t *tree, int key, int value)
+{
+    if (tree == NULL)
+    {
         errno = EINVAL;
         return -1;
     }
 
-    if (tree->root == NULL) {
+    if (tree->root == NULL)
+    {
         bst_node_t *root = bst_node_create(key, value);
-        if (root == NULL) {
+        if (root == NULL)
+        {
             return -1;
         }
         tree->root = root;
@@ -105,15 +119,20 @@ int bst_insert(bst_t *tree, int key, int value) {
 
     bst_node_t *cur = tree->root;
 
-    while (1) {
-        if (key == cur->key) {
+    while (1)
+    {
+        if (key == cur->key)
+        {
             return -1;
         }
 
-        if (key < cur->key) {
-            if (cur->left == NULL) {
+        if (key < cur->key)
+        {
+            if (cur->left == NULL)
+            {
                 bst_node_t *node = bst_node_create(key, value);
-                if (node == NULL) {
+                if (node == NULL)
+                {
                     return -1;
                 }
                 cur->left = node;
@@ -121,10 +140,14 @@ int bst_insert(bst_t *tree, int key, int value) {
             }
             bst_node_t *next = cur->left;
             cur = next;
-        } else {
-            if (cur->right == NULL) {
+        }
+        else
+        {
+            if (cur->right == NULL)
+            {
                 bst_node_t *node = bst_node_create(key, value);
-                if (node == NULL) {
+                if (node == NULL)
+                {
                     return -1;
                 }
                 cur->right = node;
@@ -136,27 +159,33 @@ int bst_insert(bst_t *tree, int key, int value) {
     }
 }
 
-//Look up a key. Returns 0 and writes *value on success, -1 if not found.
-int bst_lookup(bst_t *tree, int key, int *value) {
-    if (tree == NULL || value == NULL) {
+// Look up a key. Returns 0 and writes *value on success, -1 if not found.
+int bst_lookup(bst_t *tree, int key, int *value)
+{
+    if (tree == NULL || value == NULL)
+    {
         errno = EINVAL;
         return -1;
     }
 
-    if (tree->root == NULL) {
+    if (tree->root == NULL)
+    {
         return -1;
     }
 
     bst_node_t *cur = tree->root;
 
-    while (1) {
-        if (key == cur->key) {
+    while (1)
+    {
+        if (key == cur->key)
+        {
             *value = cur->value;
             return 0;
         }
 
         bst_node_t *next = (key < cur->key) ? cur->left : cur->right;
-        if (next == NULL) {
+        if (next == NULL)
+        {
             return -1;
         }
 
@@ -171,11 +200,13 @@ int bst_lookup(bst_t *tree, int key, int *value) {
  * Finds the in-order successor (leftmost node in right subtree), copies
  * its key/value into cur, then removes the successor.
  */
-static void delete_two_children(bst_node_t *cur) {
+static void delete_two_children(bst_node_t *cur)
+{
     bst_node_t *succ_parent = cur;
     bst_node_t *succ = cur->right;
 
-    while (succ->left != NULL) {
+    while (succ->left != NULL)
+    {
         succ_parent = succ;
         succ = succ->left;
     }
@@ -185,78 +216,97 @@ static void delete_two_children(bst_node_t *cur) {
     cur->value = succ->value;
 
     /* Remove successor. Successor has at most a right child. */
-    if (succ_parent == cur) {
+    if (succ_parent == cur)
+    {
         succ_parent->right = succ->right;
-    } else {
+    }
+    else
+    {
         succ_parent->left = succ->right;
     }
 
     bst_node_free(succ);
 }
 
-//Delete a key from the BST. Returns 0 on success, -1 if key not found.
-int bst_delete(bst_t *tree, int key) {
-    if (tree == NULL) {
+// Delete a key from the BST. Returns 0 on success, -1 if key not found.
+int bst_delete(bst_t *tree, int key)
+{
+    if (tree == NULL)
+    {
         errno = EINVAL;
         return -1;
     }
 
-    if (tree->root == NULL) {
+    if (tree->root == NULL)
+    {
         return -1;
     }
 
     bst_node_t *cur = tree->root;
 
-    //Deleting the root node
-    if (cur->key == key) {
+    // Deleting the root node
+    if (cur->key == key)
+    {
         /* Leaf */
-        if (cur->left == NULL && cur->right == NULL) {
+        if (cur->left == NULL && cur->right == NULL)
+        {
             tree->root = NULL;
             bst_node_free(cur);
             return 0;
         }
 
-        //One child
-        if (cur->left == NULL || cur->right == NULL) {
+        // One child
+        if (cur->left == NULL || cur->right == NULL)
+        {
             tree->root = (cur->left != NULL) ? cur->left : cur->right;
             bst_node_free(cur);
             return 0;
         }
 
-        //Two children
+        // Two children
         delete_two_children(cur);
         return 0;
     }
 
-    //Step one level down from root so we have parent + cur.
+    // Step one level down from root so we have parent + cur.
     bst_node_t *parent = cur;
     int is_left;
 
-    if (key < cur->key) {
-        if (cur->left == NULL) {
+    if (key < cur->key)
+    {
+        if (cur->left == NULL)
+        {
             return -1;
         }
         cur = cur->left;
         is_left = 1;
-    } else {
-        if (cur->right == NULL) {
+    }
+    else
+    {
+        if (cur->right == NULL)
+        {
             return -1;
         }
         cur = cur->right;
         is_left = 0;
     }
 
-    while (cur->key != key) {
+    while (cur->key != key)
+    {
         bst_node_t *next;
-        if (key < cur->key) {
+        if (key < cur->key)
+        {
             next = cur->left;
             is_left = 1;
-        } else {
+        }
+        else
+        {
             next = cur->right;
             is_left = 0;
         }
 
-        if (next == NULL) {
+        if (next == NULL)
+        {
             return -1;
         }
 
@@ -264,24 +314,30 @@ int bst_delete(bst_t *tree, int key) {
         cur = next;
     }
 
-    //Leaf: remove node, relink parent to NULL
-    if (cur->left == NULL && cur->right == NULL) {
-        if (is_left) parent->left = NULL;
-        else         parent->right = NULL;
+    // Leaf: remove node, relink parent to NULL
+    if (cur->left == NULL && cur->right == NULL)
+    {
+        if (is_left)
+            parent->left = NULL;
+        else
+            parent->right = NULL;
         bst_node_free(cur);
         return 0;
     }
 
-    //One child: splice out cur, relink parent to cur's child
-    if (cur->left == NULL || cur->right == NULL) {
+    // One child: splice out cur, relink parent to cur's child
+    if (cur->left == NULL || cur->right == NULL)
+    {
         bst_node_t *child = (cur->left != NULL) ? cur->left : cur->right;
-        if (is_left) parent->left = child;
-        else         parent->right = child;
+        if (is_left)
+            parent->left = child;
+        else
+            parent->right = child;
         bst_node_free(cur);
         return 0;
     }
 
-    //Two children: delegate to helper
+    // Two children: delegate to helper
     delete_two_children(cur);
     return 0;
 }
