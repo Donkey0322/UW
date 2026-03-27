@@ -554,36 +554,10 @@ int remove_map(uint addr)
     if (current == 0)
         return FAILED;
 
-    int should_free_pages = 1;
-    struct mmap_region *parent_mmap;
-    uint offset;
-
-    // child unmapping shared map should NOT free the physical pages
-    if ((current->flags & MAP_SHARED) && proc->parent)
+    // write back to file if file-backed and MAP_SHARED
+    if (!(current->flags & MAP_ANONYMOUS) && (current->flags & MAP_SHARED) && current->f)
     {
-        parent_mmap = proc->parent->mmap_head;
-        while (parent_mmap)
-        {
-            if (parent_mmap->addr == current->addr &&
-                parent_mmap->length == current->length &&
-                parent_mmap->flags == current->flags)
-            {
-                if (parent_mmap->refcnt > 0)
-                    parent_mmap->refcnt--;
-                should_free_pages = 0;
-                break;
-            }
-            parent_mmap = parent_mmap->next;
-        }
-    }
-
-    // write back only if this process is the owner who actually frees pages
-    if (should_free_pages &&
-        !(current->flags & MAP_ANONYMOUS) &&
-        (current->flags & MAP_SHARED) &&
-        current->f)
-    {
-        offset = 0;
+        int offset = 0;
         for (va = current->addr; va < current->addr + PGROUNDUP(current->length); va += PGSIZE)
         {
             pa = get_physical_page(proc, va, &pte);
@@ -603,18 +577,18 @@ int remove_map(uint addr)
         }
     }
 
-    // remove this process's mappings
+    // free all physical pages
     for (va = current->addr; va < current->addr + PGROUNDUP(current->length); va += PGSIZE)
     {
         pa = get_physical_page(proc, va, &pte);
         if (pa != 0)
         {
-            if (should_free_pages)
-                kfree(P2V(pa));
+            kfree(P2V(pa));
             *pte = 0;
         }
     }
 
+    // flush TLB
     lcr3(V2P(proc->pgdir)); // flush TLB
 
     // remove from linked list
