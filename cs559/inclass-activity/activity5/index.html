@@ -1,0 +1,103 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Simple Skeleton Page</title>
+    <style>
+        body {
+            background-color: #f0f0f0; /* Light gray background */
+            margin: 0;
+            padding: 20px;
+            font-family: sans-serif;
+            display: flex;
+            justify-content: center;
+        }
+
+        .container {
+            background-color: #ffffff; /* White box */
+            width: 100%;
+            max-width: 700px; /* Max width constraint */
+            padding: 40px;
+            border-radius: 15px; /* Rounded corners */
+            box-shadow: 0 4px 6px rgba(0,0,0,0.1);
+            box-sizing: border-box;
+        }
+
+        canvas {
+            border: 1px solid #aaa;
+            width: 100%;
+            height: 400px;
+            display: block;
+            margin: 20px 0;
+            background-color: #ccc;
+        }
+
+        p {
+            line-height: 1.6;
+            color: #333;
+        }
+    </style>
+    <script type="importmap">
+      {
+          "imports": {
+              "three": "https://unpkg.com/three@0.180.0/build/three.module.js",
+              "three/addons/": "https://unpkg.com/three@0.180.0/examples/jsm/",
+              "three/": "https://unpkg.com/three@0.180.0/"
+          }
+      }
+    </script>
+</head>
+<body>
+
+    <div class="container">
+        <h1>In-Class Activity 5</h1>
+        
+        <p>This is an "In-Class" activity. It is designed so that you should have no problem completing it within the class time (it shouldn't take more than 30 minutes).</p>
+
+        <p>The purpose of this activity is to give you some practice with programming with three.js.</p>
+
+        <p>You need to both submit the survey <b>and</b> turn the assignment in on GitHub. Inside the survey there is a GitHub classroom link. Don't forget to submit the Survey!</p>
+
+        <p>Remember: the GitHub classroom link will create your repo and invite you to it. <b>You must accept the invitation to your repo.</b> (You will get an Repository Access Issue error until you do. Once you've accepted your invitation, clone your repo and get to work!</p>
+
+        <p>Edit the file <a href="ic.js">ic.js</a>. Make sure your program works. And when you are done, commit and push it back to GitHub. Make sure you turn in the survey (you can submit the survey before you turn in the program!).</p>
+
+        <p>Your job: Write a three.js program that shows 4 squares. Each square should have an arrow pointing in a different direction: up, down, left right. You must make the arrow by applying the texture that is provided in `ic5.png`. You will need to adapt the texture coordinates appropriately to make the different arrow directions.</p>
+
+        <ul>
+            <li>You may use a `MeshBasicMaterial` or, use a fancier material and lighting.</li>
+            <li>You will want to define your own geometry so you have control over the texture coordinates.</li>
+            <li>Textures load asynchronosly. While you can use the texture before it is loaded, if you draw the texture before it is loaded, it will just be black. You will want to draw after the texture is loaded. (I used an "await" to get make sure that the texture is loaded before drawing).</li>
+            <li>Try making the different directions of arrows by using the same geometry, but changing the texture coordinates.</li>
+        </ul>
+
+        <p></p>
+
+        <canvas id="myCanvas" height="400" width="600"></canvas>
+        <script src="ic.js" type="module" defer></script>
+
+        <p>Edit the file <a href="ic.js">ic.js</a>.</p>
+
+        <p>Don't forget to save your work, commit it, and push it to GitHub. And to submit the survey on Canvas (if you didn't when you get the Classroom Assignment).</p>
+
+        <p>This activity is due at the end of class. We will accept late assignments until Friday, March 27. To turn it in, you must submit the survey, commit your work, and push it to GitHub.</p>
+
+        <p>You will get full credit for this assignment if you turn in the survey and make at least one push to the repository. We care that you try to figure this out yourself to check your knowledge. If we wanted an answer, we can ask an AI. (We would rather you try to figure it out yourself, and realize that you need to understand the workbook better, than to ask an AI to make a fancy version).</p>
+
+        <p>Here is a picture of my solution:</p>
+        <img src="ic5-solution.png" width="300px"/>
+
+        <p>Hints (don't read this unless you're stuck):</p>
+        <ol>
+            <li>Start by making a square. You'll need to make a BufferGeometry and give the positions. Make sure you can see a white square.</li>
+            <li>Put the texture on the square. I started by showing the whole texture just to make sure things worked. You'll need texture coordinates, and you'll need to set the map.</li>
+            <li>Adjust to the texture coordinates to show just the arrow.</li>
+            <li>Make multiple squares in different places, Adjust the texture coordinates on each.</li>
+        </ol>
+
+    </div>
+
+
+</body>
+</html>
