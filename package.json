@@ -1,0 +1,17 @@
+{
+    "name": "cs559-workbook4",
+    "version": "1.0.0",
+    "description": "CS 559 Workbook 4",
+    "scripts": {
+        "format": "prettier --write \"for_students/**/*.{js,ts}\"",
+        "format:check": "prettier --check \"for_students/**/*.{js,ts}\"",
+        "type-check": "tsc --noEmit",
+        "type-check:watch": "tsc --noEmit --watch",
+        "build": "node scripts/build.js"
+    },
+    "devDependencies": {
+        "@types/node": "^20.11.0",
+        "prettier": "^3.8.1",
+        "typescript": "^5.3.3"
+    }
+}
