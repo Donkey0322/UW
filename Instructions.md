@@ -74,6 +74,7 @@ Imagine we do not have xattrs. If an application wants to attach custom metadata
 
 1. **Modify the inode layout directly:** The developer must define a new field in the inode for their own metadata. The maintainability of this method is poor. Developers must maintain their own fork of the file system. Since each file system may have its own inode implementation, if the application needs to run on multiple file systems, the developer must maintain multiple kernel forks.
 2. **Store metadata in the file's data blocks:** This is also a bad idea. Imagine SELinux storing its security context inside your C source file. Because the security context is now in a data block, it will be read normally by a standard `read()` system call. This means the metadata is visible to the C compiler. Since the C compiler does not recognize it, the moment you compile, it will throw a syntax error and your file is corrupted.
+3. **Store metadata in some other file:** This is another bad idea, because if the file moves, is renamed, deleted, or recreated, the metadata must be kept up to date.
 
 Without a specialized mechanism, an application lacks a **transparent** (does not need to care about the underlying file system), **flexible** (can store custom data), and **correct** (does not corrupt file data) way to store its own metadata. 
 
