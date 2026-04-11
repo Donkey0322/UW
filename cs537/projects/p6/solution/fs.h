@@ -21,19 +21,34 @@ struct superblock
   uint bmapstart;  // Block number of first free map block
 };
 
-#define NDIRECT 12
+#define XATTRMAXKEY 8
+#define XATTRMAXVAL BSIZE
+#define XATTRN 32
+
+#define NDIRECT 11
+#define NXADDR 1
 #define NINDIRECT (BSIZE / sizeof(uint))
 #define MAXFILE (NDIRECT + NINDIRECT)
+
+#define XATTRBLOCK (NDIRECT)
+#define INDIRECTBLOCK (NDIRECT + NXADDR)
+
+struct xattrent
+{
+  char key[XATTRMAXKEY];
+  uint size;
+  uint blockno;
+};
 
 // On-disk inode structure
 struct dinode
 {
-  short type;              // File type
-  short major;             // Major device number (T_DEV only)
-  short minor;             // Minor device number (T_DEV only)
-  short nlink;             // Number of links to inode in file system
-  uint size;               // Size of file (bytes)
-  uint addrs[NDIRECT + 1]; // Data block addresses
+  short type;                       // File type
+  short major;                      // Major device number (T_DEV only)
+  short minor;                      // Minor device number (T_DEV only)
+  short nlink;                      // Number of links to inode in file system
+  uint size;                        // Size of file (bytes)
+  uint addrs[NDIRECT + NXADDR + 1]; // Data block addresses
 };
 
 // Inodes per block.

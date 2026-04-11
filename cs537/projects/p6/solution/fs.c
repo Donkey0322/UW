@@ -376,8 +376,7 @@ void iunlockput(struct inode *ip)
 
 // Return the disk block address of the nth block in inode ip.
 // If there is no such block, bmap allocates one.
-static uint
-bmap(struct inode *ip, uint bn)
+static uint bmap(struct inode *ip, uint bn)
 {
   uint addr, *a;
   struct buf *bp;
@@ -393,8 +392,8 @@ bmap(struct inode *ip, uint bn)
   if (bn < NINDIRECT)
   {
     // Load indirect block, allocating if necessary.
-    if ((addr = ip->addrs[NDIRECT]) == 0)
-      ip->addrs[NDIRECT] = addr = balloc(ip->dev);
+    if ((addr = ip->addrs[INDIRECTBLOCK]) == 0)
+      ip->addrs[INDIRECTBLOCK] = addr = balloc(ip->dev);
     bp = bread(ip->dev, addr);
     a = (uint *)bp->data;
     if ((addr = a[bn]) == 0)
@@ -414,8 +413,7 @@ bmap(struct inode *ip, uint bn)
 // to it (no directory entries referring to it)
 // and has no in-memory reference to it (is
 // not an open file or current directory).
-static void
-itrunc(struct inode *ip)
+static void itrunc(struct inode *ip)
 {
   int i, j;
   struct buf *bp;
@@ -430,9 +428,31 @@ itrunc(struct inode *ip)
     }
   }
 
-  if (ip->addrs[NDIRECT])
+  // free xattr directory block and all xattr value blocks
+  if (ip->addrs[XATTRBLOCK])
   {
-    bp = bread(ip->dev, ip->addrs[NDIRECT]);
+    struct xattrent *xentry;
+
+    bp = bread(ip->dev, ip->addrs[XATTRBLOCK]);
+    xentry = (struct xattrent *)bp->data;
+
+    for (i = 0; i < XATTRN; i++)
+    {
+      if (xentry[i].key[0] != 0 && xentry[i].blockno != 0)
+      {
+        bfree(ip->dev, xentry[i].blockno);
+      }
+    }
+
+    brelse(bp);
+    bfree(ip->dev, ip->addrs[XATTRBLOCK]);
+    ip->addrs[XATTRBLOCK] = 0;
+  }
+
+  // free indirect data blocks
+  if (ip->addrs[INDIRECTBLOCK])
+  {
+    bp = bread(ip->dev, ip->addrs[INDIRECTBLOCK]);
     a = (uint *)bp->data;
     for (j = 0; j < NINDIRECT; j++)
     {
@@ -440,8 +460,8 @@ itrunc(struct inode *ip)
         bfree(ip->dev, a[j]);
     }
     brelse(bp);
-    bfree(ip->dev, ip->addrs[NDIRECT]);
-    ip->addrs[NDIRECT] = 0;
+    bfree(ip->dev, ip->addrs[INDIRECTBLOCK]);
+    ip->addrs[INDIRECTBLOCK] = 0;
   }
 
   ip->size = 0;
@@ -712,6 +732,40 @@ nameiparent(char *path, char *name)
 //   - Empty slot is marked by an empty key string.
 int xattr_find(struct inode *ip, const char *key)
 {
+  struct buf *bp;
+  struct xattrent *xentry;
+  int i;
+
+  if (ip->addrs[XATTRBLOCK] == 0)
+    return -1;
+
+  bp = bread(ip->dev, ip->addrs[XATTRBLOCK]);
+  xentry = (struct xattrent *)bp->data;
+
+  for (i = 0; i < XATTRN; i++)
+  {
+    // find empty slot
+    if (key == 0)
+    {
+      if (xentry[i].key[0] == 0)
+      {
+        brelse(bp);
+        return i * sizeof(struct xattrent);
+      }
+    }
+    else
+    {
+      // find matching key
+      if (xentry[i].key[0] != 0 &&
+          strncmp(xentry[i].key, key, XATTRMAXKEY) == 0)
+      {
+        brelse(bp);
+        return i * sizeof(struct xattrent);
+      }
+    }
+  }
+
+  brelse(bp);
   return -1;
 }
 
@@ -734,7 +788,59 @@ int xattr_find(struct inode *ip, const char *key)
 //   - The caller holds the ilock on `ip`.
 int xattr_get(struct inode *ip, const char *key, void *val, uint capacity)
 {
-  return -1;
+  struct buf *bp;
+  struct buf *vbp;
+  struct xattrent *xentry;
+  int off;
+  uint size;
+
+  if (ip == 0 || key == 0)
+    return -1;
+
+  if (capacity > 0 && val == 0)
+    return -1;
+
+  off = xattr_find(ip, key);
+  if (off < 0)
+    return -1;
+
+  bp = bread(ip->dev, ip->addrs[XATTRBLOCK]);
+  xentry = (struct xattrent *)bp->data;
+  int index = off / sizeof(struct xattrent);
+  size = xentry[index].size;
+
+  // size query mode
+  if (capacity == 0)
+  {
+    brelse(bp);
+    return size;
+  }
+
+  if (capacity < size)
+  {
+    brelse(bp);
+    return -1;
+  }
+
+  // if size == 0, return 0 directly without reading value block
+  if (size == 0)
+  {
+    brelse(bp);
+    return 0;
+  }
+
+  if (xentry[index].blockno == 0)
+  {
+    brelse(bp);
+    return -1;
+  }
+
+  vbp = bread(ip->dev, xentry[index].blockno);
+  memmove(val, vbp->data, size);
+  brelse(vbp);
+  brelse(bp);
+
+  return size;
 }
 
 // Given an inode, xattr key, value, and size (of value), updates or creates an xattr entry.
@@ -758,7 +864,137 @@ int xattr_get(struct inode *ip, const char *key, void *val, uint capacity)
 //   - Removed entries are represented by an empty string key.
 int xattr_set(struct inode *ip, const char *key, const void *val, uint size)
 {
-  return -1;
+  struct buf *bp;
+  struct buf *vbp;
+  struct xattrent *xentry;
+  int index;
+  uint new_blockno;
+
+  if (ip == 0 || key == 0)
+    return -1;
+
+  if (strlen(key) == 0 || strlen(key) > XATTRMAXKEY)
+    return -1;
+
+  if (size > BSIZE)
+    return -1;
+
+  if (size > 0 && val == 0)
+    return -1;
+
+  // ensure xattr directory block exists
+  if (ip->addrs[XATTRBLOCK] == 0)
+  {
+    uint b;
+    struct buf *init_bp;
+
+    b = balloc(ip->dev);
+
+    // initialize block
+    init_bp = bread(ip->dev, b);
+    memset(init_bp->data, 0, BSIZE);
+    log_write(init_bp);
+    brelse(init_bp);
+
+    ip->addrs[XATTRBLOCK] = b;
+    iupdate(ip);
+  }
+
+  // check if key exists (before bread)
+  int off = xattr_find(ip, key);
+
+  // now bread to avoid nested bread deadlock
+  bp = bread(ip->dev, ip->addrs[XATTRBLOCK]);
+  xentry = (struct xattrent *)bp->data;
+
+  // case 1/2: key exists
+  if (off >= 0)
+  {
+    index = off / sizeof(struct xattrent);
+
+    // truncate value block
+    if (size == 0)
+    {
+      if (xentry[index].blockno != 0)
+      {
+        bfree(ip->dev, xentry[index].blockno);
+      }
+      xentry[index].size = 0;
+      xentry[index].blockno = 0;
+      log_write(bp);
+      brelse(bp);
+      return 0;
+    }
+
+    // allocate new block
+    new_blockno = balloc(ip->dev);
+
+    vbp = bread(ip->dev, new_blockno);
+    memset(vbp->data, 0, BSIZE);
+    memmove(vbp->data, val, size);
+    log_write(vbp);
+    brelse(vbp);
+
+    // free old block
+    if (xentry[index].blockno != 0)
+    {
+      bfree(ip->dev, xentry[index].blockno);
+    }
+
+    xentry[index].size = size;
+    xentry[index].blockno = new_blockno;
+    log_write(bp);
+    brelse(bp);
+    return 0;
+  }
+
+  // case 3/4: key does not exist → find empty slot
+  // cannot call xattr_find because it will deadlock
+  int empty_index = -1;
+  for (int i = 0; i < XATTRN; i++)
+  {
+    if (xentry[i].key[0] == 0)
+    {
+      empty_index = i;
+      break;
+    }
+  }
+
+  if (empty_index < 0)
+  {
+    brelse(bp);
+    return -1;
+  }
+
+  // write key (clear first to avoid garbage)
+  memset(xentry[empty_index].key, 0, XATTRMAXKEY);
+  memmove(xentry[empty_index].key, key, strlen(key));
+
+  // create empty value
+  if (size == 0)
+  {
+    xentry[empty_index].size = 0;
+    xentry[empty_index].blockno = 0;
+    log_write(bp);
+    brelse(bp);
+    return 0;
+  }
+
+  // allocate value block
+  new_blockno = balloc(ip->dev);
+
+  vbp = bread(ip->dev, new_blockno);
+  memset(vbp->data, 0, BSIZE);
+  memmove(vbp->data, val, size);
+  log_write(vbp);
+  brelse(vbp);
+
+  xentry[empty_index].size = size;
+  xentry[empty_index].blockno = new_blockno;
+  log_write(bp);
+  brelse(bp);
+
+  return 0;
 }
 
 // Given an inode and xattr key, deletes the corresponding xattr entry.
@@ -777,7 +1013,31 @@ int xattr_set(struct inode *ip, const char *key, const void *val, uint size)
 //     because it modifies disk blocks.
 int xattr_del(struct inode *ip, const char *key)
 {
-  return -1;
+  struct buf *bp;
+  struct xattrent *xentry;
+
+  if (ip == 0 || key == 0)
+    return -1;
+
+  if (ip->addrs[XATTRBLOCK] == 0)
+    return -1;
+
+  int off = xattr_find(ip, key);
+  if (off < 0)
+    return -1;
+
+  bp = bread(ip->dev, ip->addrs[XATTRBLOCK]);
+  xentry = (struct xattrent *)bp->data;
+  int index = off / sizeof(struct xattrent);
+
+  if (xentry[index].blockno != 0)
+    bfree(ip->dev, xentry[index].blockno);
+
+  memset(&xentry[index], 0, sizeof(struct xattrent));
+  log_write(bp);
+  brelse(bp);
+
+  return 0;
 }
 
 // Retrieves a list of all valid extended attributes keys for a given inode,
@@ -796,9 +1056,55 @@ int xattr_del(struct inode *ip, const char *key)
 //   - A removed or unused entry is indicated by an empty key string (key[0] == 0).
 int xattr_list(struct inode *ip, char *list, uint capacity)
 {
-  return -1;
-}
+  struct buf *bp;
+  struct xattrent *xentry;
+  char *cursor;
 
+  if (ip == 0)
+    return -1;
+
+  if (capacity > 0 && list == 0)
+    return -1;
+
+  if (ip->addrs[XATTRBLOCK] == 0)
+    return 0;
+
+  bp = bread(ip->dev, ip->addrs[XATTRBLOCK]);
+  xentry = (struct xattrent *)bp->data;
+
+  int total = 0;
+  for (int i = 0; i < XATTRN; i++)
+  {
+    if (xentry[i].key[0] != 0)
+      total += strlen(xentry[i].key) + 1;
+  }
+
+  if (capacity == 0)
+  {
+    brelse(bp);
+    return total;
+  }
+
+  if (capacity < total)
+  {
+    brelse(bp);
+    return -1;
+  }
+
+  cursor = list;
+  for (int i = 0; i < XATTRN; i++)
+  {
+    if (xentry[i].key[0] != 0)
+    {
+      int len = strlen(xentry[i].key) + 1;
+      memmove(cursor, xentry[i].key, len);
+      cursor += len;
+    }
+  }
+
+  brelse(bp);
+  return total;
+}
 // ============= xattr implementation ends here ==================
 
 // Forensic system call to count used blocks
@@ -810,5 +1116,21 @@ int xattr_list(struct inode *ip, char *list, uint capacity)
 //   - Only one file system and only one disk.
 int bcountused()
 {
-  return 0;
+  int b, bi, used;
+  struct buf *bp;
+
+  used = 0;
+
+  for (b = 0; b < sb.size; b += BPB)
+  {
+    bp = bread(ROOTDEV, BBLOCK(b, sb));
+    for (bi = 0; bi < BPB && b + bi < sb.size; bi++)
+    {
+      if (bp->data[bi / 8] & (1 << (bi % 8)))
+        used++;
+    }
+    brelse(bp);
+  }
+
+  return used;
 }

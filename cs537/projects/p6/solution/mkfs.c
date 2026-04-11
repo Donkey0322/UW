@@ -283,15 +283,15 @@ void iappend(uint inum, void *xp, int n)
     }
     else
     {
-      if (xint(din.addrs[NDIRECT]) == 0)
+      if (xint(din.addrs[INDIRECTBLOCK]) == 0)
       {
-        din.addrs[NDIRECT] = xint(freeblock++);
+        din.addrs[INDIRECTBLOCK] = xint(freeblock++);
       }
-      rsect(xint(din.addrs[NDIRECT]), (char *)indirect);
+      rsect(xint(din.addrs[INDIRECTBLOCK]), (char *)indirect);
       if (indirect[fbn - NDIRECT] == 0)
       {
         indirect[fbn - NDIRECT] = xint(freeblock++);
-        wsect(xint(din.addrs[NDIRECT]), (char *)indirect);
+        wsect(xint(din.addrs[INDIRECTBLOCK]), (char *)indirect);
       }
       x = xint(indirect[fbn - NDIRECT]);
     }
