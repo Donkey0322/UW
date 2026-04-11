@@ -99,6 +99,11 @@ extern int sys_unlink(void);
 extern int sys_wait(void);
 extern int sys_write(void);
 extern int sys_uptime(void);
+extern int sys_fgetxattr(void);
+extern int sys_fsetxattr(void);
+extern int sys_fremovexattr(void);
+extern int sys_flistxattr(void);
+extern int sys_countusedb(void);
 
 static int (*syscalls[])(void) = {
     [SYS_fork] sys_fork,
@@ -122,6 +127,11 @@ static int (*syscalls[])(void) = {
     [SYS_link] sys_link,
     [SYS_mkdir] sys_mkdir,
     [SYS_close] sys_close,
+    [SYS_fgetxattr] sys_fgetxattr,
+    [SYS_fsetxattr] sys_fsetxattr,
+    [SYS_fremovexattr] sys_fremovexattr,
+    [SYS_flistxattr] sys_flistxattr,
+    [SYS_countusedb] sys_countusedb,
 };
 
 void syscall(void)

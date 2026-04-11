@@ -52,6 +52,12 @@ struct inode *nameiparent(char *, char *);
 int readi(struct inode *, char *, uint, uint);
 void stati(struct inode *, struct stat *);
 int writei(struct inode *, char *, uint, uint);
+int xattr_find(struct inode *, const char *);
+int xattr_get(struct inode *, const char *, void *, uint);
+int xattr_set(struct inode *, const char *, const void *, uint);
+int xattr_del(struct inode *, const char *);
+int xattr_list(struct inode *, char *, uint);
+int bcountused(void);
 
 // ide.c
 void ideinit(void);

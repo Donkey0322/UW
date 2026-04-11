@@ -455,3 +455,173 @@ int sys_pipe(void)
   fd[1] = fd1;
   return 0;
 }
+
+int sys_fgetxattr(void)
+{
+  struct file *f;
+  char *key;
+  char *val;
+  int capacity;
+
+  if (argfd(0, 0, &f) < 0)
+    return -1;
+  if (argint(3, &capacity) < 0)
+    return -1;
+  if (argint(1, (int *)&key) < 0)
+    return -1;
+  if (capacity > 0)
+  {
+    if (argptr(2, &val, capacity) < 0)
+      return -1;
+  }
+  else
+  {
+    if (argint(2, (int *)&val) < 0)
+      return -1;
+  }
+
+  if (key == 0)
+    return -1;
+  if (strlen(key) == 0 || strlen(key) > XATTRMAXKEY)
+    return -1;
+  if (!f->readable)
+    return -1;
+  if (capacity > 0 && val == 0)
+    return -1;
+
+  ilock(f->ip);
+  capacity = xattr_get(f->ip, key, val, capacity);
+  iunlock(f->ip);
+
+  return capacity;
+}
+
+int sys_fsetxattr(void)
+{
+  struct file *f;
+  char *key;
+  char *val;
+  int size;
+  int flags;
+  int ret;
+  int existed;
+
+  if (argfd(0, 0, &f) < 0)
+    return -1;
+  if (argint(3, &size) < 0)
+    return -1;
+  if (argint(4, &flags) < 0)
+    return -1;
+  if (argint(1, (int *)&key) < 0)
+    return -1;
+  if (size > 0)
+  {
+    if (argptr(2, &val, size) < 0)
+      return -1;
+  }
+  else
+  {
+    if (argint(2, (int *)&val) < 0)
+      return -1;
+  }
+
+  if (key == 0)
+    return -1;
+  if (strlen(key) == 0 || strlen(key) > XATTRMAXKEY)
+    return -1;
+  if (!f->writable)
+    return -1;
+  if (size > 0 && val == 0)
+    return -1;
+  if (size > BSIZE)
+    return -1;
+  if (flags != 0 && flags != XATTR_CREATE && flags != XATTR_REPLACE)
+    return -1;
+
+  begin_op();
+  ilock(f->ip);
+
+  existed = (xattr_find(f->ip, key) >= 0);
+
+  if ((flags == XATTR_CREATE && existed) ||
+      (flags == XATTR_REPLACE && !existed))
+  {
+    iunlock(f->ip);
+    end_op();
+    return -1;
+  }
+
+  ret = xattr_set(f->ip, key, val, size);
+
+  iunlock(f->ip);
+  end_op();
+
+  return ret;
+}
+
+int sys_fremovexattr(void)
+{
+  struct file *f;
+  char *key;
+  int ret;
+
+  if (argfd(0, 0, &f) < 0)
+    return -1;
+  if (argint(1, (int *)&key) < 0)
+    return -1;
+
+  if (key == 0)
+    return -1;
+  if (strlen(key) == 0 || strlen(key) > XATTRMAXKEY)
+    return -1;
+  if (!f->writable)
+    return -1;
+
+  begin_op();
+  ilock(f->ip);
+  ret = xattr_del(f->ip, key);
+  iunlock(f->ip);
+  end_op();
+
+  return ret;
+}
+
+int sys_flistxattr(void)
+{
+  struct file *f;
+  char *list;
+  int capacity;
+  int ret;
+
+  if (argfd(0, 0, &f) < 0)
+    return -1;
+  if (argint(2, &capacity) < 0)
+    return -1;
+
+  if (capacity > 0)
+  {
+    if (argptr(1, &list, capacity) < 0)
+      return -1;
+  }
+  else
+  {
+    if (argint(1, (int *)&list) < 0)
+      return -1;
+  }
+
+  if (!f->readable)
+    return -1;
+  if (capacity > 0 && list == 0)
+    return -1;
+
+  ilock(f->ip);
+  ret = xattr_list(f->ip, list, capacity);
+  iunlock(f->ip);
+
+  return ret;
+}
+
+int sys_countusedb(void)
+{
+  return bcountused();
+}
