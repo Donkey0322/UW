@@ -1,0 +1,127 @@
+<!DOCTYPE html>
+<html>
+    
+<!-- CS559 Workbook Pages - page content &copy; 2026, Michael Gleicher -->
+<!-- This page is part of a Workbook developed for the 
+    CS559 Computer Graphics Class at the University of Wisconsin
+    https://graphics.cs.wisc.edu/Courses/559-sp2026/ -->
+    <head>
+	<meta name="generator" content="Hugo 0.160.0">
+        <meta charset="UTF-8">
+        <link rel="stylesheet" href="./css/workbook.css">
+        
+        <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/katex@0.16.9/dist/katex.min.css" integrity="sha384-n8MVd4RsNIU0tAv4ct0nTaAbDJwPJzDEaqSD1odI+WdtXRGWt2kTvGFasHpSy3SV" crossorigin="anonymous">
+        
+        
+        <script type="importmap">
+    {
+  "imports": {
+    "CS559-Framework/": "/libs/CS559-Framework/",
+    "CS559/": "/libs/CS559/",
+    "examples/": "/examples/",
+    "three": "https://unpkg.com/three@0.180.0/build/three.module.js",
+    "three/": "https://unpkg.com/three@0.180.0/",
+    "three/addons/": "https://unpkg.com/three@0.180.0/examples/jsm/"
+  }
+}
+        </script>
+        
+        <script src="./js/resizeIFrames.js"></script>
+    </head>
+    <body>
+        <div class="container container--outer"><div class="maincolumn">
+
+
+<main class="main list" role="main">
+	<header class="main__header">
+		<h1 class="main__title">Workbook 6: Efficiency, Hardware and Shaders</h1>
+	</header>
+	<div class="content main__content clearfix"><h2 id="in-class-activity-6">In-Class Activity 6</h2>
+<p>This is an <strong>In-Class</strong> activity. It is designed so that you should have no problem completing it within the class time (it shouldn&rsquo;t take more than 30 minutes).</p>
+<p>The purpose of this activity is to give you some practice with programming with three.js. In particular, to look at how the fancier texture and lighting works.</p>
+<p>You need to both submit the survey <strong>and</strong> turn the assignment in on GitHub. Inside the survey there is a GitHub Classroom link. Don&rsquo;t forget to submit the survey!</p>
+<p>Remember: the GitHub Classroom link will create your repo and invite you to it. <strong>You must accept the invitation to your repo.</strong> (You will get a Repository Access Issue error until you do. Once you&rsquo;ve accepted your invitation, clone your repo and get to work!)</p>
+<p>Edit the file <a href="ica6.js"><code>ica6.js</code></a>. Make sure your program works. When you are done, commit and push it back to GitHub. You can submit the survey before you turn in the program.</p>
+<p>Here is a simple scene - with an environment map:
+<div style="border: 2px solid black; padding: 0px 5px 0px 5px; margin: 0; border-radius: 5px; display: inline-block; min-width: 100%;">
+    <a href="./ica6.html" class="boxtitlelink">ica6.html</a><span> | </span><a href="./ica6.js" class="boxtitlelink">ica6.js</a><iframe
+        title="ica6.html"
+        src="./ica6.html"
+        class="includebox includebox-standard"
+        width="100%"
+        height="100%"
+        scrolling="no"
+        frameborder="0"
+    ></iframe>
+</div>
+</p>
+<p><strong>Your job:</strong> First, look at the scene with <del>a single sphere</del> two spheres. There are no lights - the scene is using the environment map as the light source, and one of three&rsquo;s fancier lighting models. Convince yourself that the light really is coming from the environment. You might want to swap the environment map (see below).</p>
+<p>I used a texture that has multiple maps
+(<a href="./models/ambientcg/metalplates001/baseColor.jpg" class="for_students">color</a>
+,
+<a href="./models/ambientcg/metalplates001/normal.jpg" class="for_students">normal</a>
+,
+<a href="./models/ambientcg/metalplates001/roughness.jpg" class="for_students">roughness</a>
+,
+<a href="./models/ambientcg/metalplates001/metalness.jpg" class="for_students">metalness</a>
+)
+that I got from <a href="https://ambientcg.com/view?id=MetalPlates003">AmbientCG</a>. I added that to a sphere as an example.</p>
+<p>Now, it&rsquo;s your turn. Try making some more interesting object. Do something that makes use of the fancier lighting effects - that uses the environment map. You should add something that is at least a little reflective. Use this as a chance to experiment with the different parameters of the lighting models. Use it as a chance to try different kinds of maps. Use it as a chance to try different shapes.</p>
+<p>You can add textures. I am not providing them. If you want to add a texture, you can. If you want to add a model, you can (please keep it small). If you add a file, don&rsquo;t forget to add it to your repo.</p>
+<p>Edit the file <a href="ica6.js"><code>ica6.js</code></a>. You may add texture/model files if you like.</p>
+<p>Don&rsquo;t forget to save your work, commit it, and push it to GitHub. And to submit the survey on Canvas (if you didn&rsquo;t when you got the Classroom Assignment).</p>
+<p>This activity is due at the end of class. Late assignments will be accepted until Friday, April 17. To turn it in, you must submit the survey, commit your work, and push it to GitHub.</p>
+<p>You will get full credit for this assignment if you turn in the survey and make at least one push to the repository. We care that you try to figure this out yourself to check your knowledge. If we wanted an answer, we could ask an AI. (We would rather you try to figure it out yourself, and realize that you need to understand the workbook better, than to ask an AI to make a fancy version.)</p>
+<h2 id="other-environment-maps">Other Environment Maps</h2>
+<p>I have included some environment maps from <a href="https://ambientcg.com/list?type=hdri%2Chdri-element&amp;sort=popular">AmbientCG</a>. You can switch to try a different one. But please don&rsquo;t add another environment map (they are big and take up space). You just need to change the file name in the code.</p>
+<ul>
+<li><a href="./textures/envmaps/indoorenvironment13.exr" class="for_students">/textures/envmaps/indoorenvironment13.exr</a>
+</li>
+<li><a href="./textures/envmaps/daysky.exr" class="for_students">/textures/envmaps/daysky.exr</a>
+</li>
+<li><a href="./textures/envmaps/campfire.exr" class="for_students">/textures/envmaps/campfire.exr</a>
+</li>
+</ul>
+</div>
+</main>
+
+                </div>
+                    <div class="sidebar">
+<h2 class="Side_Title">Workbook 6: Efficiency, Hardware and Shaders</h2>
+<p class="Side__Note">Pages:</p>
+<ul class="Side__List">
+    <li class="Side__Item Side__Selected">Index (IC06: Texture Experiment) </li>
+</ul>
+</div>
+</div>
+<a id="localstore-json-file"href="./wb_localstore_save.json"></a>
+<script>
+     
+async function checkRootFile() {
+  try {
+    const response = await fetch('/wb_localstore_save.json', { method: 'HEAD' });
+    
+    if (!response.ok) {
+      throw new Error('File not found at root');
+    }
+  } catch (error) {
+    alert('Configuration Error: The file "wb_localstore_save.json" must be located at the root of the domain. Make sure that you are running your server from the Workbook directory.');
+    console.error('Root check failed:', error);
+  }
+}
+checkRootFile();
+     
+        const WORKBOOK_CONFIG = {
+            localstorename: "wbsp26",  
+            workbookId: "wbsp26_06",  
+            pageId:     "np",            
+            savefilename: "wb_localstore_save.json",
+            savefilepath: "\/wb_localstore_save.json", 
+            sheetsURL: "https:\/\/script.google.com\/a\/macros\/wisc.edu\/s\/AKfycbzHki6o6swxZjbpZ4sYVMT5fqEjsPJtQJG440ouFr-pRy-q9Il4loO3Y9sP4tUsfFxSYg\/exec",
+            bookname2char: "06",
+            pageType: "\u003cnil\u003e",
+            solution: false
+        };
+</script><script src="./js/localstore.js"></script><script src="./js/check-protocol.js"></script>
+    </body>
+</html>
