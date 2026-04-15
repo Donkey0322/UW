@@ -14,39 +14,198 @@ import * as InputHelpers from "CS559/inputHelpers.js";
 
 class Object1 extends GrObject {
   constructor() {
-    // student, fill this in
-    // you will need a call to "super"
-    super("Object1", new T.Group());
+    let geom = new T.BufferGeometry();
+    const vertices = new Float32Array([
+      -0.8,
+      0,
+      -0.8,
+      0.0,
+      0,
+      -0.8,
+      -0.4,
+      0.8,
+      -0.2, // triangle 1
+      0.0,
+      0,
+      -0.8,
+      0.8,
+      0,
+      -0.8,
+      0.4,
+      0.8,
+      -0.2, // triangle 2
+      -0.4,
+      0.8,
+      -0.2,
+      0.4,
+      0.8,
+      -0.2,
+      0.0,
+      0,
+      0.8, // triangle 3
+    ]);
+
+    const colors = new Float32Array([
+      1,
+      0,
+      0,
+      1,
+      0,
+      0,
+      1,
+      0,
+      0, // red
+      0,
+      1,
+      0,
+      0,
+      1,
+      0,
+      0,
+      1,
+      0, // green
+      0,
+      0,
+      1,
+      0,
+      0,
+      1,
+      0,
+      0,
+      1, // blue
+    ]);
+
+    geom.setAttribute("position", new T.BufferAttribute(vertices, 3));
+    geom.setAttribute("color", new T.BufferAttribute(colors, 3));
+    geom.computeVertexNormals();
+
+    let mat = new T.MeshStandardMaterial({
+      vertexColors: true,
+      side: T.DoubleSide,
+    });
+
+    let mesh = new T.Mesh(geom, mat);
+    super("Object1", mesh);
   }
 }
+
 class Object2 extends GrObject {
   constructor() {
-    // student, fill this in
-    // you will need a call to "super"
-    super("Object2", new T.Group());
+    let geom = new T.BufferGeometry();
+
+    const vertices = new Float32Array([
+      -0.9,
+      1.0,
+      0.0, // 0
+      -0.2,
+      1.9,
+      0.0, // 1
+      0.5,
+      1.0,
+      0.0, // 2
+      -0.2,
+      0.1,
+      0.0, // 3
+      0.95,
+      1.5,
+      0.0, // 4
+    ]);
+
+    const indices = [0, 1, 2, 0, 2, 3, 2, 1, 4];
+
+    // per-vertex colors for smooth interpolation
+    const colors = new Float32Array([
+      1,
+      0,
+      0, // red
+      0,
+      1,
+      0, // green
+      0,
+      0,
+      1, // blue
+      1,
+      1,
+      0, // yellow
+      1,
+      0,
+      1, // magenta
+    ]);
+
+    geom.setAttribute("position", new T.BufferAttribute(vertices, 3));
+    geom.setAttribute("color", new T.BufferAttribute(colors, 3));
+    geom.setIndex(indices);
+    geom.computeVertexNormals();
+
+    let mat = new T.MeshStandardMaterial({
+      vertexColors: true,
+      side: T.DoubleSide,
+    });
+
+    let mesh = new T.Mesh(geom, mat);
+    super("Object2", mesh);
   }
 }
+
 class Object3 extends GrObject {
   constructor() {
-    // student, fill this in
-    // you will need a call to "super"
-    super("Object3", new T.Group());
+    let geom = new T.BufferGeometry();
+
+    const vertices = new Float32Array([
+      -1.0,
+      0.0,
+      -0.6, // 0
+      -0.3,
+      0.4,
+      -0.2, // 1
+      -1.0,
+      0.0,
+      0.6, // 2
+      -0.3,
+      0.4,
+      0.2, // 3
+      0.4,
+      0.0,
+      -0.2, // 4
+      0.4,
+      0.0,
+      0.2, // 5
+      1.0,
+      -0.3,
+      0.0, // 6
+    ]);
+
+    const indices = [0, 1, 2, 2, 1, 3, 1, 4, 3, 3, 4, 5, 4, 6, 5];
+
+    geom.setAttribute("position", new T.BufferAttribute(vertices, 3));
+    geom.setIndex(indices);
+    geom.computeVertexNormals();
+
+    let mat = new T.MeshStandardMaterial({
+      color: "lightgreen",
+      roughness: 0.4,
+      metalness: 0.0,
+      side: T.DoubleSide,
+    });
+
+    let mesh = new T.Mesh(geom, mat);
+    super("Object3", mesh);
   }
 }
 
 // translate an object in the X direction
 function shift(grobj, x) {
-    grobj.objects.forEach(element => {
-        element.translateX(x);
-    });
+  grobj.objects.forEach((element) => {
+    element.translateX(x);
+  });
   return grobj;
 }
 
 // Set the Object's Y rotate
 function roty(grobj, ry) {
-    grobj.objects.forEach(element => {
-        element.rotation.y = ry;
-    });
+  grobj.objects.forEach((element) => {
+    element.rotation.y = ry;
+  });
   return grobj;
 }
 
@@ -62,7 +221,7 @@ let mydiv = document.getElementById("div1");
 
 let box = InputHelpers.makeBoxDiv({ width: mydiv ? 640 : 820 }, mydiv);
 if (!mydiv) {
-    InputHelpers.makeBreak(); // sticks a break after the box
+  InputHelpers.makeBreak();
 }
 InputHelpers.makeHead("Three Different Objects", box);
 
@@ -82,14 +241,13 @@ let sl = new InputHelpers.LabelSlider("ry", { min: -2, max: 2, where: div });
 
 InputHelpers.makeBreak(box);
 
-sl.oninput = function(evt) {
-    let v = sl.value();
-    roty(tt,v);
-    roty(t2,v);
-    roty(t3,v);
+sl.oninput = function (evt) {
+  let v = sl.value();
+  roty(tt, v);
+  roty(t2, v);
+  roty(t3, v);
 };
 
 world.go();
-
 
 // 2026 Workbook

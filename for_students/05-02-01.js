@@ -4,26 +4,41 @@
 import { GrWorld } from "CS559-Framework/GrWorld.js";
 import {
   GrSimpleSwing,
+  GrAdvancedSwing,
   GrColoredRoundabout,
-  GrSimpleRoundabout
+  GrSimpleRoundabout,
+  GrCarousel,
+  GrBird,
+  GrTeacups,
+  GrFerrisWheel,
 } from "./05-02-01-parkobjects.js";
-import { SimpleBouncer } from "./05-02-01-simplepark.js";
 
 let parkDiv = document.getElementById("div1");
-let world = new GrWorld({ groundplanesize: 20, where: parkDiv, renderparams: {preserveDrawingBuffer:true}, id:"canvas" });
+let world = new GrWorld({
+  groundplanesize: 20,
+  where: parkDiv,
+  renderparams: { preserveDrawingBuffer: true },
+  id: "canvas",
+});
 
-world.add(new SimpleBouncer(0, 5));
+let roundabout = new GrSimpleRoundabout({ x: -10 });
+let roundabout_2 = new GrColoredRoundabout({ x: -2 });
+let swing_1 = new GrSimpleSwing({ x: 6 });
+let swing_2 = new GrAdvancedSwing({ x: 14 });
+let carousel = new GrCarousel({ x: 14, z: 10 });
+let bird = new GrBird({ x: 0, y: 6 });
+let teacups = new GrTeacups({ x: 2, z: 10 });
+let ferrisWheel = new GrFerrisWheel({ x: -10, z: 10 });
 
-let roundabout = new GrSimpleRoundabout({ x: -2 });
 world.add(roundabout);
-
-let roundabout_2 = new GrColoredRoundabout({ x: 5 });
 world.add(roundabout_2);
-
-let swing_2 = new GrSimpleSwing({ x: 10 });
+world.add(swing_1);
 world.add(swing_2);
+world.add(carousel);
+world.add(bird);
+world.add(teacups);
+world.add(ferrisWheel);
 
 world.go();
-
 
 // 2026 Workbook
