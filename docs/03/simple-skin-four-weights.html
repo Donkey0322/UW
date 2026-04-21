@@ -1,0 +1,106 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Simple Skinning: Four Weight Profiles</title>
+    <style>
+        body {
+            margin: 0;
+            background: #ffffff;
+            color: #1f2937;
+            font-family: system-ui, -apple-system, sans-serif;
+        }
+
+        #demo {
+            width: 600px;
+            margin: 0 auto;
+            padding: 10px;
+            box-sizing: border-box;
+        }
+
+        .labels {
+            width: 580px;
+            display: grid;
+            grid-template-columns: repeat(4, 1fr);
+            gap: 6px;
+            margin-bottom: 8px;
+            font-size: 11px;
+        }
+
+        .label {
+            text-align: center;
+            border: 1px solid #d1d5db;
+            background: #f9fafb;
+            border-radius: 4px;
+            padding: 4px;
+        }
+
+        #viewport {
+            width: 580px;
+            height: 320px;
+            border: 1px solid #d1d5db;
+            background: #ffffff;
+        }
+
+        canvas {
+            display: block;
+            width: 580px;
+            height: 320px;
+        }
+
+        .controls {
+            margin-top: 10px;
+            font-size: 14px;
+        }
+
+        label {
+            display: block;
+            margin-bottom: 4px;
+        }
+
+        input[type="range"] {
+            width: 100%;
+        }
+
+        .note {
+            margin-top: 8px;
+            color: #4b5563;
+            font-size: 12px;
+            line-height: 1.35;
+        }
+    </style>
+</head>
+<body>
+    <div id="demo">
+        <div class="labels">
+            <div class="label">1. Linear</div>
+            <div class="label">2. Rapid (50% rigid total)</div>
+            <div class="label">3. Very Rapid (75% rigid total)</div>
+            <div class="label">4. Rigid</div>
+        </div>
+
+        <div id="viewport"></div>
+
+        <div class="controls">
+            <label for="bend-slider">Bend Child Bone (degrees, shared)</label>
+            <input id="bend-slider" type="range" min="-120" max="120" value="0">
+        </div>
+
+        <div class="note">
+            Four synchronized skinning profiles for comparison. Implemented by GitHub Copilot using GPT-5.3-Codex, directed by course staff.
+        </div>
+    </div>
+
+    <script type="importmap">
+        {
+            "imports": {
+                "three": "https://unpkg.com/three@0.180.0/build/three.module.js",
+                "three/": "https://unpkg.com/three@0.180.0/"
+            }
+        }
+    </script>
+
+    <script type="module" src="./simple-skin-four-weights.js"></script>
+</body>
+</html>

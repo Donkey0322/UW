@@ -1,0 +1,201 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Skinned Dancer Knee Comparison</title>
+    <style>
+        :root {
+            --bg: #d7e8fb;
+            --panel: #e7f0fa;
+            --line: #8ca8c7;
+            --muted: #334155;
+            --accent: #f59e0b;
+        }
+
+        body {
+            margin: 0;
+            background: radial-gradient(circle at 25% -20%, #f3f8ff 0%, var(--bg) 55%, #c3d8ef 100%);
+            color: #0f172a;
+            font-family: "Avenir Next", "Segoe UI", sans-serif;
+        }
+
+        #demo {
+            width: 700px;
+            max-width: 100%;
+            margin: 0 auto;
+            padding: 10px;
+            box-sizing: border-box;
+        }
+
+        .labels {
+            width: 680px;
+            max-width: 100%;
+            display: grid;
+            grid-template-columns: 1fr 1fr;
+            gap: 8px;
+            margin-bottom: 6px;
+            font-size: 12px;
+            color: #1e293b;
+        }
+
+        .label {
+            border: 1px solid var(--line);
+            border-radius: 6px;
+            background: #f8fbff;
+            padding: 4px 8px;
+            text-align: center;
+            font-weight: 600;
+        }
+
+        #viewport {
+            width: 680px;
+            max-width: 100%;
+            height: 455px;
+            border: 1px solid var(--line);
+            border-radius: 8px;
+            overflow: hidden;
+            background: linear-gradient(180deg, #bfd7f2 0%, #9fbfde 100%);
+        }
+
+        .viewport-wrap {
+            position: relative;
+            width: 680px;
+            max-width: 100%;
+        }
+
+        .split-guide {
+            position: absolute;
+            top: 0;
+            bottom: 0;
+            left: 50%;
+            width: 2px;
+            transform: translateX(-1px);
+            background: rgba(30, 41, 59, 0.35);
+            pointer-events: none;
+        }
+
+        .split-guide::before {
+            content: "";
+            position: absolute;
+            inset: 0;
+            width: 10px;
+            left: -4px;
+            background: linear-gradient(90deg, rgba(30, 41, 59, 0), rgba(30, 41, 59, 0.14), rgba(30, 41, 59, 0));
+        }
+
+        canvas {
+            display: block;
+            width: 100%;
+            height: 100%;
+        }
+
+        .controls {
+            margin-top: 8px;
+            display: flex;
+            gap: 8px;
+            align-items: center;
+            flex-wrap: wrap;
+            border: 1px solid var(--line);
+            border-radius: 8px;
+            background: #dce8f5;
+            padding: 8px;
+        }
+
+        button {
+            background: #f8fbff;
+            color: #1e293b;
+            border: 1px solid #8ca8c7;
+            border-radius: 6px;
+            padding: 5px 8px;
+            cursor: pointer;
+            font-size: 12px;
+        }
+
+        button:hover {
+            border-color: #5b81ad;
+        }
+
+        button.active {
+            border-color: var(--accent);
+            background: #fff3dd;
+        }
+
+        .status {
+            margin-left: auto;
+            color: var(--muted);
+            font-size: 12px;
+        }
+
+        .note {
+            margin-top: 6px;
+            color: var(--muted);
+            font-size: 12px;
+            line-height: 1.35;
+        }
+
+        @media (max-width: 740px) {
+            #demo {
+                width: 100%;
+                padding: 8px;
+            }
+
+            .labels {
+                width: 100%;
+                gap: 6px;
+                font-size: 11px;
+            }
+
+            #viewport {
+                width: 100%;
+                height: 52vw;
+                min-height: 300px;
+                max-height: 455px;
+            }
+
+            .viewport-wrap {
+                width: 100%;
+            }
+
+            .status {
+                margin-left: 0;
+                width: 100%;
+            }
+        }
+    </style>
+</head>
+<body>
+    <div id="demo">
+        <div class="labels">
+            <div class="label">Smooth Skinning</div>
+            <div class="label">Rigid One-Hot Skinning</div>
+        </div>
+        <div class="viewport-wrap">
+            <div id="viewport"></div>
+            <div class="split-guide"></div>
+        </div>
+        <div class="controls">
+            <button id="btn-play" class="active">Play</button>
+            <button id="btn-pause">Pause</button>
+            <button id="btn-half" class="active">0.5x</button>
+            <button id="btn-full">1.0x</button>
+            <span id="status" class="status">Loading Michelle.glb...</span>
+        </div>
+        <div class="note">
+            Camera is intentionally framed lower and closer to emphasize knee behavior during motion. Implemented by GitHub Copilot using GPT-5.3-Codex, directed by course staff.
+        </div>
+    </div>
+
+    <script type="importmap">
+{
+    "imports": {
+        "three": "https://unpkg.com/three@0.180.0/build/three.module.js",
+        "three/addons/": "https://unpkg.com/three@0.180.0/examples/jsm/",
+        "three/": "https://unpkg.com/three@0.180.0/"
+    }
+}
+    </script>
+
+    <script type="module" src="skinned-dancer-knees-compare.js"></script>
+</body>
+</html>

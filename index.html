@@ -1,0 +1,206 @@
+<!DOCTYPE html>
+<html>
+    
+<!-- CS559 Workbook Pages - page content &copy; 2026, Michael Gleicher -->
+<!-- This page is part of a Workbook developed for the 
+    CS559 Computer Graphics Class at the University of Wisconsin
+    https://graphics.cs.wisc.edu/Courses/559-sp2026/ -->
+    <head>
+	<meta name="generator" content="Hugo 0.160.1">
+        <meta charset="UTF-8">
+        <link rel="stylesheet" href="./css/workbook.css">
+        
+        <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/katex@0.16.9/dist/katex.min.css" integrity="sha384-n8MVd4RsNIU0tAv4ct0nTaAbDJwPJzDEaqSD1odI+WdtXRGWt2kTvGFasHpSy3SV" crossorigin="anonymous">
+        
+        
+        <script type="importmap">
+    {
+  "imports": {
+    "CS559-Framework/": "/libs/CS559-Framework/",
+    "CS559/": "/libs/CS559/",
+    "examples/": "/examples/",
+    "three": "https://unpkg.com/three@0.180.0/build/three.module.js",
+    "three/": "https://unpkg.com/three@0.180.0/",
+    "three/addons/": "https://unpkg.com/three@0.180.0/examples/jsm/"
+  }
+}
+        </script>
+        
+        <script src="./js/resizeIFrames.js"></script>
+    </head>
+    <body>
+        <div class="container container--outer"><div class="maincolumn">
+
+
+<main class="main list" role="main">
+	<header class="main__header">
+		<h1 class="main__title">Workbook 7: Advanced Topics and Graphics Town</h1>
+	</header>
+	<div class="content main__content clearfix"><p>You&rsquo;ve made it to the last workbook. The main part of this is Graphics Town. It is a project where you can combine what you&rsquo;ve learned in class to create an interactive demo.</p>
+<p>There is a little bit of content first: because you will need to animate things in Graphics Town, we will need to talk about some useful tricks for doing animation in ways that fit within the graphics pipeline efficiently. This means we need to animate meshes without moving the vertices around.</p>
+<p>Graphics Town is one big box. It is on page <a href="./docs/06/">Page &nbsp;6&nbsp; (Graphics Town)</a>.</p>
+<p>There is a single big window. In it, you get to make a world. It&rsquo;s a chance for you to be creative and make something cool.</p>
+<p>We realize that you have limited time to do this, so our expectations are reasonable.</p>
+<p>A key rule of Graphics Town: you only get points for what you document! If you do it, but don&rsquo;t describe it (as the instructions tell you), you didn&rsquo;t do it (unless it is obvious). There are instructions on <a href="./docs/11/">Page &nbsp;11&nbsp; (Graphics Town Documentation)</a>.</p>
+<ol>
+<li>Practice using the concepts from the semester to create an interactive graphics system.</li>
+<li>Apply techniques for mesh animation to create dynamic geometry that works within interactive rendering.</li>
+<li>Appreciate some advanced graphics topics.</li>
+</ol>
+<h2 id="due-date-and-grading">Due Date and Grading</h2>
+<p>The assignment is due Friday, May 1. We cannot accept late assignments. We need to grade all of these things quickly. Guess what we&rsquo;ll be doing over the weekend.</p>
+<p>A &ldquo;rubric&rdquo; is given on <a href="./docs/09/">Page &nbsp;9&nbsp; (Graphics Town Rubric)</a>, but be warned: it is not the specific &ldquo;point counting&rdquo; rubric we have had for prior assignments.</p>
+<p><strong>Note:</strong> As with all workbooks, you must both commit and push your work to GitHub as well as use the &ldquo;Submit to Google Sheet&rdquo; button on the last page.</p>
+<p>For this workbook, the type-in boxes are very important. Make sure to write your JSON file correctly when you are handing things in.</p>
+<h2 id="workbook-operations">Workbook Operations</h2>
+<p>The workbook uses both type-in forms that rely on browser local storage and &ldquo;page boxes&rdquo; that are files that must be checked in to GitHub.</p>
+<p>Right now, please put your name on the workbook and press the &ldquo;checkpoint&rdquo; button so that we know that you have at least seen this workbook.</p>
+<p><div class="netid">
+<label for="netid">NetID:</label>
+<input 
+  type="text" 
+  id="netid" 
+  class="netid-input sitekey" 
+  placeholder="e.g. bbadger123" 
+  pattern="^[a-zA-Z][a-zA-Z0-9]*$" 
+  title="NetID must start with a letter and contain only letters and numbers."
+  required
+  oninput="validateNetID(this)"
+> <span id="netid-error" class="netid-error"></span>
+<script>
+  function validateNetID(input) {
+    const errorSpan = document.getElementById("netid-error");
+    
+    if (input.value.includes(" ")) {
+      input.value = input.value.replace(/\s/g, "");
+    }
+    
+    
+    
+
+    
+    if (input.validity.patternMismatch) {
+      
+      if (!/^[a-zA-Z]/.test(input.value)) {
+        errorSpan.textContent = "NetID must start with a letter.";
+        errorSpan.style.color = "red";
+      } else {
+        errorSpan.textContent = "NetID can only contain letters and numbers.";
+        errorSpan.style.color = "red";
+      }
+    } else {
+        errorSpan.textContent = ""; 
+        errorSpan.style.color = "black";
+    }
+  }
+</script></div>
+
+<div class="netid">
+<label for="github">GithubID (user name):</label>
+<input 
+  type="text" 
+  id="github" 
+  class="netid-input sitekey" 
+  placeholder="e.g. octocat" 
+  pattern="^[a-zA-Z0-9](?:[a-zA-Z0-9]|-(?=[a-zA-Z0-9])){0,38}$" 
+  title="Github ID must start with a letter and contain only letters and numbers and single hyphens."
+  required
+  oninput="validateGithubID(this)"
+> <span id="github-error" class="netid-error"></span>
+<script>
+  function validateGithubID(input) {
+    const errorSpan = document.getElementById("github-error");
+    
+    if (input.value.includes(" ")) {
+      input.value = input.value.replace(/\s/g, "");
+    }
+    
+    
+    
+
+    
+    if (input.validity.patternMismatch) {
+      
+      if (!/^[a-zA-Z]/.test(input.value)) {
+        errorSpan.textContent = "Github ID must start with a letter.";
+        errorSpan.style.color = "red";
+      } else {
+        errorSpan.textContent = "Github ID can only contain letters and numbers and single hyphens.";
+        errorSpan.style.color = "red";
+      }
+    } else {
+        errorSpan.textContent = ""; 
+        errorSpan.style.color = "black";
+    }
+  }
+</script></div>
+
+<div id="sheets-status-div" class="status-box">
+<strong>Checkpoint Upload:&nbsp;</strong><span class="sheets-status-span" id="sheets-check-span">waiting for check</span>
+<br>
+<p>This only logs the JSON data. It does not commit or push file contents. Make sure that your NetID and Github user name are correct before submitting</p>
+<button id="submit-sheet-button" onclick="submitSheet(event)" class="submit-check">Submit Checkpoint</button>
+</div></p>
+<p>This workbook contains type-ins that are part of the assignment. These are very important. Checkpoint your work often so you don&rsquo;t lose your work. Make sure to save your localstore to the JSON file before you turn things in.</p>
+<p>Remember to commit your work as you edit files in <code>for_students</code> (you should not need to edit files outside of that directory). Remember to push your work to GitHub - at least at the end, or periodically after you commit, to make a backup. When you have completed the workbook, remember to use the submit button on the last page to signal us that your workbook is ready for grading.</p>
+<p>We only grade the <code>main</code> branch. It must be pushed to GitHub. You must also use the &ldquo;submit&rdquo; button.</p>
+<p>You will probably add files to the workbook (especially textures and models). Remember to <code>add</code> them to the repository, so they will be committed and pushed.</p>
+<h2 id="a-note-on-collaboration">A Note on Collaboration</h2>
+<p>Every student must turn in an assignment: you are not allowed to work in groups. Please be sure to give attributions.</p>
+<p>Get Started on <a href="./docs/01/">Page &nbsp;1&nbsp; (Animation in the Pipeline)</a>!</p>
+</div>
+</main>
+
+                </div>
+                    <div class="sidebar">
+<h2 class="Side_Title">Workbook 7: Advanced Topics and Graphics Town</h2>
+<p class="Side__Note">Pages:</p>
+<ul class="Side__List">
+    <li class="Side__Item Side__Selected">Index (Graphics Town and Advanced Topics) </li>
+        <li class="Side__Item Side__Unselected"> <a href="./docs/01/">1: Animation in the Pipeline </a></li>
+        <li class="Side__Item Side__Unselected"> <a href="./docs/02/">2: Deformation Approaches </a></li>
+        <li class="Side__Item Side__Unselected"> <a href="./docs/03/">3: Skinning </a></li>
+        <li class="Side__Item Side__Unselected"> <a href="./docs/04/">4: Morphing (Blend Shapes) </a></li>
+        <li class="Side__Item Side__Unselected"> <a href="./docs/05/">5: Other Geometric Primitives </a></li>
+        <li class="Side__Item Side__Unselected"> <a href="./docs/06/">6: Graphics Town </a></li>
+        <li class="Side__Item Side__Unselected"> <a href="./docs/07/">7: Graphics Town Overview </a></li>
+        <li class="Side__Item Side__Unselected"> <a href="./docs/08/">8: Graphics Town Hints </a></li>
+        <li class="Side__Item Side__Unselected"> <a href="./docs/09/">9: Graphics Town Rubric </a></li>
+        <li class="Side__Item Side__Unselected"> <a href="./docs/10/">10: Graphics Town Advanced Things </a></li>
+        <li class="Side__Item Side__Unselected"> <a href="./docs/11/">11: Graphics Town Documentation </a></li>
+        <li class="Side__Item Side__Unselected"> <a href="./docs/12/">12: Last Page (rubric) </a></li>
+        <li class="Side__Item Side__Unselected"><a href="./storepanels/">Local Storage Interface</a></li>
+</ul>
+</div>
+</div>
+<a id="localstore-json-file"href="./wb_localstore_save.json"></a>
+<script>
+     
+async function checkRootFile() {
+  try {
+    const response = await fetch('/wb_localstore_save.json', { method: 'HEAD' });
+    
+    if (!response.ok) {
+      throw new Error('File not found at root');
+    }
+  } catch (error) {
+    alert('Configuration Error: The file "wb_localstore_save.json" must be located at the root of the domain. Make sure that you are running your server from the Workbook directory.');
+    console.error('Root check failed:', error);
+  }
+}
+checkRootFile();
+     
+        const WORKBOOK_CONFIG = {
+            localstorename: "wbsp26",  
+            workbookId: "wbsp26_07",  
+            pageId:     "np",            
+            savefilename: "wb_localstore_save.json",
+            savefilepath: "\/wb_localstore_save.json", 
+            sheetsURL: "https:\/\/script.google.com\/a\/macros\/wisc.edu\/s\/AKfycbzHki6o6swxZjbpZ4sYVMT5fqEjsPJtQJG440ouFr-pRy-q9Il4loO3Y9sP4tUsfFxSYg\/exec",
+            bookname2char: "07",
+            pageType: "\u003cnil\u003e",
+            solution: false
+        };
+</script><script src="./js/localstore.js"></script><script src="./js/check-protocol.js"></script>
+    </body>
+</html>

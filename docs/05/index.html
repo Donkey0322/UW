@@ -1,0 +1,119 @@
+<!DOCTYPE html>
+<html>
+    
+<!-- CS559 Workbook Pages - page content &copy; 2026, Michael Gleicher -->
+<!-- This page is part of a Workbook developed for the 
+    CS559 Computer Graphics Class at the University of Wisconsin
+    https://graphics.cs.wisc.edu/Courses/559-sp2026/ -->
+    <head>
+        <meta charset="UTF-8">
+        <link rel="stylesheet" href="../../css/workbook.css">
+        
+        <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/katex@0.16.9/dist/katex.min.css" integrity="sha384-n8MVd4RsNIU0tAv4ct0nTaAbDJwPJzDEaqSD1odI+WdtXRGWt2kTvGFasHpSy3SV" crossorigin="anonymous">
+        
+        
+        <script type="importmap">
+    {
+  "imports": {
+    "CS559-Framework/": "/libs/CS559-Framework/",
+    "CS559/": "/libs/CS559/",
+    "examples/": "/examples/",
+    "three": "https://unpkg.com/three@0.180.0/build/three.module.js",
+    "three/": "https://unpkg.com/three@0.180.0/",
+    "three/addons/": "https://unpkg.com/three@0.180.0/examples/jsm/"
+  }
+}
+        </script>
+        
+        <script src="../../js/resizeIFrames.js"></script>
+    </head>
+    <body>
+        <div class="container container--outer"><div class="maincolumn">
+<main class="main" role="main">
+	<article class="post">
+		<header class="post__header"><h1 class="post__title">Page 5: Other Geometric Primitives</h1>
+		</header>
+		<div class="content post__content clearfix"><p>Unfortunately, this semester we ran out of time, so we cannot talk about more ways to create 3D geometry. You might want to have some ideas to help you make things for your Graphics Town, so here I&rsquo;ll just mention some that we have discussed in class in the past.</p>
+<ul>
+<li><strong>Subdivision Surfaces</strong> are the currently preferred way to create free-form curved surfaces for computer graphics. The basic idea is that we take an initial mesh and divide its polygons into smaller polygons, moving the polygons to create smoother shapes. We saw subdivision with curves, but we didn&rsquo;t use them since polynomial splines work so well. For surfaces, polynomial methods are more challenging, so subdivision approaches are popular. Subdivision surfaces are not built into three.js, but they are available as an add-on (see <a href="https://github.com/stevinz/three-subdivide">this</a>).
+<figure class="" style="width: 500px;  ">
+    <a href="../../docs/05/subdivision.png">
+        <img src="../../docs/05/subdivision.png" alt="subdivision.png" />
+    </a><figcaption><p>Gemini tries to explain subdivision in one diagram. You can get a sense of starting with a mesh and then having each iteration become smoother. With most subdivision schemes, the surface becomes completely smooth in the limit.&nbsp;Made by Gemini.</p></figcaption>
+</figure>
+</li>
+<li><strong>Generalized Cylinders</strong> extend the concept of a basic cylinder. You can think of a normal cylinder as a tube created around a line segment. A generalized cylinder allows the tube to follow an arbitrary curve. Three.js has a <code>TubeGeometry</code> that allows making a cylinder that follows a Catmull-Rom spline path. <a href="https://threejs.org/docs/#TubeGeometry">(Tube Geometry Docs)</a>
+<figure class="" style="width: 500px;  ">
+    <a href="../../docs/05/gen-cylinder.png">
+        <img src="../../docs/05/gen-cylinder.png" alt="gen-cylinder.png" />
+    </a><figcaption><p>An explanation of generalized cylinders.&nbsp;Made by Gemini.</p></figcaption>
+</figure>
+</li>
+<li><strong>Sweeps</strong> extend generalized cylinders so that the cross section can be more complicated than a circle. Three.js has these built in as well.
+<figure class="" style="width: 500px;  ">
+    <a href="../../docs/05/sweep3.png">
+        <img src="../../docs/05/sweep3.png" alt="sweep3.png" />
+    </a><figcaption><p>An explanation of sweep surfaces.&nbsp;Made by Gemini.</p></figcaption>
+</figure>
+</li>
+</ul>
+<p>OK, that was no substitute for learning about geometry. But hopefully, you are at least aware of the concepts. You can try these things out within your Graphics Town.</p>
+<a href="../../docs/06/" class="Next__Page">Next: Page &nbsp;6&nbsp;-&nbsp;Graphics Town</a>
+
+		</div>
+	</article>
+</main>
+
+                </div>
+                    <div class="sidebar">
+<h2 class="Side_Title">Workbook 7: Advanced Topics and Graphics Town</h2>
+<p class="Side__Note">Pages:</p>
+<ul class="Side__List">
+    <li class="Side__Item Side__Unselected"><a href="../../">Index (Graphics Town and Advanced Topics)</a></li>
+        <li class="Side__Item Side__Unselected"> <a href="../../docs/01/">1: Animation in the Pipeline </a></li>
+        <li class="Side__Item Side__Unselected"> <a href="../../docs/02/">2: Deformation Approaches </a></li>
+        <li class="Side__Item Side__Unselected"> <a href="../../docs/03/">3: Skinning </a></li>
+        <li class="Side__Item Side__Unselected"> <a href="../../docs/04/">4: Morphing (Blend Shapes) </a></li>
+        <li class="Side__Item Side__Selected"> 5: Other Geometric Primitives </li>
+        <li class="Side__Item Side__Unselected"> <a href="../../docs/06/">6: Graphics Town </a></li>
+        <li class="Side__Item Side__Unselected"> <a href="../../docs/07/">7: Graphics Town Overview </a></li>
+        <li class="Side__Item Side__Unselected"> <a href="../../docs/08/">8: Graphics Town Hints </a></li>
+        <li class="Side__Item Side__Unselected"> <a href="../../docs/09/">9: Graphics Town Rubric </a></li>
+        <li class="Side__Item Side__Unselected"> <a href="../../docs/10/">10: Graphics Town Advanced Things </a></li>
+        <li class="Side__Item Side__Unselected"> <a href="../../docs/11/">11: Graphics Town Documentation </a></li>
+        <li class="Side__Item Side__Unselected"> <a href="../../docs/12/">12: Last Page (rubric) </a></li>
+        <li class="Side__Item Side__Unselected"><a href="../../storepanels/">Local Storage Interface</a></li>
+</ul>
+</div>
+</div>
+<a id="localstore-json-file"href="../../wb_localstore_save.json"></a>
+<script>
+     
+async function checkRootFile() {
+  try {
+    const response = await fetch('/wb_localstore_save.json', { method: 'HEAD' });
+    
+    if (!response.ok) {
+      throw new Error('File not found at root');
+    }
+  } catch (error) {
+    alert('Configuration Error: The file "wb_localstore_save.json" must be located at the root of the domain. Make sure that you are running your server from the Workbook directory.');
+    console.error('Root check failed:', error);
+  }
+}
+checkRootFile();
+     
+        const WORKBOOK_CONFIG = {
+            localstorename: "wbsp26",  
+            workbookId: "wbsp26_07",  
+            pageId:     "p05",            
+            savefilename: "wb_localstore_save.json",
+            savefilepath: "\/wb_localstore_save.json", 
+            sheetsURL: "https:\/\/script.google.com\/a\/macros\/wisc.edu\/s\/AKfycbzHki6o6swxZjbpZ4sYVMT5fqEjsPJtQJG440ouFr-pRy-q9Il4loO3Y9sP4tUsfFxSYg\/exec",
+            bookname2char: "07",
+            pageType: "uint64",
+            solution: false
+        };
+</script><script src="../../js/localstore.js"></script><script src="../../js/check-protocol.js"></script>
+    </body>
+</html>

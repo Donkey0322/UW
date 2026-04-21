@@ -1,0 +1,101 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Horse Morph Target Gallery</title>
+    <style>
+        :root {
+            --bg: #1f2226;
+            --panel: #2a2f36;
+            --ink: #ecf0f5;
+            --muted: #b6bec9;
+            --line: #4a5564;
+            --accent: #8fd3ff;
+        }
+
+        body {
+            margin: 0;
+            background: var(--bg);
+            color: var(--ink);
+            font-family: "Avenir Next", "Segoe UI", sans-serif;
+        }
+
+        #demo {
+            width: 700px;
+            margin: 0 auto;
+            padding: 10px;
+            box-sizing: border-box;
+        }
+
+        .lead {
+            border: 1px solid var(--line);
+            background: var(--panel);
+            padding: 8px;
+            font-size: 12px;
+            color: var(--muted);
+            margin-bottom: 8px;
+        }
+
+        #grid {
+            display: grid;
+            grid-template-columns: repeat(4, 1fr);
+            gap: 6px;
+        }
+
+        .cell {
+            border: 1px solid var(--line);
+            background: #20252c;
+            padding: 4px;
+        }
+
+        .thumb {
+            width: 158px;
+            height: 110px;
+            border: 1px solid #4f5868;
+            background: #15181c;
+        }
+
+        .caption {
+            margin-top: 3px;
+            font-size: 11px;
+            color: #d8dfeb;
+            line-height: 1.2;
+            word-break: break-word;
+        }
+
+        .status {
+            min-height: 18px;
+            margin-bottom: 6px;
+            font-size: 12px;
+            color: #ffd8a6;
+        }
+    </style>
+</head>
+<body>
+    <div id="demo">
+        <div class="lead">
+            Base mesh and every morph target shown side by side. Each tile sets exactly one target to weight 1.0 (or all zero for Base).
+        </div>
+        <div id="status-line" class="status"></div>
+        <div id="grid"></div>
+    </div>
+
+    <script type="importmap">
+{
+    "imports": {
+        "three": "https://unpkg.com/three@0.180.0/build/three.module.js",
+        "three/addons/": "https://unpkg.com/three@0.180.0/examples/jsm/",
+        "three/": "https://unpkg.com/three@0.180.0/",
+        "CS559/": "/libs/CS559/",
+        "CS559-Framework/": "/libs/CS559-Framework/",
+        "examples/": "/examples/",
+        "three/webgpu": "https://unpkg.com/three@0.180.0/build/three.webgpu.js",
+        "three/tsl": "https://unpkg.com/three@0.180.0/build/three.tsl.js"
+    }
+}
+    </script>
+
+    <script type="module" src="horse-targets.js"></script>
+</body>
+</html>
