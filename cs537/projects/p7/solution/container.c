@@ -53,12 +53,41 @@ typedef struct
 
 static int mount_proc(void)
 {
-    /// TODO: implement this function.
+    if (mkdir("/proc", 0555) != 0 && errno != EEXIST)
+    {
+        return -1;
+    }
+    if (mount("proc", "/proc", "proc", 0, NULL) != 0)
+    {
+        return -1;
+    }
+    return 0;
 }
 
 int enter_rootfs(const container_config_t *cfg)
 {
-    /// TODO: implement this function.
+    if (cfg == NULL)
+    {
+        errno = EINVAL;
+        return -1;
+    }
+
+    if (mount(NULL, "/", NULL, MS_REC | MS_PRIVATE, NULL) != 0)
+    {
+        return -1;
+    }
+
+    if (chroot(cfg->rootfs) != 0)
+    {
+        return -1;
+    }
+
+    if (chdir("/") != 0)
+    {
+        return -1;
+    }
+
+    return 0;
 }
 
 // Don't modify this function.
@@ -249,8 +278,42 @@ static int install_seccomp_filter(const container_config_t *cfg)
 static int ct_core(void *arg)
 {
     container_ctx_t *ctx = arg;
+    char ch;
 
-    /// TODO: implement this function.
+    if (ctx == NULL || ctx->cfg == NULL || ctx->argv == NULL || ctx->argv[0] == NULL)
+    {
+        errno = EINVAL;
+        perror("ct_core");
+        exit(1);
+    }
+
+    close(ctx->ready_pipe[1]);
+
+    if (read(ctx->ready_pipe[0], &ch, 1) != 1)
+    {
+        perror("read");
+        close(ctx->ready_pipe[0]);
+        exit(1);
+    }
+    close(ctx->ready_pipe[0]);
+
+    if (enter_rootfs(ctx->cfg) != 0)
+    {
+        perror("enter_rootfs");
+        exit(1);
+    }
+
+    if (mount_proc() != 0)
+    {
+        perror("mount_proc");
+        exit(1);
+    }
+
+    if (install_seccomp_filter(ctx->cfg) != 0)
+    {
+        perror("install_seccomp_filter");
+        exit(1);
+    }
 
     // Do not modify below this line.
     execvp(ctx->argv[0], ctx->argv);
@@ -274,6 +337,11 @@ int ct_init(container_config_t *cfg, const char *root)
 
 int ct_run(container_config_t *cfg, char *const argv[])
 {
+    int status;
+    int saved_errno;
+    int allowed[CT_MAX_SYSCALL_RULES];
+    char start_byte = 'x';
+
     // Validate the parameters are valid.
     if (cfg == NULL || argv == NULL || argv[0] == NULL)
     {
@@ -286,24 +354,95 @@ int ct_run(container_config_t *cfg, char *const argv[])
     memset(&ctx, 0, sizeof(ctx));
     ctx.cfg = cfg;
     ctx.argv = argv;
-
-    /// TODO: finish below.
+    ctx.ready_pipe[0] = -1;
+    ctx.ready_pipe[1] = -1;
 
     // Prepare the syscall policy that will later be installed in the container process
+    if (cfg->deny_all_syscalls)
+    {
+        int allowed_count = cfg->allowed_syscall_count;
+        for (int i = 0; i < allowed_count; i++)
+        {
+            allowed[i] = cfg->allowed_syscalls[i];
+        }
+
+        if (ct_disallow_all(cfg) != 0)
+        {
+            return -1;
+        }
+
+        for (int i = 0; i < allowed_count; i++)
+        {
+            if (ct_allow(cfg, allowed[i]) != 0)
+            {
+                return -1;
+            }
+        }
+    }
 
     // Create the pipe using pipe2().
+    if (pipe2(ctx.ready_pipe, O_CLOEXEC) != 0)
+    {
+        return -1;
+    }
 
     // Allocate the stack for the container process.
+    char *stack = malloc(CT_STACK_SIZE);
+    if (stack == NULL)
+    {
+        saved_errno = errno;
+        close(ctx.ready_pipe[0]);
+        close(ctx.ready_pipe[1]);
+        errno = saved_errno;
+        return -1;
+    }
 
     // Clone a child (container) process with SIGCHLD, CLONE_NEWNS and CLONE_NEWPID flags.
-
-    // Prep work before container starts: simply print "container prep done\n".
+    pid_t pid = clone(ct_core, stack + CT_STACK_SIZE, CLONE_NEWNS | CLONE_NEWPID | SIGCHLD, &ctx);
+    if (pid < 0)
+    {
+        saved_errno = errno;
+        close(ctx.ready_pipe[0]);
+        close(ctx.ready_pipe[1]);
+        free(stack);
+        errno = saved_errno;
+        return -1;
+    }
+    close(ctx.ready_pipe[0]);
 
     // Signal the container process to start running.
+    if (write(ctx.ready_pipe[1], &start_byte, 1) != 1)
+    {
+        saved_errno = errno;
+        close(ctx.ready_pipe[1]);
+        free(stack);
+        waitpid(pid, NULL, 0);
+        errno = saved_errno;
+        return -1;
+    }
+    close(ctx.ready_pipe[1]);
 
     // Wait for the container process to finish and return its exit status.
+    if (waitpid(pid, &status, 0) < 0)
+    {
+        saved_errno = errno;
+        free(stack);
+        errno = saved_errno;
+        return -1;
+    }
+
+    // Prep work before container starts: simply print "container prep done\n".
+    printf("container prep done\n");
+    fflush(stdout);
 
     // Free the stack.
+    free(stack);
 
     // Return the child's exit status if it exits normally; otherwise return -1.
+    if (WIFEXITED(status))
+    {
+        return WEXITSTATUS(status);
+    }
+    errno = ECHILD;
+    return -1;
 }
