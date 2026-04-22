@@ -34,38 +34,41 @@
 #error "Unsupported architecture for seccomp audit checks"
 #endif
 
-typedef struct {
+typedef struct
+{
     // Container configuration that ct_core() should apply before execvp().
     const container_config_t *cfg;
-    
+
     // This is the argument that the container is going to execute.
     // In other words, once we enter the container, we will be in the rootfs.
     // This argv specifies how to run the program in the rootfs.
     // argv[0] is the program name/path to execute, and later elements are the
-    // arguments passed to the program. 
+    // arguments passed to the program.
     char *const *argv;
-    
+
     // Pipe used to synchronize parent and child: the child blocks on it until
     // the parent finishes setup and writes one byte.
     int ready_pipe[2];
 } container_ctx_t;
 
-
-static int mount_proc(void) {
-    ///TODO: implement this function.
-
+static int mount_proc(void)
+{
+    /// TODO: implement this function.
 }
 
-int enter_rootfs(const container_config_t *cfg) {
-    ///TODO: implement this function.
-
+int enter_rootfs(const container_config_t *cfg)
+{
+    /// TODO: implement this function.
 }
 
 // Don't modify this function.
-static int has_syscall_rule(const container_config_t *cfg, int syscallno) {
+static int has_syscall_rule(const container_config_t *cfg, int syscallno)
+{
     int i;
-    for (i = 0; i < cfg->allowed_syscall_count; i++) {
-        if (cfg->allowed_syscalls[i] == syscallno) {
+    for (i = 0; i < cfg->allowed_syscall_count; i++)
+    {
+        if (cfg->allowed_syscalls[i] == syscallno)
+        {
             return 1;
         }
     }
@@ -73,8 +76,10 @@ static int has_syscall_rule(const container_config_t *cfg, int syscallno) {
 }
 
 // Don't modify this function.
-int ct_disallow_all(container_config_t *cfg) {
-    if (cfg == NULL) {
+int ct_disallow_all(container_config_t *cfg)
+{
+    if (cfg == NULL)
+    {
         errno = EINVAL;
         return -1;
     }
@@ -84,17 +89,22 @@ int ct_disallow_all(container_config_t *cfg) {
 }
 
 // Don't modify this function.
-int ct_allow(container_config_t *cfg, int syscallno) {
-    if (cfg == NULL) {
+int ct_allow(container_config_t *cfg, int syscallno)
+{
+    if (cfg == NULL)
+    {
         errno = EINVAL;
         return -1;
     }
 
-    if (cfg->deny_all_syscalls) {
-        if (has_syscall_rule(cfg, syscallno)) {
+    if (cfg->deny_all_syscalls)
+    {
+        if (has_syscall_rule(cfg, syscallno))
+        {
             return 0;
         }
-        if (cfg->allowed_syscall_count >= CT_MAX_SYSCALL_RULES) {
+        if (cfg->allowed_syscall_count >= CT_MAX_SYSCALL_RULES)
+        {
             errno = ENOSPC;
             return -1;
         }
@@ -106,17 +116,22 @@ int ct_allow(container_config_t *cfg, int syscallno) {
 }
 
 // Don't modify this function.
-int ct_disallow(container_config_t *cfg, int syscallno) {
+int ct_disallow(container_config_t *cfg, int syscallno)
+{
     int i;
 
-    if (cfg == NULL) {
+    if (cfg == NULL)
+    {
         errno = EINVAL;
         return -1;
     }
 
-    if (cfg->deny_all_syscalls) {
-        for (i = 0; i < cfg->allowed_syscall_count; i++) {
-            if (cfg->allowed_syscalls[i] == syscallno) {
+    if (cfg->deny_all_syscalls)
+    {
+        for (i = 0; i < cfg->allowed_syscall_count; i++)
+        {
+            if (cfg->allowed_syscalls[i] == syscallno)
+            {
                 memmove(&cfg->allowed_syscalls[i], &cfg->allowed_syscalls[i + 1],
                         (size_t)(cfg->allowed_syscall_count - i - 1) * sizeof(cfg->allowed_syscalls[0]));
                 cfg->allowed_syscall_count--;
@@ -126,10 +141,12 @@ int ct_disallow(container_config_t *cfg, int syscallno) {
         return 0;
     }
 
-    if (has_syscall_rule(cfg, syscallno)) {
+    if (has_syscall_rule(cfg, syscallno))
+    {
         return 0;
     }
-    if (cfg->allowed_syscall_count >= CT_MAX_SYSCALL_RULES) {
+    if (cfg->allowed_syscall_count >= CT_MAX_SYSCALL_RULES)
+    {
         errno = ENOSPC;
         return -1;
     }
@@ -138,14 +155,16 @@ int ct_disallow(container_config_t *cfg, int syscallno) {
 }
 
 // Don't modify this function.
-static int install_seccomp_filter(const container_config_t *cfg) {
+static int install_seccomp_filter(const container_config_t *cfg)
+{
     struct sock_filter *filter;
     struct sock_fprog program;
     size_t filter_len;
     size_t idx = 0;
     int i;
 
-    if (!cfg->deny_all_syscalls && cfg->allowed_syscall_count == 0) {
+    if (!cfg->deny_all_syscalls && cfg->allowed_syscall_count == 0)
+    {
         return 0;
     }
 
@@ -158,7 +177,8 @@ static int install_seccomp_filter(const container_config_t *cfg) {
      */
     filter_len = 4 + ((size_t)cfg->allowed_syscall_count * 2) + 1;
     filter = calloc(filter_len, sizeof(*filter));
-    if (filter == NULL) {
+    if (filter == NULL)
+    {
         return -1;
     }
 
@@ -174,22 +194,29 @@ static int install_seccomp_filter(const container_config_t *cfg) {
     filter[idx++] = (struct sock_filter)BPF_STMT(BPF_LD | BPF_W | BPF_ABS,
                                                  (uint32_t)offsetof(struct seccomp_data, nr));
 
-    for (i = 0; i < cfg->allowed_syscall_count; i++) {
+    for (i = 0; i < cfg->allowed_syscall_count; i++)
+    {
         filter[idx++] = (struct sock_filter)BPF_JUMP(BPF_JMP | BPF_JEQ | BPF_K,
                                                      (uint32_t)cfg->allowed_syscalls[i], 0, 1);
-        if (cfg->deny_all_syscalls) {
+        if (cfg->deny_all_syscalls)
+        {
             /* In deny-all mode, listed syscalls are explicitly allowed. */
             filter[idx++] = (struct sock_filter)BPF_STMT(BPF_RET | BPF_K, SECCOMP_RET_ALLOW);
-        } else {
+        }
+        else
+        {
             /* In default-allow mode, listed syscalls are explicitly denied. */
             filter[idx++] = (struct sock_filter)BPF_STMT(BPF_RET | BPF_K, CT_ERRNO_RETNO(EPERM));
         }
     }
 
     /* No explicit rule matched, so apply the default action. */
-    if (cfg->deny_all_syscalls) {
+    if (cfg->deny_all_syscalls)
+    {
         filter[idx++] = (struct sock_filter)BPF_STMT(BPF_RET | BPF_K, CT_ERRNO_RETNO(EPERM));
-    } else {
+    }
+    else
+    {
         filter[idx++] = (struct sock_filter)BPF_STMT(BPF_RET | BPF_K, SECCOMP_RET_ALLOW);
     }
 
@@ -199,14 +226,16 @@ static int install_seccomp_filter(const container_config_t *cfg) {
     /* Linux requires NO_NEW_PRIVS before an unprivileged process can install
      * a seccomp filter.
      */
-    if (prctl(PR_SET_NO_NEW_PRIVS, 1, 0, 0, 0) != 0) {
+    if (prctl(PR_SET_NO_NEW_PRIVS, 1, 0, 0, 0) != 0)
+    {
         int saved = errno;
         free(filter);
         errno = saved;
         return -1;
     }
     /* Hand the BPF program to the kernel so future syscalls are filtered. */
-    if (syscall(SYS_seccomp, SECCOMP_SET_MODE_FILTER, 0, &program) != 0) {
+    if (syscall(SYS_seccomp, SECCOMP_SET_MODE_FILTER, 0, &program) != 0)
+    {
         int saved = errno;
         free(filter);
         errno = saved;
@@ -217,13 +246,11 @@ static int install_seccomp_filter(const container_config_t *cfg) {
     return 0;
 }
 
-static int ct_core(void *arg) {
+static int ct_core(void *arg)
+{
     container_ctx_t *ctx = arg;
 
-    ///TODO: implement this function.
-
-
-
+    /// TODO: implement this function.
 
     // Do not modify below this line.
     execvp(ctx->argv[0], ctx->argv);
@@ -232,8 +259,10 @@ static int ct_core(void *arg) {
 }
 
 // Don't modify this function.
-int ct_init(container_config_t *cfg, const char *root) {
-    if (cfg == NULL || root == NULL) {
+int ct_init(container_config_t *cfg, const char *root)
+{
+    if (cfg == NULL || root == NULL)
+    {
         errno = EINVAL;
         return -1;
     }
@@ -243,10 +272,11 @@ int ct_init(container_config_t *cfg, const char *root) {
     return 0;
 }
 
-
-int ct_run(container_config_t *cfg, char *const argv[]) {
+int ct_run(container_config_t *cfg, char *const argv[])
+{
     // Validate the parameters are valid.
-    if (cfg == NULL || argv == NULL || argv[0] == NULL) {
+    if (cfg == NULL || argv == NULL || argv[0] == NULL)
+    {
         errno = EINVAL;
         return -1;
     }
@@ -257,7 +287,7 @@ int ct_run(container_config_t *cfg, char *const argv[]) {
     ctx.cfg = cfg;
     ctx.argv = argv;
 
-    ///TODO: finish below.
+    /// TODO: finish below.
 
     // Prepare the syscall policy that will later be installed in the container process
 
@@ -276,8 +306,4 @@ int ct_run(container_config_t *cfg, char *const argv[]) {
     // Free the stack.
 
     // Return the child's exit status if it exits normally; otherwise return -1.
-
-
-
-
 }
