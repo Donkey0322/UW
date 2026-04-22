@@ -37,6 +37,26 @@ int main(int argc, char **argv)
     // Use CT_SYSCALL_READLINK, CT_SYSCALL_MKDIR, CT_SYSCALL_DUP and
     //     CT_SYSCALL_ARCH_PRCTL, CT_SYSCALL_RSEQ
     // for architecture-specific syscall numbers.
+    if (ct_allow(&cfg, SYS_execve) != 0 ||
+        ct_allow(&cfg, SYS_brk) != 0 ||
+        ct_allow(&cfg, SYS_set_tid_address) != 0 ||
+        ct_allow(&cfg, SYS_set_robust_list) != 0 ||
+        ct_allow(&cfg, CT_SYSCALL_RSEQ) != 0 ||
+        ct_allow(&cfg, SYS_uname) != 0 ||
+        ct_allow(&cfg, SYS_prlimit64) != 0 ||
+        ct_allow(&cfg, CT_SYSCALL_READLINK) != 0 ||
+        ct_allow(&cfg, SYS_getrandom) != 0 ||
+        ct_allow(&cfg, SYS_mprotect) != 0 ||
+        ct_allow(&cfg, SYS_clone) != 0 ||
+        ct_allow(&cfg, SYS_wait4) != 0 ||
+        ct_allow(&cfg, SYS_getpid) != 0 ||
+        ct_allow(&cfg, SYS_newfstatat) != 0 ||
+        ct_allow(&cfg, SYS_write) != 0 ||
+        ct_allow(&cfg, SYS_exit_group) != 0)
+    {
+        perror("ct_allow");
+        return 1;
+    }
 
     // Do not modify below this line.
     rc = ct_run(&cfg, target_argv);
