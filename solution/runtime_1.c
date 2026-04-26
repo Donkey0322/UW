@@ -41,6 +41,7 @@ int main(int argc, char **argv)
         ct_allow(&cfg, SYS_brk) != 0 ||
         ct_allow(&cfg, SYS_set_tid_address) != 0 ||
         ct_allow(&cfg, SYS_set_robust_list) != 0 ||
+        ct_allow(&cfg, CT_SYSCALL_ARCH_PRCTL) != 0 ||
         ct_allow(&cfg, CT_SYSCALL_RSEQ) != 0 ||
         ct_allow(&cfg, SYS_uname) != 0 ||
         ct_allow(&cfg, SYS_prlimit64) != 0 ||
