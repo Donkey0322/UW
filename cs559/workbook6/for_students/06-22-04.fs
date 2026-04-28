@@ -27,7 +27,12 @@ void main()
     // without using `reflect`, alignment can be computed by taking the halfway vetor H and evaluating dot(N,H)
     vec3 reflDir = reflect(-lightDir,normal);
     float alignment = max(dot(viewDir,reflDir),0.);
+    
+    float diffuseAmount = max(dot(normal, lightDir), 0.0);
+    vec3 diffuse = baseColor * diffuseAmount;
+    
     // specular highlight color
-    vec3 specular = baseColor * pow(alignment,pow(2.,shininess));
-    gl_FragColor = vec4(specular, 1);
+    vec3 specular = vec3(1.0, 1.0, 1.0) * pow(alignment, pow(2.0, shininess));
+    vec3 color = clamp(diffuse + specular, 0.0, 1.0);
+    gl_FragColor = vec4(color, 1);
 }

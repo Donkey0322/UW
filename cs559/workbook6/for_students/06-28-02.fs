@@ -13,8 +13,19 @@ uniform float checks;
 
 void main()
 {
-    float dc = .5;
+    float x = v_uv.x * checks;
+    float y = v_uv.y * checks;
 
-    gl_FragColor = vec4(mix(light,dark,dc), 1.);
+    float fx = fract(x);
+    float fy = fract(y);
+
+    float blur = 0.05;
+
+    float sx = smoothstep(0.5 - blur, 0.5 + blur, fx);
+    float sy = smoothstep(0.5 - blur, 0.5 + blur, fy);
+
+    float checker = abs(sx - sy);
+
+    gl_FragColor = vec4(mix(light, dark, checker), 1.0);
 }
 

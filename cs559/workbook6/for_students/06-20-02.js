@@ -14,7 +14,7 @@ import { shaderMaterial } from "CS559-Framework/shaderHelper.js";
 function spinY(obj, speed = 0) {
   obj.stepWorld = function (delta, timeOfDay) {
     obj.objects.forEach((obj) =>
-      obj.rotateY(((speed * delta) / 1000) * Math.PI)
+      obj.rotateY(((speed * delta) / 1000) * Math.PI),
     );
   };
   return obj;
@@ -35,9 +35,9 @@ function spinY(obj, speed = 0) {
   /* notice how we pass the uniform as a parameter to the shader constructor */
   /* note that we also pass an extra "time" parameter that is unnused */
   let mat1 = shaderMaterial("./06-20-02.vs", "./06-20-02.fs", {
-    uniforms: { 
-        color: { value: new T.Vector3(0.4, 0.8, 0.8) },
-        time: { value: 0 }
+    uniforms: {
+      color: { value: new T.Vector3(0.4, 0.8, 0.8) },
+      time: { value: 0 },
     },
   });
   world.add(new SimpleObjects.GrCube({ material: mat1, x: 0, y: 1 }));
@@ -57,7 +57,7 @@ function spinY(obj, speed = 0) {
   cube2.stepWorld = function (delta, timeofday) {
     cubeTime += delta;
     let newR = Math.sin(cubeTime / 200) / 2 + 0.5; // get a number between 0-1
-    mat2.uniforms.color.value.x = newR;
+    // mat2.uniforms.color.value.x = newR;
     mat2.uniforms.time.value = cubeTime * 0.001; // pass in the time in seconds
   };
   world.add(cube2);
