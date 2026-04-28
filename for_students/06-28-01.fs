@@ -13,8 +13,11 @@ uniform float checks;
 
 void main()
 {
-    float dc = .5;
+    float x = floor(v_uv.x * checks);
+    float y = floor(v_uv.y * checks);
 
-    gl_FragColor = vec4(mix(light,dark,dc), 1.);
+    float dc = mod(x + y, 2.0);
+
+    gl_FragColor = vec4(mix(light, dark, dc), 1.0);
 }
 

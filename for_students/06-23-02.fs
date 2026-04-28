@@ -34,7 +34,10 @@ void main()
     // determine if we're close enough to the center
     float dc = 1.0 - step(radius,d);
 
+    float checker = mod(xc + yc, 2.0);
+    vec3 dotColor = mix(vec3(0.0, 0.0, 1.0), vec3(0.0, 1.0, 0.0), checker);
+    
     // choose a color based on how close we are
-    gl_FragColor = vec4(mix(light,dark,dc), 1.);
+    gl_FragColor = vec4(mix(light, dotColor, dc), 1.0);
 }
 //@@Snippet:end
