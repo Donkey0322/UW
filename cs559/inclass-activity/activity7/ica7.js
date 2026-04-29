@@ -15,10 +15,9 @@ import * as tsl from 'three/tsl';
 
 // make a world
 let world = await GrWorld.new({
-    lights : [],
-    groundplane : false
+  lights: [],
+  groundplane: false,
 });
-
 
 // load in the environment map
 // probably a bad idea to wait for it, but it's easy
@@ -27,39 +26,56 @@ const envLoader = new EXRLoader();
 const env = await envLoader.loadAsync("/textures/envmaps/indoorenvironment13.exr")
 env.mapping = T.EquirectangularReflectionMapping;
 
-// make a material with a shader
+// =====================================================
+// Material Graph from TSL Graph Editor
+// =====================================================
 
-/////////////////////////////////////////////
-// Material Graph
-// when I write it by hand I use tsl as a module
-// the graph editor tends to import individual symbols
-const _node3 = tsl.color("purple");
+const _node0 = tsl.uv(0);
+const _node1 = tsl.mul(_node0, 10);
+const _node2 = tsl.mx_fractal_noise_float(_node1, 3, 2, 1.6, 0.6);
+const _node3 = tsl.pow(_node2, 3);
+const _node4 = tsl.add(_node3, 0.3);
+const _node5 = tsl.add(_node3, 0.1);
+const _node6 = tsl.add(_node3, 0.66);
+const _node7 = tsl.vec3(_node4, _node5, _node6);
 
-// here is a fancier use of noise:
-// tsl.mx_noise_vec3(tsl.uv(0).mul(9.9),1,0);
+// Standard material, affected by lighting / environment
+const material = new MeshStandardNodeMaterial({
+  side: T.DoubleSide,
+});
+material.colorNode = _node7;
 
-// Material
-const material = new MeshStandardNodeMaterial({side:T.DoubleSide});
-material.colorNode = _node3;
-
-/* Same material, just more compactly... */
-const material2 = new MeshBasicNodeMaterial({side:T.DoubleSide});
-material2.colorNode = _node3;
+// Basic material, brighter and flatter
+const material2 = new MeshBasicNodeMaterial({
+  side: T.DoubleSide,
+});
+material2.colorNode = _node7;
 
 // objects with those shaders
 world.add(new SimpleObjects.GrSphere({ x: 2, y: 1, material: material }));
+
 world.add(
-    new SimpleObjects.GrSquareSign({ x: 6, y: 1, size: 1, material: material })
+  new SimpleObjects.GrSquareSign({
+    x: 6,
+    y: 1,
+    size: 1,
+    material: material,
+  })
 );
 
 world.add(new SimpleObjects.GrSphere({ x: -6, y: 1, material: material2 }));
-world.add(
-    new SimpleObjects.GrSquareSign({ x: -2, y: 1, size: 1, material: material2 })
-);
 
+world.add(
+  new SimpleObjects.GrSquareSign({
+    x: -2,
+    y: 1,
+    size: 1,
+    material: material2,
+  })
+);
 
 // attach the environment to the world
 world.scene.environment = env;
 world.scene.background = env;
-world.go();
 
+world.go();
