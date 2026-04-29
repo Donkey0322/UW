@@ -1,0 +1,215 @@
+<!DOCTYPE html>
+<html>
+    
+<!-- CS559 Workbook Pages - page content &copy; 2026, Michael Gleicher -->
+<!-- This page is part of a Workbook developed for the 
+    CS559 Computer Graphics Class at the University of Wisconsin
+    https://graphics.cs.wisc.edu/Courses/559-sp2026/ -->
+    <head>
+        <meta charset="UTF-8">
+        <link rel="stylesheet" href="../../css/workbook.css">
+        
+        <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/katex@0.16.9/dist/katex.min.css" integrity="sha384-n8MVd4RsNIU0tAv4ct0nTaAbDJwPJzDEaqSD1odI+WdtXRGWt2kTvGFasHpSy3SV" crossorigin="anonymous">
+        
+        
+        <script type="importmap">
+    {
+  "imports": {
+    "CS559-Framework/": "/libs/CS559-Framework/",
+    "CS559/": "/libs/CS559/",
+    "examples/": "/examples/",
+    "three": "https://unpkg.com/three@0.180.0/build/three.module.js",
+    "three/": "https://unpkg.com/three@0.180.0/",
+    "three/addons/": "https://unpkg.com/three@0.180.0/examples/jsm/"
+  }
+}
+        </script>
+        
+        <script src="../../js/resizeIFrames.js"></script>
+    </head>
+    <body>
+        <div class="container container--outer"><div class="maincolumn">
+<main class="main" role="main">
+	<article class="post">
+		<header class="post__header"><h1 class="post__title">Page 11: Graphics Town Documentation</h1>
+		</header>
+		<div class="content post__content clearfix"><p>As we&rsquo;ve said, documenting your graphics town is a big part of doing it.</p>
+<p>The documentation has three parts (beyond comments in the code):</p>
+<ol>
+<li>The form on this page</li>
+<li>The type-in boxes on the last page (this is the usual AI statement and attributions, which are more meaningful for this assignment)</li>
+<li>The videos that you make</li>
+</ol>
+<h2 id="video">Video</h2>
+<p>Videos are only required for assignments to achieve the advanced or creative levels. If you want to remove yourself from consideration of those scores, you can type &ldquo;none&rdquo; in the entry fields.</p>
+
+
+<div class="expandbox">
+<details class="myexpand">
+    <summary class="myexpand-head">Why are we doing videos?</summary>
+    <div class="markdown-inner myexpand-content">
+      <p>There are some benefits:</p>
+<ul>
+<li>It&rsquo;s good <strong>practice</strong>: being able to talk about what you have done is an important skill (e.g., for interviews, or research presentations).</li>
+<li>It&rsquo;s good <strong>pedagogy</strong>: talking about what you&rsquo;ve done forces you to think about it and internalize it differently than writing.</li>
+</ul>
+<p>There are things for the class (e.g., helping us get to know people) that might make this useful in the future, so I wanted to try it out. This is totally an experiment. That&rsquo;s why I am making it required, but low-stakes.</p>
+
+    </div>
+</details>
+</div>
+<p>You must provide <strong>links</strong> to your video on some hosting service. We recommend the University&rsquo;s MediaSpace (Kaltura), and provide instructions on how to create and upload videos there: (LINK).</p>
+<p>Your videos need to be <strong>you</strong> describing your assignment (answering the prompts). They must be your voice (not an AI-generated voice, or someone else speaking for you). The video itself can be a &ldquo;talking head&rdquo; (e.g., a video of you), a screen recording, or (the best option) the two put together.</p>
+<p>We will check that your video follows the rules. If you have a video, we will not penalize you for its quality. A good video might help us appreciate your assignment, but we won&rsquo;t be &ldquo;grading&rdquo; the video (other than checking for its existence).</p>
+<p>The ground rules:</p>
+<ol>
+<li>The videos must be submitted as a link to some video hosting service. We recommend the University&rsquo;s MediaSpace (Kaltura), and provide instructions on how to create and upload videos there: <a href="https://pages.graphics.cs.wisc.edu/559-sp26/posts/video-mechanics/">Video Instructions</a>. Do not include a video file in your GitHub repo. You should check that the course staff has access to the video.</li>
+<li>The videos should be 1-2 minutes long. If your video is more than 2 minutes long, we might stop watching after 2 minutes.</li>
+<li>The video must have your own voice.</li>
+<li>The video should either be a screen recording of your program or code (that you are discussing), or a video of you as you talk. The best is to have both (your talking head in the screen capture video), but that is harder to do. (Kaltura Capture will do it for you).</li>
+</ol>
+<h3 id="the-video-prompts">The video prompts</h3>
+<p>Note: we are asking for two short videos (1-2 minutes). For each, give a link (preferably to Kaltura, but other services like Vimeo are OK).</p>
+<p>Note: if you aren&rsquo;t submitting a video, you can put &ldquo;none&rdquo; in the box; however, this may remove you from consideration for higher score levels.</p>
+<p><strong>Video Prompt 1:</strong> Describe the theme of your town and give us a tour that shows its main &ldquo;sights&rdquo;.</p>
+<div class="input-group">
+    <label for="video1">Video Prompt 1 Link:</label>
+    <input type="text" id="video1" class="sitekey" placeholder="provide link or &#39;none&#39;" style="width: 30rem;" >
+</div>
+<p><strong>Video Prompt 2:</strong> Show off one or two of your best technical achievements in your town. Explain why you think they are a good technical achievement.</p>
+<div class="input-group">
+    <label for="video2">Video Prompt 2 Link:</label>
+    <input type="text" id="video2" class="sitekey" placeholder="provide link or &#39;none&#39;" style="width: 30rem;" >
+</div>
+<h2 id="the-regular-questions">The regular questions</h2>
+<p>Please be concise. We expect about a sentence or two for each answer. For a list (where we ask for some number like 3), a sentence or two for each element of the list.</p>
+<p>We recommend writing your answers in a file and then copying the answers into the text areas.</p>
+<ol>
+<li>
+<p>Describe the <strong>theme</strong> or idea behind your town - what were you trying to create?<br>
+<div class="input-group">
+    <label for="gt-theme" style="vertical-align: top;">Describe the theme</label>
+    <textarea id="gt-theme" class="sitekey" rows="3" cols="60" placeholder="Type Here..."></textarea>
+</div></p>
+</li>
+<li>
+<p>In this workbook, we learned several methods for animating meshes. If you implemented one of them, explain which one and <em>why it was an appropriate choice</em> for the object/animation you used it for. If you didn&rsquo;t implement any mesh animation, pick one of the methods and give an example of something it would have been appropriate for.
+<div class="input-group">
+    <label for="gt-meshanimation" style="vertical-align: top;">Mesh Animation Appropriateness</label>
+    <textarea id="gt-meshanimation" class="sitekey" rows="3" cols="60" placeholder="Type Here..."></textarea>
+</div></p>
+</li>
+<li>
+<p>List the 3-5 most interesting <strong>objects</strong> that you made and explain why they are interesting.
+<div class="input-group">
+    <label for="gt-objects" style="vertical-align: top;">3-5 Interesting Objects</label>
+    <textarea id="gt-objects" class="sitekey" rows="3" cols="60" placeholder="Type Here..."></textarea>
+</div></p>
+</li>
+<li>
+<p>List the 2-3 most interesting <strong>behaviors</strong> that you made and explain why they are interesting.
+<div class="input-group">
+    <label for="gt-behaviors" style="vertical-align: top;">3-5 Interesting Behaviors</label>
+    <textarea id="gt-behaviors" class="sitekey" rows="3" cols="60" placeholder="Type Here..."></textarea>
+</div></p>
+</li>
+<li>
+<p>List up to 3 &ldquo;technically advanced things&rdquo; that you included. Explain why they should qualify as &ldquo;advanced things&rdquo; (they should be <em>technically</em> complex).
+<div class="input-group">
+    <label for="gt-advanced" style="vertical-align: top;">Up to 3 Technically Advanced Things</label>
+    <textarea id="gt-advanced" class="sitekey" rows="3" cols="60" placeholder="Type Here..."></textarea>
+</div></p>
+</li>
+<li>
+<p>Did you include any shaders in your assignment? It was not a requirement, so it is totally OK to say &ldquo;no&rdquo;. But, if you did write a shader, say which language you used and describe 1-2 of the most interesting ones you wrote.
+<div class="input-group">
+    <label for="gt-shaders" style="vertical-align: top;">Shaders</label>
+    <textarea id="gt-shaders" class="sitekey" rows="3" cols="60" placeholder="Type Here..."></textarea>
+</div></p>
+</li>
+</ol>
+<p>The attributions box and the AI disclosure are on the last page.</p>
+<p>Because these type-in boxes are so important, you might want to checkpoint them in case something bad happens.</p>
+<div id="status-widget" class="status-box">
+
+    <strong>File Status:</strong> 
+    <span id="json-status-text">Checking...</span><br>
+    <button onclick="checkJSONStatus()" style="margin-left: 10px; font-size: 0.8rem;">
+        Check Again
+    </button>
+    <button onclick="checkJSONStatus(true)" style="margin-left: 10px; font-size: 0.8rem;">
+        Show Differences
+    </button>
+    <button onclick="savejson()" style="margin-left: 10px; font-size: 0.8rem;">
+        Write JSON
+    </button>
+    <button onclick="loadFromJSON()" style="margin-left: 10px; font-size: 0.8rem;">
+        ⚠️ Load from file ⚠️
+    </button>
+        <button onclick="resetWorkbook()" style="margin-left: 10px; font-size: 0.8rem;">
+        ⚠️ Reset Storage ⚠️
+    </button>
+    <br/>
+    <strong>Checkpoint Upload:&nbsp;</strong><span class="sheets-status-span" id="sheets-widget-span">waiting for check</span><br>
+    <button id="submit-sheet-button" onclick="submitSheet(event)" class="submit-check">Submit Checkpoint</button>
+
+</div>
+<a href="../../docs/12/" class="Next__Page">Next: Page &nbsp;12&nbsp;-&nbsp;Last Page (rubric)</a>
+
+		</div>
+	</article>
+</main>
+
+                </div>
+                    <div class="sidebar">
+<h2 class="Side_Title">Workbook 7: Advanced Topics and Graphics Town</h2>
+<p class="Side__Note">Pages:</p>
+<ul class="Side__List">
+    <li class="Side__Item Side__Unselected"><a href="../../">Index (Graphics Town and Advanced Topics)</a></li>
+        <li class="Side__Item Side__Unselected"> <a href="../../docs/01/">1: Animation in the Pipeline </a></li>
+        <li class="Side__Item Side__Unselected"> <a href="../../docs/02/">2: Deformation Approaches </a></li>
+        <li class="Side__Item Side__Unselected"> <a href="../../docs/03/">3: Skinning </a></li>
+        <li class="Side__Item Side__Unselected"> <a href="../../docs/04/">4: Morphing (Blend Shapes) </a></li>
+        <li class="Side__Item Side__Unselected"> <a href="../../docs/05/">5: Other Geometric Primitives </a></li>
+        <li class="Side__Item Side__Unselected"> <a href="../../docs/06/">6: Graphics Town </a></li>
+        <li class="Side__Item Side__Unselected"> <a href="../../docs/07/">7: Graphics Town Overview </a></li>
+        <li class="Side__Item Side__Unselected"> <a href="../../docs/08/">8: Graphics Town Hints </a></li>
+        <li class="Side__Item Side__Unselected"> <a href="../../docs/09/">9: Graphics Town Rubric </a></li>
+        <li class="Side__Item Side__Unselected"> <a href="../../docs/10/">10: Graphics Town Advanced Things </a></li>
+        <li class="Side__Item Side__Selected"> 11: Graphics Town Documentation </li>
+        <li class="Side__Item Side__Unselected"> <a href="../../docs/12/">12: Last Page (rubric) </a></li>
+        <li class="Side__Item Side__Unselected"><a href="../../storepanels/">Local Storage Interface</a></li>
+</ul>
+</div>
+</div>
+<a id="localstore-json-file"href="../../wb_localstore_save.json"></a>
+<script>
+     
+async function checkRootFile() {
+  try {
+    const response = await fetch('/wb_localstore_save.json', { method: 'HEAD' });
+    
+    if (!response.ok) {
+      throw new Error('File not found at root');
+    }
+  } catch (error) {
+    alert('Configuration Error: The file "wb_localstore_save.json" must be located at the root of the domain. Make sure that you are running your server from the Workbook directory.');
+    console.error('Root check failed:', error);
+  }
+}
+checkRootFile();
+     
+        const WORKBOOK_CONFIG = {
+            localstorename: "wbsp26",  
+            workbookId: "wbsp26_07",  
+            pageId:     "p11",            
+            savefilename: "wb_localstore_save.json",
+            savefilepath: "\/wb_localstore_save.json", 
+            sheetsURL: "https:\/\/script.google.com\/a\/macros\/wisc.edu\/s\/AKfycbzHki6o6swxZjbpZ4sYVMT5fqEjsPJtQJG440ouFr-pRy-q9Il4loO3Y9sP4tUsfFxSYg\/exec",
+            bookname2char: "07",
+            pageType: "uint64",
+            solution: false
+        };
+</script><script src="../../js/localstore.js"></script><script src="../../js/check-protocol.js"></script>
+    </body>
+</html>

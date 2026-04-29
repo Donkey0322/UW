@@ -1,0 +1,174 @@
+<!DOCTYPE html>
+<html>
+    
+<!-- CS559 Workbook Pages - page content &copy; 2026, Michael Gleicher -->
+<!-- This page is part of a Workbook developed for the 
+    CS559 Computer Graphics Class at the University of Wisconsin
+    https://graphics.cs.wisc.edu/Courses/559-sp2026/ -->
+    <head>
+        <meta charset="UTF-8">
+        <link rel="stylesheet" href="../../css/workbook.css">
+        
+        <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/katex@0.16.9/dist/katex.min.css" integrity="sha384-n8MVd4RsNIU0tAv4ct0nTaAbDJwPJzDEaqSD1odI+WdtXRGWt2kTvGFasHpSy3SV" crossorigin="anonymous">
+        
+        
+        <script type="importmap">
+    {
+  "imports": {
+    "CS559-Framework/": "/libs/CS559-Framework/",
+    "CS559/": "/libs/CS559/",
+    "examples/": "/examples/",
+    "three": "https://unpkg.com/three@0.180.0/build/three.module.js",
+    "three/": "https://unpkg.com/three@0.180.0/",
+    "three/addons/": "https://unpkg.com/three@0.180.0/examples/jsm/"
+  }
+}
+        </script>
+        
+        <script src="../../js/resizeIFrames.js"></script>
+    </head>
+    <body>
+        <div class="container container--outer"><div class="maincolumn">
+<main class="main" role="main">
+	<article class="post">
+		<header class="post__header"><h1 class="post__title">Page 7: Graphics Town Overview</h1>
+		</header>
+		<div class="content post__content clearfix"><h3 id="overview">Overview</h3>
+<p>The goal of this project is to create a town. It has to be a living town, with things moving around in it. We will provide you with a starter framework. However, you must add the contents of the town.</p>
+<p>We hesitate to tell you what to do, since students in the past have come up with some really creative things. We’ve seen cities with skyscrapers, space cities with flying saucers, tropical islands, jungles, medieval towns, a ski area with lifts and skiers, a Harry Potter city with flying broomsticks, farms with cows and chickens, farms where flying saucers came and abducted the cows, … There are gallery pages with some old projects if you want some inspiration.</p>
+
+
+<div class="expandbox">
+<details class="myexpand">
+    <summary class="myexpand-head">Old Graphics Town Galleries</summary>
+    <div class="markdown-inner myexpand-content">
+      <p>Remember, in the past, we had different assignments&hellip;</p>
+<ul>
+<li><a href="https://pages.graphics.cs.wisc.edu/559-sp23/gallery/grtowngallery/">Spring 2023</a></li>
+<li><a href="https://pages.graphics.cs.wisc.edu/559-sp22/gallery/galleryfinal/">Spring 2022</a></li>
+<li><a href="https://pages.graphics.cs.wisc.edu/559-sp21/gallery/wb12/">Spring 2021</a></li>
+<li><a href="https://pages.graphics.cs.wisc.edu/559-sp24/gallery/p2/">Spring 2024 (Dr. Wu)</a></li>
+<li><a href="https://pages.graphics.cs.wisc.edu/559-sp25-regular/gallery/p2/">Spring 2025 (Dr. Wu)</a></li>
+<li><a href="https://pages.graphics.cs.wisc.edu/559-f25/gallery/p2/">Fall 2025 (Dr. Wu)</a></li>
+</ul>
+<p>Before 2014, students did projects in C++ with much less infrastructure, no high-level API, and much slower graphics cards.</p>
+<ul>
+<li><a href="https://pages.graphics.cs.wisc.edu/559-f14/2014/12/18/2014-project-gallery/">2014</a></li>
+<li><a href="https://graphics.cs.wisc.edu/Courses/559-f2010/posts/p4gallery-p4gallery/">2010</a></li>
+<li><a href="https://graphics.cs.wisc.edu/Courses/559-f2009/posts/main-p4gallery/">2009</a>.</li>
+</ul>
+
+    </div>
+</details>
+</div>
+<p>If this sounds like it&rsquo;s arbitrarily open-ended, you have the right idea. Clearly, you could make this as fancy as you want. Our goal is to give you the opportunity to demonstrate your competence at writing 3D graphics programs, as well as an opportunity to experiment with some more advanced topics that you think are interesting. However, we encourage you to focus on the core requirements first.</p>
+<p>The hard part in specifying this assignment is providing grading criteria. The short version: do enough cool stuff and document it. We want students to be creative and try things out, but also focus on graphics aspects in their projects. Previous versions of the assignment had long, complicated lists of grading criteria. This semester, it’s simpler, but there are still lots of options listed.</p>
+<p>You will create your town by building on top of the “Graphics Town Framework” that we will provide. You have been using this framework over the past several workbooks. In fact, you can take objects from prior workbooks and put them in your town. When you try the example, you will notice that there are some additional features of the framework that you haven’t used yet (like the ability to ride objects or look at specific objects) - these will make it easier for us to see things in your world.</p>
+<p>All of the requirements are objects that you add to the framework (you should have experience doing this from prior assignments). Some requirements are specific, while others are more broad.</p>
+<h3 id="requirements">Requirements</h3>
+<p>The HTML page has a view of your town that allows the user to explore and see everything. An appropriate interface is provided by the framework. The initial repository you start with provides a simple &ldquo;world.&rdquo; You need to change that simple world into something more interesting. You will need to add new objects (and probably remove the ones that are there). You will need to arrange the objects in a meaningful way. You will need to give behaviors to at least some of the objects. We use the term “behavior” for the code that makes the object move and do stuff.</p>
+<p>Old versions of the assignment gave specific numbers (e.g., this many objects and that many behaviors). However, even these quantitative measures were problematic: we couldn&rsquo;t measure and there were lots of exceptions. Is one very cool thing worth many simple ones? Does a particle system count as one big object or a lot of small ones? This year, we are avoiding bean counting. The rubric just has levels.</p>
+<p>The requirements:</p>
+<ol>
+<li>
+<p>The framework interface must still work. This includes the ability to highlight and ride objects. Objects should have meaningful names so they can be selected in the interface.</p>
+</li>
+<li>
+<p>You need to have a sufficient number of objects (in your scene) and different kinds of objects. These should be objects that you created.</p>
+</li>
+<li>
+<p>You need to have a sufficient number of behaviors and kinds of behaviors. Your town must be alive with enough stuff moving, and things moving in different ways.</p>
+</li>
+<li>
+<p>Your town must look like a reasonable scene - it can’t just be a collection of random objects placed haphazardly (as the sample scene is). We will ask you what your “theme” is.</p>
+</li>
+<li>
+<p>You must also provide documentation by filling in the forms of the workbook and required videos. This is very important! We cannot give you credit for things that you do not document!</p>
+</li>
+<li>
+<p>Your program needs to run at a reasonable frame rate on a testing computer. Not all of the course staff have fast computers with fancy GPUs. Don’t go too overboard with excessive numbers of objects or huge models. Also, please be careful with how much stuff you put into your repository.</p>
+</li>
+</ol>
+
+
+<div class="expandbox">
+<details class="myexpand">
+    <summary class="myexpand-head">Technical Tips for Requirements</summary>
+    <div class="markdown-inner myexpand-content">
+      <p>You will need to define new object types (with behaviors, through their stepWorld methods), and update the JS file to create the world appropriately by placing objects into the GrWorld. You should be experienced with doing this from prior workbooks. Note: be sure to use the timeDelta parameter of stepWorld: your objects must stop when the world is stopped, and the speed control of the world must work. See <a href="../../docs/08/">Page  8  (Graphics Town Hints)</a> for some details.</p>
+<p>The objects you create have names that allow them to be identified in the user interface. This means that all objects should have meaningful names, and these names have to be unique. Objects are automatically put on the “lookat” list in the user interface.</p>
+<p>You must identify some objects to be on the “highlight” list in the UI: this is a shorter version of the “lookat” list that allows us to find interesting objects quickly. The rubric will specify which objects should be placed on this list. See <a href="../../docs/08/">Page  8  (Graphics Town Hints)</a> for some details on highlight.</p>
+<p>The examples directory contains a bunch of sample objects, as well as an example “setup” function that places them into the world. You may use the objects (see below about using objects from others). You may want to make the groundplane bigger (you give yourself more “land”), or remove it altogether. Be warned: the framework code computes the initial camera position based on the groundplane, so if you have no groundplane, you will need to give an initial camera configuration.</p>
+<p>There is no requirement to include shaders (you can use Three.js&rsquo;s built in materials). The code is set up to use the WebGPU renderer which means that if you want to include shaders they must be written in TSL. If you&rsquo;d like to switch to the WebGL renderer, you can edit the js file (or ask for help on Piazza/office hours).</p>
+
+    </div>
+</details>
+</div>
+<h3 id="collaboration-use-re-use-and-attribution">Collaboration: Use, Re-Use and Attribution</h3>
+<p>You must complete this assignment yourself. We are not allowing students to work in groups.</p>
+<p>For this assignment, we do allow you to use pieces that you have made for prior assignments without attribution. However, there are a bunch of rules for this.</p>
+<p>You must give attribution for anything that you do not make yourself and provide sufficient documentation to show that you understand the code. If you find it on the web, you must give a link. If you get it from someone else, you must explicitly name them in your documentation. You must have permission to use anything that you did not make yourself. If you find it on the web, make sure that it has an open license. If you get it from someone else, make sure it is OK with them. If your work is based on a tutorial, online document, or something like that, please specify it in the textbox.</p>
+<p>You are encouraged to use pieces from your old workbooks for this assignment. In the past, you’ve been using the Graphics Town framework to make houses, cars, shiny objects, amusement park rides, &hellip; You need to make some new stuff, but you are also encouraged to use old stuff as well. The goal is to have lots of stuff. In fact, some of your 2D assignments can be converted (the fireworks and train are good candidates).</p>
+<p>You may use art assets (e.g. 3D model files and images) that you obtain online. If you use a model or texture (or any other “asset”) from the web, make sure you have the legal right to use it, and document where it came from when you give attribution. Note that an object loaded from a 3D model file fulfills a requirement, but not all of your objects can be files you obtained.</p>
+<h3 id="history">History</h3>
+<p>The Graphics Town Project has a long history (since <a href="https://research.cs.wisc.edu/graphics/Courses/559-f2000/559.htm">2000</a>, and students have generally liked it over the years. The history is described on this <a href="https://pages.graphics.cs.wisc.edu/559-f14/2014/11/07/project-2-graphics-town-framework-code/">2014</a> page. That page also discusses the old C++ framework code (which you don’t have to look at). The assignment is described at the <a href="https://pages.graphics.cs.wisc.edu/559-f14/2014/11/07/project-2-graphics-town/">2014 Graphics Town Project</a> Page. 2014 was the last year of the C++ version of the assignment.</p>
+<p>The <a href="https://research.cs.wisc.edu/graphics/Courses/559-f2000/Project3/index.htm">2000 Graphics Town Assignment</a> Page is an interesting historical artifact. Things have come a long way in 20 years.</p>
+<a href="../../docs/08/" class="Next__Page">Next: Page &nbsp;8&nbsp;-&nbsp;Graphics Town Hints</a>
+
+		</div>
+	</article>
+</main>
+
+                </div>
+                    <div class="sidebar">
+<h2 class="Side_Title">Workbook 7: Advanced Topics and Graphics Town</h2>
+<p class="Side__Note">Pages:</p>
+<ul class="Side__List">
+    <li class="Side__Item Side__Unselected"><a href="../../">Index (Graphics Town and Advanced Topics)</a></li>
+        <li class="Side__Item Side__Unselected"> <a href="../../docs/01/">1: Animation in the Pipeline </a></li>
+        <li class="Side__Item Side__Unselected"> <a href="../../docs/02/">2: Deformation Approaches </a></li>
+        <li class="Side__Item Side__Unselected"> <a href="../../docs/03/">3: Skinning </a></li>
+        <li class="Side__Item Side__Unselected"> <a href="../../docs/04/">4: Morphing (Blend Shapes) </a></li>
+        <li class="Side__Item Side__Unselected"> <a href="../../docs/05/">5: Other Geometric Primitives </a></li>
+        <li class="Side__Item Side__Unselected"> <a href="../../docs/06/">6: Graphics Town </a></li>
+        <li class="Side__Item Side__Selected"> 7: Graphics Town Overview </li>
+        <li class="Side__Item Side__Unselected"> <a href="../../docs/08/">8: Graphics Town Hints </a></li>
+        <li class="Side__Item Side__Unselected"> <a href="../../docs/09/">9: Graphics Town Rubric </a></li>
+        <li class="Side__Item Side__Unselected"> <a href="../../docs/10/">10: Graphics Town Advanced Things </a></li>
+        <li class="Side__Item Side__Unselected"> <a href="../../docs/11/">11: Graphics Town Documentation </a></li>
+        <li class="Side__Item Side__Unselected"> <a href="../../docs/12/">12: Last Page (rubric) </a></li>
+        <li class="Side__Item Side__Unselected"><a href="../../storepanels/">Local Storage Interface</a></li>
+</ul>
+</div>
+</div>
+<a id="localstore-json-file"href="../../wb_localstore_save.json"></a>
+<script>
+     
+async function checkRootFile() {
+  try {
+    const response = await fetch('/wb_localstore_save.json', { method: 'HEAD' });
+    
+    if (!response.ok) {
+      throw new Error('File not found at root');
+    }
+  } catch (error) {
+    alert('Configuration Error: The file "wb_localstore_save.json" must be located at the root of the domain. Make sure that you are running your server from the Workbook directory.');
+    console.error('Root check failed:', error);
+  }
+}
+checkRootFile();
+     
+        const WORKBOOK_CONFIG = {
+            localstorename: "wbsp26",  
+            workbookId: "wbsp26_07",  
+            pageId:     "p07",            
+            savefilename: "wb_localstore_save.json",
+            savefilepath: "\/wb_localstore_save.json", 
+            sheetsURL: "https:\/\/script.google.com\/a\/macros\/wisc.edu\/s\/AKfycbzHki6o6swxZjbpZ4sYVMT5fqEjsPJtQJG440ouFr-pRy-q9Il4loO3Y9sP4tUsfFxSYg\/exec",
+            bookname2char: "07",
+            pageType: "uint64",
+            solution: false
+        };
+</script><script src="../../js/localstore.js"></script><script src="../../js/check-protocol.js"></script>
+    </body>
+</html>

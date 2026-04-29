@@ -1,0 +1,494 @@
+<!DOCTYPE html>
+<html>
+    
+<!-- CS559 Workbook Pages - page content &copy; 2026, Michael Gleicher -->
+<!-- This page is part of a Workbook developed for the 
+    CS559 Computer Graphics Class at the University of Wisconsin
+    https://graphics.cs.wisc.edu/Courses/559-sp2026/ -->
+    <head>
+        <meta charset="UTF-8">
+        <link rel="stylesheet" href="../../css/workbook.css">
+        
+        <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/katex@0.16.9/dist/katex.min.css" integrity="sha384-n8MVd4RsNIU0tAv4ct0nTaAbDJwPJzDEaqSD1odI+WdtXRGWt2kTvGFasHpSy3SV" crossorigin="anonymous">
+        
+        
+        <script type="importmap">
+    {
+  "imports": {
+    "CS559-Framework/": "/libs/CS559-Framework/",
+    "CS559/": "/libs/CS559/",
+    "examples/": "/examples/",
+    "three": "https://unpkg.com/three@0.180.0/build/three.module.js",
+    "three/": "https://unpkg.com/three@0.180.0/",
+    "three/addons/": "https://unpkg.com/three@0.180.0/examples/jsm/"
+  }
+}
+        </script>
+        
+        <script src="../../js/resizeIFrames.js"></script>
+    </head>
+    <body>
+        <div class="container container--outer"><div class="maincolumn">
+<main class="main" role="main">
+	<article class="post">
+		<header class="post__header"><h1 class="post__title">Page 3: Skinning</h1>
+		</header>
+		<div class="content post__content clearfix"><p>&ldquo;Skinning&rdquo; is one of the most common ways to animate a mesh for interactive computer graphics. It is the standard approach for animating articulated characters (characters, like humans, that have relatively rigid pieces).</p>
+<p>It is built into Three.js. Here is the <a href="https://threejs.org/examples/?q=skin#webgpu_skinning">three.js skinning demo</a> (modified by CoPilot to fit in the workbook page):</p>
+<p>
+<div style="border: 2px solid black; padding: 0px 5px 0px 5px; margin: 0; border-radius: 5px; display: inline-block; min-width: 100%;">
+    <a href="../../docs/03/skinned-dancer-original.html" class="boxtitlelink">skinned-dancer-original.html</a><span> | </span><a href="../../docs/03/skinned-dancer-original.js" class="boxtitlelink">skinned-dancer-original.js</a><iframe
+        title="skinned-dancer-original.html"
+        src="../../docs/03/skinned-dancer-original.html"
+        class="includebox includebox-standard"
+        width="100%"
+        height="100%"
+        scrolling="no"
+        frameborder="0"
+    ></iframe>
+</div>
+</p>
+<p>Three implements the most standard kind of skinning very well, and efficiently. To show off how efficient it is, you can look at the <a href="https://threejs.org/examples/?q=skin#webgpu_skinning_instancing">instanced skinning demo</a> which shows many instances of this character, with some fancy lighting.</p>
+<p>This demo doesn&rsquo;t actually show how to do skinning in three.js: it loads the skinning from the model file. On this page, we&rsquo;ll introduce skinning concepts and describe how they can be implemented in three.js.</p>
+<h2 id="a-note-on-terminology">A Note on Terminology</h2>
+<p>The term <strong>skinning</strong> broadly refers to techniques where an underlying character&rsquo;s motion is used to control the mesh/surface of a character. Claude defines it as:</p>
+<blockquote>
+<p><strong>Skinning</strong> is the class of techniques for deforming a surface mesh in response to the motion of an underlying control structure, typically a skeleton, so that the mesh appears to move as a continuous, flexible skin.</p>
+</blockquote>
+<p>On this page, we are focused on a specific kind of skinning that is commonly called <strong>linear blend skinning</strong>. Linear blend skinning (LBS) is so common, that when you hear just &ldquo;skinning&rdquo; it probably means LBS.</p>
+<p>The term Linear Blend Skinning is newer than the technique. Claude (and others) generally credit me (or my 2003 paper by Alex Mohr and me) with introducing the term (although we did not invent the technique). I thought others were using the term, but I think it is fair to say that Alex and I popularized the use of the term. The technique goes back to at least 1988.</p>
+<p>You will sometimes hear the method referred to as <strong>smooth skinning</strong>, although this term is ambiguous (other methods are smooth as well). Other terms include Skeletal Subspace Deformation, Multi-Matrix Skinning, Blended Skinning and Joint-Dependent Local Transformations. I think <em>Linear Blend Skinning</em> is the right balance of being specific and not too hard to say.</p>
+<h2 id="what-is-linear-blend-skinning">What is Linear Blend Skinning?</h2>
+<p>The idea of Linear Blend Skinning (LBS) is that each body part (called a <strong>bone</strong>) is represented by a linear transformation. Any vertex is allowed to be connected to multiple bones (or to be moved by multiple transformations). We compute the position of each vertex in each coordinate system, and blend (weighted average) those positions together.</p>
+<p>It may be easiest to understand this by comparing it with the alternative: rigid skinning (or normal articulation). In normal articulation (all the things you have made in class so far), each part of the object is in one coordinate system, so every vertex is attached to one coordinate system.</p>
+<p>Here&rsquo;s an example: we&rsquo;ll make an articulated arm with two pieces. The blue piece is at the origin, the red piece is to the right. In 2D each piece could be a rectangle. I put each rectangle in its own coordinate system:</p>
+<figure class="" style="width: 80%;  ">
+    <a href="../../diagrams/skin-rigid.svg">
+        <img src="../../diagrams/skin-rigid.svg" alt="/diagrams/skin-rigid.svg" />
+    </a>
+</figure>
+
+<p>The blue rectangle is in the blue coordinate system, the red rectangle is in the red coordinate system. I put the center of the red coordinate system in a different place, so when I rotate it, I get an arm-link behavior.</p>
+<p>If we had a single mesh of points, we could put any point into either coordinate system. So, each point potentially has two places to go: where the blue transformation takes it, and where the red coordinate system takes it.</p>
+<figure class="" style="width: 80%;  ">
+    <a href="../../diagrams/skin-rigid-mesh.svg">
+        <img src="../../diagrams/skin-rigid-mesh.svg" alt="/diagrams/skin-rigid-mesh.svg" />
+    </a>
+</figure>
+
+<p>With rigid skinning, we assign each vertex to one of the coordinate systems. This effectively mimics the multiple pieces. Although, there is a difference since the vertices are connected, there may be an edge across the gap. Here I picked some vertices to be blue, some to be red. I&rsquo;ve marked the edges that connect red to blue in green.</p>
+<figure class="" style="width: 80%;  ">
+    <a href="../../diagrams/skin-rigid-mesh-connects.svg">
+        <img src="../../diagrams/skin-rigid-mesh-connects.svg" alt="/diagrams/skin-rigid-mesh-connects.svg" />
+    </a>
+</figure>
+
+<p>Notice that I chose to make the center bottom point a blue point. I could have chosen red for it.</p>
+<p>The idea of linear blend skinning is that we don&rsquo;t have to choose which coordinate system a vertex belongs to: we can allow it to be in both. We can blend (take the weighted average) of the different choices. Let&rsquo;s focus on that bottom center point. It could go to two different places (red or blue). Or, we can blend (average) those points together and make the point go to any place along the yellow line.</p>
+<figure class="" style="width: 80%;  ">
+    <a href="../../diagrams/skin-pt.svg">
+        <img src="../../diagrams/skin-pt.svg" alt="/diagrams/skin-pt.svg" />
+    </a>
+</figure>
+
+<p>We choose <strong>weights</strong> for the vertex to say how much each of the coordinate systems it uses. For example, we might say that this vertex should be 50% red and 50% blue, which means its position would be half-way in between.</p>
+<p>Notice that rigid skinning is a special case of linear blending where the weight is 100% for one transformation, and 0 for the others.</p>
+<p>Also, in this case we only have two transformations. We could have allowed each vertex to be in many different transformations, and have a blend weight for each of them.</p>
+<p>The key to linear blend skinning is that we need to assign each vertex a set (vector) of weights that say how much each transformation affects it. This is an artistic authoring challenge: an artist needs to design the weights so that the mesh moves nicely as the underlying coordinate systems change.</p>
+<p>We often call the transformations <strong>bones</strong>. The bones don&rsquo;t have geometry - they are just transformations that move part of the character around.</p>
+<p>I have described this as computing the position of the vertices for each bone and then blending it. However, because the operations are linear, it is equivalent to blend the transformations and apply them to the vertices. This is the more common way to implement it. The equivalence will make sense when we introduce the math. I think blending points is an easier way to understand what is going on.</p>
+<h2 id="does-this-work">Does this work?</h2>
+<p>Here is a demo that takes that two piece example into 3D (using three&rsquo;s implementation) - you can switch between a cylinder and a box:</p>
+<div style="border: 2px solid black; padding: 0px 5px 0px 5px; margin: 0; border-radius: 5px; display: inline-block; min-width: 100%;">
+    <a href="../../docs/03/skin.html" class="boxtitlelink">skin.html</a><span> | </span><a href="../../docs/03/skin.js" class="boxtitlelink">skin.js</a><iframe
+        title="skin.html"
+        src="../../docs/03/skin.html"
+        class="includebox includebox-standard"
+        width="100%"
+        height="100%"
+        scrolling="no"
+        frameborder="0"
+    ></iframe>
+</div>
+
+<p>Use &ldquo;elbow angle&rdquo; to bend the arm. Start by picking rigid mode. Here you can see each vertex is assigned to either blue or red. As you bend the arm, things stay connected, but the change is abrupt and the top folds inside of the bottom (evidence of Z-Fighting!).</p>
+<figure class="" style="width: 300px;  ">
+    <a href="../../docs/03/rigid.png">
+        <img src="../../docs/03/rigid.png" alt="rigid.png" />
+    </a>
+</figure>
+
+<p>If you switch to smooth mode, the box looks like it bends. Because of the way that the weights are assigned (I let an AI agent pick the weights), it bends a lot. But this is the idea: rather than the abrupt switch of rigid where we jump from one piece to the next, we get a graceful transition controlled by how quickly the weights change.</p>
+<p>You can see one of the problems: as things bend, the elbow &ldquo;pinches&rdquo; (it gets narrower). This is a problematic artifact of linear blend skinning. It is difficult to avoid (for reasons that will make sense when we describe the math).</p>
+<p>There is another variant of this pinching problem: straighten the elbow and try twisting (the &ldquo;twist slider&rdquo;). Notice how we get extreme pinching like a candy wrapper. This is called the candy-wrapper effect.</p>
+<p>While these artifacts are unavoidable, they primarily show up in extreme cases. Notice how in the dancing demo, things look OK. Here we show LBS and rigid skinning side by side:</p>
+<div style="border: 2px solid black; padding: 0px 5px 0px 5px; margin: 0; border-radius: 5px; display: inline-block; min-width: 100%;">
+    <a href="../../docs/03/skinned-dancer-knees-compare.html" class="boxtitlelink">skinned-dancer-knees-compare.html</a><span> | </span><a href="../../docs/03/skinned-dancer-knees-compare.js" class="boxtitlelink">skinned-dancer-knees-compare.js</a><iframe
+        title="skinned-dancer-knees-compare.html"
+        src="../../docs/03/skinned-dancer-knees-compare.html"
+        class="includebox includebox-standard"
+        width="100%"
+        height="100%"
+        scrolling="no"
+        frameborder="0"
+    ></iframe>
+</div>
+
+<p>Look carefully at a joint that bends a lot (like the knees). You&rsquo;ll see a difference in smoothness.</p>
+<h2 id="where-do-weights-come-from">Where do weights come from?</h2>
+<p>A key trick in using skinning is determining the weights. The ability to control the outcome is both a benefit and a problem. The ability to set weights for every vertex gives a lot of artistic control; however, it can be tricky to achieve desired effects.</p>
+<p>Here are some examples with the two link arm. You can see the weights by the color: blue is the top coordinate system, red is the bottom, and the magenta middle is where we have some of each.</p>
+<div style="border: 2px solid black; padding: 0px 5px 0px 5px; margin: 0; border-radius: 5px; display: inline-block; min-width: 100%;">
+    <a href="../../docs/03/simple-skin-four-weights.html" class="boxtitlelink">simple-skin-four-weights.html</a><span> | </span><a href="../../docs/03/simple-skin-four-weights.js" class="boxtitlelink">simple-skin-four-weights.js</a><iframe
+        title="simple-skin-four-weights.html"
+        src="../../docs/03/simple-skin-four-weights.html"
+        class="includebox includebox-standard"
+        width="100%"
+        height="100%"
+        scrolling="no"
+        frameborder="0"
+    ></iframe>
+</div>
+
+<p>Notice how on the left, we make a smooth transition over the whole object from 100% red to 0% red (100% blue) at the top. This looks very bendy. On the right, the transition is abrupt (everything is on one bone or the other). In between there are different amounts of gradual transitions.</p>
+<p>The different weightings also show different artifacts: the more rigid weights give more foldover, the bendier weights show more pinching. The choice of weights can consider what looks good and bad, given the expected motions.</p>
+<p>Determining the skinning weights is an artistic problem, and it is often done manually by an artist.</p>
+<h2 id="the-steps">The Steps</h2>
+<p>In order to make skinning work, we need to follow a sequence of steps that we will detail in a bit:</p>
+<ol>
+<li>We need to start with a mesh.</li>
+<li>We need to define the set of coordinate systems. We call each coordinate system a <strong>bone</strong>, and the set of coordinate systems a <strong>skeleton</strong>. Note: we can use any coordinate systems, but we often prefer to use a hierarchy of rigid transformations.</li>
+<li>We need to find an initial configuration of the coordinate systems so that it aligns with the mesh. This is called the <strong>binding pose</strong>. This lets us know how the mesh relates to the skeletons.</li>
+<li>We need to assign weight values for each vertex that specify how much each coordinate system affects it. This is called <strong>weighting</strong>.</li>
+<li>We need to do an initial pre-computation that figures out where the points are in the various coordinate systems. This is called <strong>binding</strong>.</li>
+<li>Then, when we draw, each vertex figures out where it is in the various coordinate systems (based on its binding), figures out where that transformation takes it, and blends those positions together based on the weights.</li>
+</ol>
+<p>The importance of the binding step will make more sense once we see the math.</p>
+<h2 id="the-math">The Math</h2>
+<p>Even if you never have to implement linear blend skinning (because the API takes care of it for you), it is useful to see the math because it will (1) make it clear why the artifacts happen and (2) will explain a non-obvious step in the process (that is required in most APIs).</p>
+<p>Let&rsquo;s go back to the simple single point.</p>
+<figure class="" style="width: 80%;  ">
+    <a href="../../diagrams/skin-pt.svg">
+        <img src="../../diagrams/skin-pt.svg" alt="/diagrams/skin-pt.svg" />
+    </a>
+</figure>
+
+<p>Let <span class="katex"><span class="katex-html" aria-hidden="true"><span class="base"><span class="strut" style="height:0.4444em;"></span><span class="mord mathbf" style="margin-right:0.01597em;">v</span></span></span></span> be the position of our vertex, and <span class="katex"><span class="katex-html" aria-hidden="true"><span class="base"><span class="strut" style="height:0.8361em;vertical-align:-0.15em;"></span><span class="mord"><span class="mord mathbf">M</span><span class="msupsub"><span class="vlist-t vlist-t2"><span class="vlist-r"><span class="vlist" style="height:0.3011em;"><span style="top:-2.55em;margin-left:0em;margin-right:0.05em;"><span class="pstrut" style="height:2.7em;"></span><span class="sizing reset-size6 size3 mtight"><span class="mord mathbf mtight">1</span></span></span></span><span class="vlist-s">​</span></span><span class="vlist-r"><span class="vlist" style="height:0.15em;"><span></span></span></span></span></span></span></span></span></span> and <span class="katex"><span class="katex-html" aria-hidden="true"><span class="base"><span class="strut" style="height:0.8361em;vertical-align:-0.15em;"></span><span class="mord"><span class="mord mathbf">M</span><span class="msupsub"><span class="vlist-t vlist-t2"><span class="vlist-r"><span class="vlist" style="height:0.3011em;"><span style="top:-2.55em;margin-left:0em;margin-right:0.05em;"><span class="pstrut" style="height:2.7em;"></span><span class="sizing reset-size6 size3 mtight"><span class="mord mathbf mtight">2</span></span></span></span><span class="vlist-s">​</span></span><span class="vlist-r"><span class="vlist" style="height:0.15em;"><span></span></span></span></span></span></span></span></span></span> be the transformations of our two coordinate systems (1 for blue, 2 for red). We can compute where <span class="katex"><span class="katex-html" aria-hidden="true"><span class="base"><span class="strut" style="height:0.4444em;"></span><span class="mord mathbf" style="margin-right:0.01597em;">v</span></span></span></span> ends up in both coordinate systems and blend it together:</p>
+<div class="math-display" >
+    <div class="math-content"><span class="katex-display"><span class="katex"><span class="katex-html" aria-hidden="true"><span class="base"><span class="strut" style="height:4.5em;vertical-align:-2em;"></span><span class="mtable"><span class="col-align-r"><span class="vlist-t vlist-t2"><span class="vlist-r"><span class="vlist" style="height:2.5em;"><span style="top:-4.66em;"><span class="pstrut" style="height:3em;"></span><span class="mord"><span class="mord"><span class="mord mathbf" style="margin-right:0.01597em;">v</span><span class="msupsub"><span class="vlist-t vlist-t2"><span class="vlist-r"><span class="vlist" style="height:0.3011em;"><span style="top:-2.55em;margin-left:-0.016em;margin-right:0.05em;"><span class="pstrut" style="height:2.7em;"></span><span class="sizing reset-size6 size3 mtight"><span class="mord mathbf mtight">1</span></span></span></span><span class="vlist-s">​</span></span><span class="vlist-r"><span class="vlist" style="height:0.15em;"><span></span></span></span></span></span></span></span></span><span style="top:-3.16em;"><span class="pstrut" style="height:3em;"></span><span class="mord"><span class="mord"><span class="mord mathbf" style="margin-right:0.01597em;">v</span><span class="msupsub"><span class="vlist-t vlist-t2"><span class="vlist-r"><span class="vlist" style="height:0.3011em;"><span style="top:-2.55em;margin-left:-0.016em;margin-right:0.05em;"><span class="pstrut" style="height:2.7em;"></span><span class="sizing reset-size6 size3 mtight"><span class="mord mathbf mtight">2</span></span></span></span><span class="vlist-s">​</span></span><span class="vlist-r"><span class="vlist" style="height:0.15em;"><span></span></span></span></span></span></span></span></span><span style="top:-1.66em;"><span class="pstrut" style="height:3em;"></span><span class="mord"><span class="mord"><span class="mord mathbf" style="margin-right:0.01597em;">v</span><span class="msupsub"><span class="vlist-t"><span class="vlist-r"><span class="vlist" style="height:0.8019em;"><span style="top:-3.113em;margin-right:0.05em;"><span class="pstrut" style="height:2.7em;"></span><span class="sizing reset-size6 size3 mtight"><span class="mord mtight"><span class="mord mathbf mtight">′</span></span></span></span></span></span></span></span></span></span></span></span><span class="vlist-s">​</span></span><span class="vlist-r"><span class="vlist" style="height:2em;"><span></span></span></span></span></span><span class="col-align-l"><span class="vlist-t vlist-t2"><span class="vlist-r"><span class="vlist" style="height:2.5em;"><span style="top:-4.66em;"><span class="pstrut" style="height:3em;"></span><span class="mord"><span class="mord"></span><span class="mspace" style="margin-right:0.2778em;"></span><span class="mrel">=</span><span class="mspace" style="margin-right:0.2778em;"></span><span class="mord"><span class="mord mathbf">M</span><span class="msupsub"><span class="vlist-t vlist-t2"><span class="vlist-r"><span class="vlist" style="height:0.3011em;"><span style="top:-2.55em;margin-left:0em;margin-right:0.05em;"><span class="pstrut" style="height:2.7em;"></span><span class="sizing reset-size6 size3 mtight"><span class="mord mathbf mtight">1</span></span></span></span><span class="vlist-s">​</span></span><span class="vlist-r"><span class="vlist" style="height:0.15em;"><span></span></span></span></span></span></span><span class="mspace"> </span><span class="mord mathbf" style="margin-right:0.01597em;">v</span></span></span><span style="top:-3.16em;"><span class="pstrut" style="height:3em;"></span><span class="mord"><span class="mord"></span><span class="mspace" style="margin-right:0.2778em;"></span><span class="mrel">=</span><span class="mspace" style="margin-right:0.2778em;"></span><span class="mord"><span class="mord mathbf">M</span><span class="msupsub"><span class="vlist-t vlist-t2"><span class="vlist-r"><span class="vlist" style="height:0.3011em;"><span style="top:-2.55em;margin-left:0em;margin-right:0.05em;"><span class="pstrut" style="height:2.7em;"></span><span class="sizing reset-size6 size3 mtight"><span class="mord mathbf mtight">2</span></span></span></span><span class="vlist-s">​</span></span><span class="vlist-r"><span class="vlist" style="height:0.15em;"><span></span></span></span></span></span></span><span class="mspace"> </span><span class="mord mathbf" style="margin-right:0.01597em;">v</span></span></span><span style="top:-1.66em;"><span class="pstrut" style="height:3em;"></span><span class="mord"><span class="mord"></span><span class="mspace" style="margin-right:0.2778em;"></span><span class="mrel">=</span><span class="mspace" style="margin-right:0.2778em;"></span><span class="mord"><span class="mord mathnormal" style="margin-right:0.02691em;">w</span><span class="msupsub"><span class="vlist-t vlist-t2"><span class="vlist-r"><span class="vlist" style="height:0.3011em;"><span style="top:-2.55em;margin-left:-0.0269em;margin-right:0.05em;"><span class="pstrut" style="height:2.7em;"></span><span class="sizing reset-size6 size3 mtight"><span class="mord mtight">1</span></span></span></span><span class="vlist-s">​</span></span><span class="vlist-r"><span class="vlist" style="height:0.15em;"><span></span></span></span></span></span></span><span class="mord"><span class="mord mathbf" style="margin-right:0.01597em;">v</span><span class="msupsub"><span class="vlist-t vlist-t2"><span class="vlist-r"><span class="vlist" style="height:0.3011em;"><span style="top:-2.55em;margin-left:-0.016em;margin-right:0.05em;"><span class="pstrut" style="height:2.7em;"></span><span class="sizing reset-size6 size3 mtight"><span class="mord mathbf mtight">1</span></span></span></span><span class="vlist-s">​</span></span><span class="vlist-r"><span class="vlist" style="height:0.15em;"><span></span></span></span></span></span></span><span class="mspace" style="margin-right:0.2222em;"></span><span class="mbin">+</span><span class="mspace" style="margin-right:0.2222em;"></span><span class="mord"><span class="mord mathnormal" style="margin-right:0.02691em;">w</span><span class="msupsub"><span class="vlist-t vlist-t2"><span class="vlist-r"><span class="vlist" style="height:0.3011em;"><span style="top:-2.55em;margin-left:-0.0269em;margin-right:0.05em;"><span class="pstrut" style="height:2.7em;"></span><span class="sizing reset-size6 size3 mtight"><span class="mord mtight">2</span></span></span></span><span class="vlist-s">​</span></span><span class="vlist-r"><span class="vlist" style="height:0.15em;"><span></span></span></span></span></span></span><span class="mord"><span class="mord mathbf" style="margin-right:0.01597em;">v</span><span class="msupsub"><span class="vlist-t vlist-t2"><span class="vlist-r"><span class="vlist" style="height:0.3011em;"><span style="top:-2.55em;margin-left:-0.016em;margin-right:0.05em;"><span class="pstrut" style="height:2.7em;"></span><span class="sizing reset-size6 size3 mtight"><span class="mord mathbf mtight">2</span></span></span></span><span class="vlist-s">​</span></span><span class="vlist-r"><span class="vlist" style="height:0.15em;"><span></span></span></span></span></span></span></span></span></span><span class="vlist-s">​</span></span><span class="vlist-r"><span class="vlist" style="height:2em;"><span></span></span></span></span></span></span></span><span class="tag"><span class="vlist-t vlist-t2"><span class="vlist-r"><span class="vlist" style="height:2.5em;"><span style="top:-4.5em;"><span class="pstrut" style="height:2.84em;"></span><span class="eqn-num"></span></span><span style="top:-3em;"><span class="pstrut" style="height:2.84em;"></span><span class="eqn-num"></span></span><span style="top:-1.5em;"><span class="pstrut" style="height:2.84em;"></span><span class="eqn-num"></span></span></span><span class="vlist-s">​</span></span><span class="vlist-r"><span class="vlist" style="height:2em;"><span></span></span></span></span></span></span></span></span></div>
+    <div class="math-number">
+        (1)
+    </div>
+</div>
+<p>Where <em>w</em> are are the weights.</p>
+<p>This simple version is good enough to let us understand the complications.</p>
+<p>First, we have a problem in lines 1 and 2 (of equation group 1): they both refer to the same <span class="katex"><span class="katex-html" aria-hidden="true"><span class="base"><span class="strut" style="height:0.4444em;"></span><span class="mord mathbf" style="margin-right:0.01597em;">v</span></span></span></span>, which is the position of the vertex in the original mesh (in the mesh&rsquo;s original coordinates). This isn&rsquo;t the coordinate system that <span class="katex"><span class="katex-html" aria-hidden="true"><span class="base"><span class="strut" style="height:0.8361em;vertical-align:-0.15em;"></span><span class="mord"><span class="mord mathbf">M</span><span class="msupsub"><span class="vlist-t vlist-t2"><span class="vlist-r"><span class="vlist" style="height:0.3361em;"><span style="top:-2.55em;margin-left:0em;margin-right:0.05em;"><span class="pstrut" style="height:2.7em;"></span><span class="sizing reset-size6 size3 mtight"><span class="mord mathbf mtight">i</span></span></span></span><span class="vlist-s">​</span></span><span class="vlist-r"><span class="vlist" style="height:0.15em;"><span></span></span></span></span></span></span></span></span></span> necessarily acts on. Therefore, we need to convert from the mesh&rsquo;s initial coordinate system to the correct coordinate system (the coordinate system of the bone when the skeleton is posed to fit the mesh).</p>
+<p>The configuration of the bones (with their coordinate systems) to fit the initial mesh is called the <strong>binding pose</strong>. And a way to think about it: we bind (attach) the skeleton to the mesh in this pose, and then move the skeleton to move the attached points around.</p>
+<p>In the diagram: we can think about the left picture as the initial mesh. We can let the blue coordinate system be the &ldquo;base&rdquo; coordinate system of the mesh. The red coordinate system (where the right part of the arm will be attached) has its origin translated to the right in this <em>binding pose.</em> Let&rsquo;s call that transformation <span class="katex"><span class="katex-html" aria-hidden="true"><span class="base"><span class="strut" style="height:0.8361em;vertical-align:-0.15em;"></span><span class="mord"><span class="mord mathbf">B</span><span class="msupsub"><span class="vlist-t vlist-t2"><span class="vlist-r"><span class="vlist" style="height:0.3011em;"><span style="top:-2.55em;margin-left:0em;margin-right:0.05em;"><span class="pstrut" style="height:2.7em;"></span><span class="sizing reset-size6 size3 mtight"><span class="mord mathbf mtight">2</span></span></span></span><span class="vlist-s">​</span></span><span class="vlist-r"><span class="vlist" style="height:0.15em;"><span></span></span></span></span></span></span></span></span></span> - the binding matrix (for bone 2). This would move points from the coordinate system into the base coordinate system. Since we have the point in the base coordinate system and want it in the local coordinate system of the bone, we use its inverse, <span class="katex"><span class="katex-html" aria-hidden="true"><span class="base"><span class="strut" style="height:1.1205em;vertical-align:-0.2663em;"></span><span class="mord"><span class="mord mathbf">B</span><span class="msupsub"><span class="vlist-t vlist-t2"><span class="vlist-r"><span class="vlist" style="height:0.8542em;"><span style="top:-2.4337em;margin-left:0em;margin-right:0.05em;"><span class="pstrut" style="height:2.7em;"></span><span class="sizing reset-size6 size3 mtight"><span class="mord mathbf mtight">2</span></span></span><span style="top:-3.1031em;margin-right:0.05em;"><span class="pstrut" style="height:2.7em;"></span><span class="sizing reset-size6 size3 mtight"><span class="mord mtight"><span class="mord mtight">−</span><span class="mord mathbf mtight">1</span></span></span></span></span><span class="vlist-s">​</span></span><span class="vlist-r"><span class="vlist" style="height:0.2663em;"><span></span></span></span></span></span></span></span></span></span>.</p>
+<p>So the correct skinning equations become:
+<div class="math-display" >
+    <div class="math-content"><span class="katex-display"><span class="katex"><span class="katex-html" aria-hidden="true"><span class="base"><span class="strut" style="height:4.5482em;vertical-align:-2.0241em;"></span><span class="mord"><span class="mtable"><span class="col-align-r"><span class="vlist-t vlist-t2"><span class="vlist-r"><span class="vlist" style="height:2.5241em;"><span style="top:-4.66em;"><span class="pstrut" style="height:3em;"></span><span class="mord"><span class="mord"><span class="mord mathbf" style="margin-right:0.01597em;">v</span><span class="msupsub"><span class="vlist-t vlist-t2"><span class="vlist-r"><span class="vlist" style="height:0.3011em;"><span style="top:-2.55em;margin-left:-0.016em;margin-right:0.05em;"><span class="pstrut" style="height:2.7em;"></span><span class="sizing reset-size6 size3 mtight"><span class="mord mathbf mtight">1</span></span></span></span><span class="vlist-s">​</span></span><span class="vlist-r"><span class="vlist" style="height:0.15em;"><span></span></span></span></span></span></span></span></span><span style="top:-3.1359em;"><span class="pstrut" style="height:3em;"></span><span class="mord"><span class="mord"><span class="mord mathbf" style="margin-right:0.01597em;">v</span><span class="msupsub"><span class="vlist-t vlist-t2"><span class="vlist-r"><span class="vlist" style="height:0.3011em;"><span style="top:-2.55em;margin-left:-0.016em;margin-right:0.05em;"><span class="pstrut" style="height:2.7em;"></span><span class="sizing reset-size6 size3 mtight"><span class="mord mathbf mtight">2</span></span></span></span><span class="vlist-s">​</span></span><span class="vlist-r"><span class="vlist" style="height:0.15em;"><span></span></span></span></span></span></span></span></span><span style="top:-1.6359em;"><span class="pstrut" style="height:3em;"></span><span class="mord"><span class="mord"><span class="mord mathbf" style="margin-right:0.01597em;">v</span><span class="msupsub"><span class="vlist-t"><span class="vlist-r"><span class="vlist" style="height:0.8019em;"><span style="top:-3.113em;margin-right:0.05em;"><span class="pstrut" style="height:2.7em;"></span><span class="sizing reset-size6 size3 mtight"><span class="mord mtight"><span class="mord mathbf mtight">′</span></span></span></span></span></span></span></span></span></span></span></span><span class="vlist-s">​</span></span><span class="vlist-r"><span class="vlist" style="height:2.0241em;"><span></span></span></span></span></span><span class="col-align-l"><span class="vlist-t vlist-t2"><span class="vlist-r"><span class="vlist" style="height:2.5241em;"><span style="top:-4.66em;"><span class="pstrut" style="height:3em;"></span><span class="mord"><span class="mord"></span><span class="mspace" style="margin-right:0.2778em;"></span><span class="mrel">=</span><span class="mspace" style="margin-right:0.2778em;"></span><span class="mord"><span class="mord mathbf">M</span><span class="msupsub"><span class="vlist-t vlist-t2"><span class="vlist-r"><span class="vlist" style="height:0.3011em;"><span style="top:-2.55em;margin-left:0em;margin-right:0.05em;"><span class="pstrut" style="height:2.7em;"></span><span class="sizing reset-size6 size3 mtight"><span class="mord mathbf mtight">1</span></span></span></span><span class="vlist-s">​</span></span><span class="vlist-r"><span class="vlist" style="height:0.15em;"><span></span></span></span></span></span></span><span class="mspace"> </span><span class="mord"><span class="mord mathbf">B</span><span class="msupsub"><span class="vlist-t vlist-t2"><span class="vlist-r"><span class="vlist" style="height:0.8641em;"><span style="top:-2.4436em;margin-left:0em;margin-right:0.05em;"><span class="pstrut" style="height:2.7em;"></span><span class="sizing reset-size6 size3 mtight"><span class="mord mathbf mtight">1</span></span></span><span style="top:-3.113em;margin-right:0.05em;"><span class="pstrut" style="height:2.7em;"></span><span class="sizing reset-size6 size3 mtight"><span class="mord mtight"><span class="mord mtight">−</span><span class="mord mathbf mtight">1</span></span></span></span></span><span class="vlist-s">​</span></span><span class="vlist-r"><span class="vlist" style="height:0.2564em;"><span></span></span></span></span></span></span><span class="mspace"> </span><span class="mord mathbf" style="margin-right:0.01597em;">v</span></span></span><span style="top:-3.1359em;"><span class="pstrut" style="height:3em;"></span><span class="mord"><span class="mord"></span><span class="mspace" style="margin-right:0.2778em;"></span><span class="mrel">=</span><span class="mspace" style="margin-right:0.2778em;"></span><span class="mord"><span class="mord mathbf">M</span><span class="msupsub"><span class="vlist-t vlist-t2"><span class="vlist-r"><span class="vlist" style="height:0.3011em;"><span style="top:-2.55em;margin-left:0em;margin-right:0.05em;"><span class="pstrut" style="height:2.7em;"></span><span class="sizing reset-size6 size3 mtight"><span class="mord mathbf mtight">2</span></span></span></span><span class="vlist-s">​</span></span><span class="vlist-r"><span class="vlist" style="height:0.15em;"><span></span></span></span></span></span></span><span class="mspace"> </span><span class="mord"><span class="mord mathbf">B</span><span class="msupsub"><span class="vlist-t vlist-t2"><span class="vlist-r"><span class="vlist" style="height:0.8641em;"><span style="top:-2.4436em;margin-left:0em;margin-right:0.05em;"><span class="pstrut" style="height:2.7em;"></span><span class="sizing reset-size6 size3 mtight"><span class="mord mathbf mtight">2</span></span></span><span style="top:-3.113em;margin-right:0.05em;"><span class="pstrut" style="height:2.7em;"></span><span class="sizing reset-size6 size3 mtight"><span class="mord mtight"><span class="mord mtight">−</span><span class="mord mathbf mtight">1</span></span></span></span></span><span class="vlist-s">​</span></span><span class="vlist-r"><span class="vlist" style="height:0.2564em;"><span></span></span></span></span></span></span><span class="mspace"> </span><span class="mord mathbf" style="margin-right:0.01597em;">v</span></span></span><span style="top:-1.6359em;"><span class="pstrut" style="height:3em;"></span><span class="mord"><span class="mord"></span><span class="mspace" style="margin-right:0.2778em;"></span><span class="mrel">=</span><span class="mspace" style="margin-right:0.2778em;"></span><span class="mord"><span class="mord mathnormal" style="margin-right:0.02691em;">w</span><span class="msupsub"><span class="vlist-t vlist-t2"><span class="vlist-r"><span class="vlist" style="height:0.3011em;"><span style="top:-2.55em;margin-left:-0.0269em;margin-right:0.05em;"><span class="pstrut" style="height:2.7em;"></span><span class="sizing reset-size6 size3 mtight"><span class="mord mtight">1</span></span></span></span><span class="vlist-s">​</span></span><span class="vlist-r"><span class="vlist" style="height:0.15em;"><span></span></span></span></span></span></span><span class="mord"><span class="mord mathbf" style="margin-right:0.01597em;">v</span><span class="msupsub"><span class="vlist-t vlist-t2"><span class="vlist-r"><span class="vlist" style="height:0.3011em;"><span style="top:-2.55em;margin-left:-0.016em;margin-right:0.05em;"><span class="pstrut" style="height:2.7em;"></span><span class="sizing reset-size6 size3 mtight"><span class="mord mathbf mtight">1</span></span></span></span><span class="vlist-s">​</span></span><span class="vlist-r"><span class="vlist" style="height:0.15em;"><span></span></span></span></span></span></span><span class="mspace" style="margin-right:0.2222em;"></span><span class="mbin">+</span><span class="mspace" style="margin-right:0.2222em;"></span><span class="mord"><span class="mord mathnormal" style="margin-right:0.02691em;">w</span><span class="msupsub"><span class="vlist-t vlist-t2"><span class="vlist-r"><span class="vlist" style="height:0.3011em;"><span style="top:-2.55em;margin-left:-0.0269em;margin-right:0.05em;"><span class="pstrut" style="height:2.7em;"></span><span class="sizing reset-size6 size3 mtight"><span class="mord mtight">2</span></span></span></span><span class="vlist-s">​</span></span><span class="vlist-r"><span class="vlist" style="height:0.15em;"><span></span></span></span></span></span></span><span class="mord"><span class="mord mathbf" style="margin-right:0.01597em;">v</span><span class="msupsub"><span class="vlist-t vlist-t2"><span class="vlist-r"><span class="vlist" style="height:0.3011em;"><span style="top:-2.55em;margin-left:-0.016em;margin-right:0.05em;"><span class="pstrut" style="height:2.7em;"></span><span class="sizing reset-size6 size3 mtight"><span class="mord mathbf mtight">2</span></span></span></span><span class="vlist-s">​</span></span><span class="vlist-r"><span class="vlist" style="height:0.15em;"><span></span></span></span></span></span></span></span></span></span><span class="vlist-s">​</span></span><span class="vlist-r"><span class="vlist" style="height:2.0241em;"><span></span></span></span></span></span></span></span></span></span></span></span></div>
+    <div class="math-number">
+        (2)
+    </div>
+</div></p>
+<p>Let me re-write that all as one equation so it is easier to see the structure of the equation:
+<div class="math-display" >
+    <div class="math-content"><span class="katex-display"><span class="katex"><span class="katex-html" aria-hidden="true"><span class="base"><span class="strut" style="height:0.8019em;"></span><span class="mord"><span class="mord mathbf" style="margin-right:0.01597em;">v</span><span class="msupsub"><span class="vlist-t"><span class="vlist-r"><span class="vlist" style="height:0.8019em;"><span style="top:-3.113em;margin-right:0.05em;"><span class="pstrut" style="height:2.7em;"></span><span class="sizing reset-size6 size3 mtight"><span class="mord mtight"><span class="mord mathbf mtight">′</span></span></span></span></span></span></span></span></span><span class="mspace" style="margin-right:0.2778em;"></span><span class="mrel">=</span><span class="mspace" style="margin-right:0.2778em;"></span></span><span class="base"><span class="strut" style="height:1.1205em;vertical-align:-0.2564em;"></span><span class="mord"><span class="mord mathnormal" style="margin-right:0.02691em;">w</span><span class="msupsub"><span class="vlist-t vlist-t2"><span class="vlist-r"><span class="vlist" style="height:0.3011em;"><span style="top:-2.55em;margin-left:-0.0269em;margin-right:0.05em;"><span class="pstrut" style="height:2.7em;"></span><span class="sizing reset-size6 size3 mtight"><span class="mord mtight">1</span></span></span></span><span class="vlist-s">​</span></span><span class="vlist-r"><span class="vlist" style="height:0.15em;"><span></span></span></span></span></span></span><span class="mord"><span class="mord mathbf">M</span><span class="msupsub"><span class="vlist-t vlist-t2"><span class="vlist-r"><span class="vlist" style="height:0.3011em;"><span style="top:-2.55em;margin-left:0em;margin-right:0.05em;"><span class="pstrut" style="height:2.7em;"></span><span class="sizing reset-size6 size3 mtight"><span class="mord mathbf mtight">1</span></span></span></span><span class="vlist-s">​</span></span><span class="vlist-r"><span class="vlist" style="height:0.15em;"><span></span></span></span></span></span></span><span class="mspace"> </span><span class="mord"><span class="mord mathbf">B</span><span class="msupsub"><span class="vlist-t vlist-t2"><span class="vlist-r"><span class="vlist" style="height:0.8641em;"><span style="top:-2.4436em;margin-left:0em;margin-right:0.05em;"><span class="pstrut" style="height:2.7em;"></span><span class="sizing reset-size6 size3 mtight"><span class="mord mathbf mtight">1</span></span></span><span style="top:-3.113em;margin-right:0.05em;"><span class="pstrut" style="height:2.7em;"></span><span class="sizing reset-size6 size3 mtight"><span class="mord mtight"><span class="mord mtight">−</span><span class="mord mathbf mtight">1</span></span></span></span></span><span class="vlist-s">​</span></span><span class="vlist-r"><span class="vlist" style="height:0.2564em;"><span></span></span></span></span></span></span><span class="mspace"> </span><span class="mord mathbf" style="margin-right:0.01597em;">v</span><span class="mspace" style="margin-right:0.2222em;"></span><span class="mbin">+</span><span class="mspace" style="margin-right:0.2222em;"></span></span><span class="base"><span class="strut" style="height:1.1205em;vertical-align:-0.2564em;"></span><span class="mord"><span class="mord mathnormal" style="margin-right:0.02691em;">w</span><span class="msupsub"><span class="vlist-t vlist-t2"><span class="vlist-r"><span class="vlist" style="height:0.3011em;"><span style="top:-2.55em;margin-left:-0.0269em;margin-right:0.05em;"><span class="pstrut" style="height:2.7em;"></span><span class="sizing reset-size6 size3 mtight"><span class="mord mtight">2</span></span></span></span><span class="vlist-s">​</span></span><span class="vlist-r"><span class="vlist" style="height:0.15em;"><span></span></span></span></span></span></span><span class="mord"><span class="mord mathbf">M</span><span class="msupsub"><span class="vlist-t vlist-t2"><span class="vlist-r"><span class="vlist" style="height:0.3011em;"><span style="top:-2.55em;margin-left:0em;margin-right:0.05em;"><span class="pstrut" style="height:2.7em;"></span><span class="sizing reset-size6 size3 mtight"><span class="mord mathbf mtight">2</span></span></span></span><span class="vlist-s">​</span></span><span class="vlist-r"><span class="vlist" style="height:0.15em;"><span></span></span></span></span></span></span><span class="mspace"> </span><span class="mord"><span class="mord mathbf">B</span><span class="msupsub"><span class="vlist-t vlist-t2"><span class="vlist-r"><span class="vlist" style="height:0.8641em;"><span style="top:-2.4436em;margin-left:0em;margin-right:0.05em;"><span class="pstrut" style="height:2.7em;"></span><span class="sizing reset-size6 size3 mtight"><span class="mord mathbf mtight">2</span></span></span><span style="top:-3.113em;margin-right:0.05em;"><span class="pstrut" style="height:2.7em;"></span><span class="sizing reset-size6 size3 mtight"><span class="mord mtight"><span class="mord mtight">−</span><span class="mord mathbf mtight">1</span></span></span></span></span><span class="vlist-s">​</span></span><span class="vlist-r"><span class="vlist" style="height:0.2564em;"><span></span></span></span></span></span></span><span class="mspace"> </span><span class="mord mathbf" style="margin-right:0.01597em;">v</span></span></span></span></span></div>
+    <div class="math-number">
+        (3)
+    </div>
+</div></p>
+<p>When I write it this way, it is easy to see that I can take advantage of the fact that matrix/vector multiplication is associative and distributive to re-write it as:
+<div class="math-display" >
+    <div class="math-content"><span class="katex-display"><span class="katex"><span class="katex-html" aria-hidden="true"><span class="base"><span class="strut" style="height:0.8019em;"></span><span class="mord"><span class="mord mathbf" style="margin-right:0.01597em;">v</span><span class="msupsub"><span class="vlist-t"><span class="vlist-r"><span class="vlist" style="height:0.8019em;"><span style="top:-3.113em;margin-right:0.05em;"><span class="pstrut" style="height:2.7em;"></span><span class="sizing reset-size6 size3 mtight"><span class="mord mtight"><span class="mord mathbf mtight">′</span></span></span></span></span></span></span></span></span><span class="mspace" style="margin-right:0.2778em;"></span><span class="mrel">=</span><span class="mspace" style="margin-right:0.2778em;"></span></span><span class="base"><span class="strut" style="height:1.3112em;vertical-align:-0.3em;"></span><span class="mopen sizing reset-size6 size7">(</span><span class="mord sizing reset-size6 size7"><span class="mord mathnormal" style="margin-right:0.02691em;">w</span><span class="msupsub"><span class="vlist-t vlist-t2"><span class="vlist-r"><span class="vlist" style="height:0.2796em;"><span style="top:-2.65em;margin-left:-0.0269em;margin-right:0.0417em;"><span class="pstrut" style="height:2.8em;"></span><span class="sizing reset-size7 size4 mtight"><span class="mord mtight">1</span></span></span></span><span class="vlist-s">​</span></span><span class="vlist-r"><span class="vlist" style="height:0.15em;"><span></span></span></span></span></span></span><span class="mord sizing reset-size6 size7"><span class="mord mathbf">M</span><span class="msupsub"><span class="vlist-t vlist-t2"><span class="vlist-r"><span class="vlist" style="height:0.2796em;"><span style="top:-2.65em;margin-left:0em;margin-right:0.0417em;"><span class="pstrut" style="height:2.8em;"></span><span class="sizing reset-size7 size4 mtight"><span class="mord mathbf mtight">1</span></span></span></span><span class="vlist-s">​</span></span><span class="vlist-r"><span class="vlist" style="height:0.15em;"><span></span></span></span></span></span></span><span class="mord sizing reset-size6 size7"><span class="mord mathbf">B</span><span class="msupsub"><span class="vlist-t vlist-t2"><span class="vlist-r"><span class="vlist" style="height:0.8426em;"><span style="top:-2.553em;margin-left:0em;margin-right:0.0417em;"><span class="pstrut" style="height:2.8em;"></span><span class="sizing reset-size7 size4 mtight"><span class="mord mathbf mtight">1</span></span></span><span style="top:-3.213em;margin-right:0.0417em;"><span class="pstrut" style="height:2.8em;"></span><span class="sizing reset-size7 size4 mtight"><span class="mord mtight"><span class="mord mtight">−</span><span class="mord mathbf mtight">1</span></span></span></span></span><span class="vlist-s">​</span></span><span class="vlist-r"><span class="vlist" style="height:0.247em;"><span></span></span></span></span></span></span><span class="mspace" style="margin-right:0.2222em;"></span><span class="mbin sizing reset-size6 size7">+</span><span class="mspace" style="margin-right:0.2222em;"></span></span><span class="base"><span class="strut" style="height:1.3112em;vertical-align:-0.3em;"></span><span class="mord sizing reset-size6 size7"><span class="mord mathnormal" style="margin-right:0.02691em;">w</span><span class="msupsub"><span class="vlist-t vlist-t2"><span class="vlist-r"><span class="vlist" style="height:0.2796em;"><span style="top:-2.65em;margin-left:-0.0269em;margin-right:0.0417em;"><span class="pstrut" style="height:2.8em;"></span><span class="sizing reset-size7 size4 mtight"><span class="mord mtight">2</span></span></span></span><span class="vlist-s">​</span></span><span class="vlist-r"><span class="vlist" style="height:0.15em;"><span></span></span></span></span></span></span><span class="mord sizing reset-size6 size7"><span class="mord mathbf">M</span><span class="msupsub"><span class="vlist-t vlist-t2"><span class="vlist-r"><span class="vlist" style="height:0.2796em;"><span style="top:-2.65em;margin-left:0em;margin-right:0.0417em;"><span class="pstrut" style="height:2.8em;"></span><span class="sizing reset-size7 size4 mtight"><span class="mord mathbf mtight">2</span></span></span></span><span class="vlist-s">​</span></span><span class="vlist-r"><span class="vlist" style="height:0.15em;"><span></span></span></span></span></span></span><span class="mord sizing reset-size6 size7"><span class="mord mathbf">B</span><span class="msupsub"><span class="vlist-t vlist-t2"><span class="vlist-r"><span class="vlist" style="height:0.8426em;"><span style="top:-2.553em;margin-left:0em;margin-right:0.0417em;"><span class="pstrut" style="height:2.8em;"></span><span class="sizing reset-size7 size4 mtight"><span class="mord mathbf mtight">2</span></span></span><span style="top:-3.213em;margin-right:0.0417em;"><span class="pstrut" style="height:2.8em;"></span><span class="sizing reset-size7 size4 mtight"><span class="mord mtight"><span class="mord mtight">−</span><span class="mord mathbf mtight">1</span></span></span></span></span><span class="vlist-s">​</span></span><span class="vlist-r"><span class="vlist" style="height:0.247em;"><span></span></span></span></span></span></span><span class="mclose sizing reset-size6 size7">)</span><span class="mord mathbf sizing reset-size6 size7" style="margin-right:0.01597em;">v</span></span></span></span></span></div>
+    <div class="math-number">
+        (4)
+    </div>
+</div></p>
+<p>This should make it clear that we are adding matrices together (taking a linear combination of them). You hopefully remember that adding matrices together is generally not a good way to combine transformations. If you add two rotation matrices together, you don&rsquo;t get a rotation (even after scaling things back). This is the mathematical explanation for the pinching and candy-wrappering artifacts. For example, if we blend a 180 degree rotation with a 0 rotation, things collapse (the candy-wrapper effect):
+<div class="math-display" >
+    <div class="math-content"><span class="katex-display"><span class="katex"><span class="katex-html" aria-hidden="true"><span class="base"><span class="strut" style="height:2.7em;vertical-align:-1.1em;"></span><span class="mord"><span class="mtable"><span class="col-align-r"><span class="vlist-t vlist-t2"><span class="vlist-r"><span class="vlist" style="height:1.6em;"><span style="top:-3.6em;"><span class="pstrut" style="height:3.45em;"></span><span class="mord"><span class="mord"><span class="mopen nulldelimiter"></span><span class="mfrac"><span class="vlist-t vlist-t2"><span class="vlist-r"><span class="vlist" style="height:1.3214em;"><span style="top:-2.314em;"><span class="pstrut" style="height:3em;"></span><span class="mord"><span class="mord">2</span></span></span><span style="top:-3.23em;"><span class="pstrut" style="height:3em;"></span><span class="frac-line" style="border-bottom-width:0.04em;"></span></span><span style="top:-3.677em;"><span class="pstrut" style="height:3em;"></span><span class="mord"><span class="mord">1</span></span></span></span><span class="vlist-s">​</span></span><span class="vlist-r"><span class="vlist" style="height:0.686em;"><span></span></span></span></span></span><span class="mclose nulldelimiter"></span></span><span class="mspace" style="margin-right:0.1667em;"></span><span class="minner"><span class="mopen delimcenter" style="top:0em;"><span class="delimsizing size3">(</span></span><span class="mord"><span class="mtable"><span class="col-align-c"><span class="vlist-t vlist-t2"><span class="vlist-r"><span class="vlist" style="height:1.45em;"><span style="top:-3.61em;"><span class="pstrut" style="height:3em;"></span><span class="mord"><span class="mord">1</span></span></span><span style="top:-2.41em;"><span class="pstrut" style="height:3em;"></span><span class="mord"><span class="mord">0</span></span></span></span><span class="vlist-s">​</span></span><span class="vlist-r"><span class="vlist" style="height:0.95em;"><span></span></span></span></span></span><span class="arraycolsep" style="width:0.5em;"></span><span class="arraycolsep" style="width:0.5em;"></span><span class="col-align-c"><span class="vlist-t vlist-t2"><span class="vlist-r"><span class="vlist" style="height:1.45em;"><span style="top:-3.61em;"><span class="pstrut" style="height:3em;"></span><span class="mord"><span class="mord">0</span></span></span><span style="top:-2.41em;"><span class="pstrut" style="height:3em;"></span><span class="mord"><span class="mord">1</span></span></span></span><span class="vlist-s">​</span></span><span class="vlist-r"><span class="vlist" style="height:0.95em;"><span></span></span></span></span></span></span></span><span class="mclose delimcenter" style="top:0em;"><span class="delimsizing size3">)</span></span></span><span class="mspace" style="margin-right:0.2222em;"></span><span class="mbin">+</span><span class="mspace" style="margin-right:0.2222em;"></span><span class="mord"><span class="mopen nulldelimiter"></span><span class="mfrac"><span class="vlist-t vlist-t2"><span class="vlist-r"><span class="vlist" style="height:1.3214em;"><span style="top:-2.314em;"><span class="pstrut" style="height:3em;"></span><span class="mord"><span class="mord">2</span></span></span><span style="top:-3.23em;"><span class="pstrut" style="height:3em;"></span><span class="frac-line" style="border-bottom-width:0.04em;"></span></span><span style="top:-3.677em;"><span class="pstrut" style="height:3em;"></span><span class="mord"><span class="mord">1</span></span></span></span><span class="vlist-s">​</span></span><span class="vlist-r"><span class="vlist" style="height:0.686em;"><span></span></span></span></span></span><span class="mclose nulldelimiter"></span></span><span class="mspace" style="margin-right:0.1667em;"></span><span class="minner"><span class="mopen delimcenter" style="top:0em;"><span class="delimsizing size3">(</span></span><span class="mord"><span class="mtable"><span class="col-align-c"><span class="vlist-t vlist-t2"><span class="vlist-r"><span class="vlist" style="height:1.45em;"><span style="top:-3.61em;"><span class="pstrut" style="height:3em;"></span><span class="mord"><span class="mord">−</span><span class="mord">1</span></span></span><span style="top:-2.41em;"><span class="pstrut" style="height:3em;"></span><span class="mord"><span class="mord">0</span></span></span></span><span class="vlist-s">​</span></span><span class="vlist-r"><span class="vlist" style="height:0.95em;"><span></span></span></span></span></span><span class="arraycolsep" style="width:0.5em;"></span><span class="arraycolsep" style="width:0.5em;"></span><span class="col-align-c"><span class="vlist-t vlist-t2"><span class="vlist-r"><span class="vlist" style="height:1.45em;"><span style="top:-3.61em;"><span class="pstrut" style="height:3em;"></span><span class="mord"><span class="mord">0</span></span></span><span style="top:-2.41em;"><span class="pstrut" style="height:3em;"></span><span class="mord"><span class="mord">−</span><span class="mord">1</span></span></span></span><span class="vlist-s">​</span></span><span class="vlist-r"><span class="vlist" style="height:0.95em;"><span></span></span></span></span></span></span></span><span class="mclose delimcenter" style="top:0em;"><span class="delimsizing size3">)</span></span></span><span class="mspace" style="margin-right:0.2778em;"></span><span class="mrel">=</span><span class="mspace" style="margin-right:0.2778em;"></span><span class="minner"><span class="mopen delimcenter" style="top:0em;"><span class="delimsizing size3">(</span></span><span class="mord"><span class="mtable"><span class="col-align-c"><span class="vlist-t vlist-t2"><span class="vlist-r"><span class="vlist" style="height:1.45em;"><span style="top:-3.61em;"><span class="pstrut" style="height:3em;"></span><span class="mord"><span class="mord">0</span></span></span><span style="top:-2.41em;"><span class="pstrut" style="height:3em;"></span><span class="mord"><span class="mord">0</span></span></span></span><span class="vlist-s">​</span></span><span class="vlist-r"><span class="vlist" style="height:0.95em;"><span></span></span></span></span></span><span class="arraycolsep" style="width:0.5em;"></span><span class="arraycolsep" style="width:0.5em;"></span><span class="col-align-c"><span class="vlist-t vlist-t2"><span class="vlist-r"><span class="vlist" style="height:1.45em;"><span style="top:-3.61em;"><span class="pstrut" style="height:3em;"></span><span class="mord"><span class="mord">0</span></span></span><span style="top:-2.41em;"><span class="pstrut" style="height:3em;"></span><span class="mord"><span class="mord">0</span></span></span></span><span class="vlist-s">​</span></span><span class="vlist-r"><span class="vlist" style="height:0.95em;"><span></span></span></span></span></span></span></span><span class="mclose delimcenter" style="top:0em;"><span class="delimsizing size3">)</span></span></span></span></span></span><span class="vlist-s">​</span></span><span class="vlist-r"><span class="vlist" style="height:1.1em;"><span></span></span></span></span></span></span></span></span></span></span></span></div>
+    <div class="math-number">
+        (5)
+    </div>
+</div></p>
+<p>That said, for smaller angles, and carefully chosen weights, linear blend skinning can achieve good results even if, in theory, it breaks a lot of rules.</p>
+<p>Linear blend skinning (equations 3 or 4) is really simple and therefore, it is efficient and (relatively) easy to implement. There are fancier methods that have fewer artifacts, but in practice, they are not used as often.</p>
+<h2 id="understanding-the-binding-pose">Understanding the Binding Pose</h2>
+<p>The concept of the binding pose is critical to being able to use skinning.</p>
+<p>The initial mesh has the character in some pose. We call this the <strong>binding</strong> pose. We need to know where the skeleton would be inside of the mesh, otherwise we would not know how to attach the points appropriately.</p>
+<figure class="" style="width: 550px;  ">
+    <a href="../../diagrams/a-pose-t-pose.png">
+        <img src="../../diagrams/a-pose-t-pose.png" alt="/diagrams/a-pose-t-pose.png" />
+    </a><figcaption><p>T-Pose (left) and A-Pose (right) are the two standard poses used to model characters. No matter what pose the mesh is defined for, a <strong>bind pose skeleton</strong> is placed so that the mesh points are properly attached. Here we highlight that the left arm (right side) has a different coordinate system, although the geometry it contains is similar.&nbsp;Figure by Gemini edited by Gleicher.</p></figcaption>
+</figure>
+
+<p>Once the binding pose skeleton is defined, the weighting process assigns weights for each vertex to specify the amount that each bone influences it.</p>
+<h2 id="practical-issues-in-linear-blend-skinning">Practical Issues in Linear Blend Skinning</h2>
+<p>In principle, linear blend skinning is very general: each &ldquo;bone&rdquo; can be an arbitrary transformation (as long as it has an initial coordinate system defined), and each vertex could have a weight for all of the bones.</p>
+<p>In practice, most systems limit the number of bones that can influence any particular vertex. For example, in three.js a vertex can only depend on a maximum of 4 bones.</p>
+<h2 id="skinning-in-threejs">Skinning in Three.js</h2>
+<p>Three.js has an implementation of linear blend skinning that is relatively easy to use. We still need to perform all of the steps of skinning.</p>
+<ol>
+<li>Make a mesh.</li>
+<li>Define the skeleton as a list of coordinate systems.</li>
+<li>Add skinning data (indices and weights).</li>
+<li>Bind skeleton and mesh.</li>
+<li>Update the positions of the bones to animate the mesh.</li>
+</ol>
+<p>We&rsquo;ll walk through the process with this simple example:</p>
+<div style="border: 2px solid black; padding: 0px 5px 0px 5px; margin: 0; border-radius: 5px; display: inline-block; min-width: 100%;">
+    <a href="../../docs/03/simple-skin.html" class="boxtitlelink">simple-skin.html</a><span> | </span><a href="../../docs/03/simple-skin.js" class="boxtitlelink">simple-skin.js</a><iframe
+        title="simple-skin.html"
+        src="../../docs/03/simple-skin.html"
+        class="includebox includebox-standard"
+        width="100%"
+        height="100%"
+        scrolling="no"
+        frameborder="0"
+    ></iframe>
+</div>
+
+<h3 id="1-mesh-definition">1. Mesh Definition</h3>
+<p>Any mesh can be connected to a skin. In this demo, we&rsquo;ll use a cylinder. The bone weights will be added later as extra attributes.</p>
+<div class="highlight"><div style="color:#272822;background-color:#fafafa;-moz-tab-size:4;-o-tab-size:4;tab-size:4;-webkit-text-size-adjust:none;">
+<table style="border-spacing:0;padding:0;margin:0;border:0;"><tr><td style="vertical-align:top;padding:0;margin:0;border:0;">
+<pre tabindex="0" style="color:#272822;background-color:#fafafa;-moz-tab-size:4;-o-tab-size:4;tab-size:4;-webkit-text-size-adjust:none;"><code><span style="white-space:pre;-webkit-user-select:none;user-select:none;margin-right:0.4em;padding:0 0.4em 0 0.4em;color:#7f7f7f">37
+</span><span style="white-space:pre;-webkit-user-select:none;user-select:none;margin-right:0.4em;padding:0 0.4em 0 0.4em;color:#7f7f7f">38
+</span><span style="white-space:pre;-webkit-user-select:none;user-select:none;margin-right:0.4em;padding:0 0.4em 0 0.4em;color:#7f7f7f">39
+</span><span style="white-space:pre;-webkit-user-select:none;user-select:none;margin-right:0.4em;padding:0 0.4em 0 0.4em;color:#7f7f7f">40
+</span></code></pre></td>
+<td style="vertical-align:top;padding:0;margin:0;border:0;;width:100%">
+<pre tabindex="0" style="color:#272822;background-color:#fafafa;-moz-tab-size:4;-o-tab-size:4;tab-size:4;-webkit-text-size-adjust:none;"><code class="language-javascript" data-lang="javascript"><span style="display:flex;"><span><span style="color:#00a8c8">const</span> <span style="color:#75af00">geometry</span> <span style="color:#f92672">=</span> <span style="color:#00a8c8">new</span> <span style="color:#75af00">THREE</span><span style="color:#111">.</span><span style="color:#75af00">CylinderGeometry</span><span style="color:#111">(</span><span style="color:#ae81ff">1.2</span><span style="color:#111">,</span> <span style="color:#ae81ff">1.2</span><span style="color:#111">,</span> <span style="color:#75af00">TOTAL_HEIGHT</span><span style="color:#111">,</span> <span style="color:#ae81ff">18</span><span style="color:#111">,</span> <span style="color:#ae81ff">16</span><span style="color:#111">);</span>
+</span></span><span style="display:flex;"><span><span style="color:#00a8c8">const</span> <span style="color:#75af00">positions</span> <span style="color:#f92672">=</span> <span style="color:#75af00">geometry</span><span style="color:#111">.</span><span style="color:#75af00">attributes</span><span style="color:#111">.</span><span style="color:#75af00">position</span><span style="color:#111">;</span>
+</span></span><span style="display:flex;"><span>
+</span></span><span style="display:flex;"><span><span style="color:#75715e">// Geometry must have enough segments along height for smooth bending.
+</span></span></span></code></pre></td></tr></table>
+</div>
+</div>
+<h3 id="2-create-bones-and-skeleton">2. Create Bones And Skeleton</h3>
+<p>Bones are special objects in three.js. They are similar to other objects in that they have transformations and can be connected to make a hierarchy. They don&rsquo;t have any geometry themselves. The lines we see in the demo are special &ldquo;helper&rdquo; objects that make the bones visible.</p>
+<p>For this demo, we create two bones and assemble them into a hierarchy. We position the centers of the bones where they need to be inside of the mesh. In this case, we can use the bones in the default orientation.</p>
+<p>We create a root bone and a child bone, place them, and build a <code>THREE.Skeleton</code> from the two-bone array.</p>
+<div class="highlight"><div style="color:#272822;background-color:#fafafa;-moz-tab-size:4;-o-tab-size:4;tab-size:4;-webkit-text-size-adjust:none;">
+<table style="border-spacing:0;padding:0;margin:0;border:0;"><tr><td style="vertical-align:top;padding:0;margin:0;border:0;">
+<pre tabindex="0" style="color:#272822;background-color:#fafafa;-moz-tab-size:4;-o-tab-size:4;tab-size:4;-webkit-text-size-adjust:none;"><code><span style="white-space:pre;-webkit-user-select:none;user-select:none;margin-right:0.4em;padding:0 0.4em 0 0.4em;color:#7f7f7f">44
+</span><span style="white-space:pre;-webkit-user-select:none;user-select:none;margin-right:0.4em;padding:0 0.4em 0 0.4em;color:#7f7f7f">45
+</span><span style="white-space:pre;-webkit-user-select:none;user-select:none;margin-right:0.4em;padding:0 0.4em 0 0.4em;color:#7f7f7f">46
+</span><span style="white-space:pre;-webkit-user-select:none;user-select:none;margin-right:0.4em;padding:0 0.4em 0 0.4em;color:#7f7f7f">47
+</span><span style="white-space:pre;-webkit-user-select:none;user-select:none;margin-right:0.4em;padding:0 0.4em 0 0.4em;color:#7f7f7f">48
+</span><span style="white-space:pre;-webkit-user-select:none;user-select:none;margin-right:0.4em;padding:0 0.4em 0 0.4em;color:#7f7f7f">49
+</span><span style="white-space:pre;-webkit-user-select:none;user-select:none;margin-right:0.4em;padding:0 0.4em 0 0.4em;color:#7f7f7f">50
+</span><span style="white-space:pre;-webkit-user-select:none;user-select:none;margin-right:0.4em;padding:0 0.4em 0 0.4em;color:#7f7f7f">51
+</span><span style="white-space:pre;-webkit-user-select:none;user-select:none;margin-right:0.4em;padding:0 0.4em 0 0.4em;color:#7f7f7f">52
+</span></code></pre></td>
+<td style="vertical-align:top;padding:0;margin:0;border:0;;width:100%">
+<pre tabindex="0" style="color:#272822;background-color:#fafafa;-moz-tab-size:4;-o-tab-size:4;tab-size:4;-webkit-text-size-adjust:none;"><code class="language-javascript" data-lang="javascript"><span style="display:flex;"><span><span style="color:#00a8c8">const</span> <span style="color:#75af00">rootBone</span> <span style="color:#f92672">=</span> <span style="color:#00a8c8">new</span> <span style="color:#75af00">THREE</span><span style="color:#111">.</span><span style="color:#75af00">Bone</span><span style="color:#111">();</span>
+</span></span><span style="display:flex;"><span><span style="color:#00a8c8">const</span> <span style="color:#75af00">childBone</span> <span style="color:#f92672">=</span> <span style="color:#00a8c8">new</span> <span style="color:#75af00">THREE</span><span style="color:#111">.</span><span style="color:#75af00">Bone</span><span style="color:#111">();</span>
+</span></span><span style="display:flex;"><span>
+</span></span><span style="display:flex;"><span><span style="color:#75af00">rootBone</span><span style="color:#111">.</span><span style="color:#75af00">position</span><span style="color:#111">.</span><span style="color:#75af00">set</span><span style="color:#111">(</span><span style="color:#ae81ff">0</span><span style="color:#111">,</span> <span style="color:#f92672">-</span><span style="color:#75af00">SEGMENT_HEIGHT</span><span style="color:#111">,</span> <span style="color:#ae81ff">0</span><span style="color:#111">);</span>
+</span></span><span style="display:flex;"><span><span style="color:#75af00">childBone</span><span style="color:#111">.</span><span style="color:#75af00">position</span><span style="color:#111">.</span><span style="color:#75af00">set</span><span style="color:#111">(</span><span style="color:#ae81ff">0</span><span style="color:#111">,</span> <span style="color:#75af00">SEGMENT_HEIGHT</span><span style="color:#111">,</span> <span style="color:#ae81ff">0</span><span style="color:#111">);</span>
+</span></span><span style="display:flex;"><span><span style="color:#75af00">rootBone</span><span style="color:#111">.</span><span style="color:#75af00">add</span><span style="color:#111">(</span><span style="color:#75af00">childBone</span><span style="color:#111">);</span>
+</span></span><span style="display:flex;"><span>
+</span></span><span style="display:flex;"><span><span style="color:#75715e">// The skeleton contains the bones
+</span></span></span><span style="display:flex;"><span><span style="color:#00a8c8">const</span> <span style="color:#75af00">skeleton</span> <span style="color:#f92672">=</span> <span style="color:#00a8c8">new</span> <span style="color:#75af00">THREE</span><span style="color:#111">.</span><span style="color:#75af00">Skeleton</span><span style="color:#111">([</span><span style="color:#75af00">rootBone</span><span style="color:#111">,</span> <span style="color:#75af00">childBone</span><span style="color:#111">]);</span></span></span></code></pre></td></tr></table>
+</div>
+</div>
+<p>Note: the <code>Bone</code> objects must be added to the scene. In the demo, they are added later (they are made to be a child of the mesh).</p>
+<h3 id="3-define-skinning-data-indices--weights">3. Define Skinning Data (Indices + Weights)</h3>
+<p>We need to define the weights for each vertex. In three. this is represented using two attributes of our mesh:</p>
+<ul>
+<li>The <code>skinIndex</code> attribute that is a vector of 4 integers saying which bones are used for the vertex. The integers are indices into the Skeleton (array of bones).</li>
+<li>The <code>skinWeight</code> attribute that is a vector of 4 floating point numbers that give the weight for each of those 4 bones.</li>
+</ul>
+<p>In the demo, the indices are the same for all of the points (there are only two bones) (line 68). The code computes the weight by using the height so that the bottom of the cylinder is 100% of bone 0 and the top is 100% of bone 1 by introducing the variable <code>t</code> that goes from 0 to 1 (line 62-65). The weights are put into a 4-vector (we add zeros for the bones that aren&rsquo;t being used).</p>
+<p>The way the code is written, we loop over all the vertices and create JavaScript arrays that are later converted to <code>BufferAttributes</code>.</p>
+<div class="highlight"><div style="color:#272822;background-color:#fafafa;-moz-tab-size:4;-o-tab-size:4;tab-size:4;-webkit-text-size-adjust:none;">
+<table style="border-spacing:0;padding:0;margin:0;border:0;"><tr><td style="vertical-align:top;padding:0;margin:0;border:0;">
+<pre tabindex="0" style="color:#272822;background-color:#fafafa;-moz-tab-size:4;-o-tab-size:4;tab-size:4;-webkit-text-size-adjust:none;"><code><span style="white-space:pre;-webkit-user-select:none;user-select:none;margin-right:0.4em;padding:0 0.4em 0 0.4em;color:#7f7f7f">56
+</span><span style="white-space:pre;-webkit-user-select:none;user-select:none;margin-right:0.4em;padding:0 0.4em 0 0.4em;color:#7f7f7f">57
+</span><span style="white-space:pre;-webkit-user-select:none;user-select:none;margin-right:0.4em;padding:0 0.4em 0 0.4em;color:#7f7f7f">58
+</span><span style="white-space:pre;-webkit-user-select:none;user-select:none;margin-right:0.4em;padding:0 0.4em 0 0.4em;color:#7f7f7f">59
+</span><span style="white-space:pre;-webkit-user-select:none;user-select:none;margin-right:0.4em;padding:0 0.4em 0 0.4em;color:#7f7f7f">60
+</span><span style="white-space:pre;-webkit-user-select:none;user-select:none;margin-right:0.4em;padding:0 0.4em 0 0.4em;color:#7f7f7f">61
+</span><span style="white-space:pre;-webkit-user-select:none;user-select:none;margin-right:0.4em;padding:0 0.4em 0 0.4em;color:#7f7f7f">62
+</span><span style="white-space:pre;-webkit-user-select:none;user-select:none;margin-right:0.4em;padding:0 0.4em 0 0.4em;color:#7f7f7f">63
+</span><span style="white-space:pre;-webkit-user-select:none;user-select:none;margin-right:0.4em;padding:0 0.4em 0 0.4em;color:#7f7f7f">64
+</span><span style="white-space:pre;-webkit-user-select:none;user-select:none;margin-right:0.4em;padding:0 0.4em 0 0.4em;color:#7f7f7f">65
+</span><span style="white-space:pre;-webkit-user-select:none;user-select:none;margin-right:0.4em;padding:0 0.4em 0 0.4em;color:#7f7f7f">66
+</span><span style="white-space:pre;-webkit-user-select:none;user-select:none;margin-right:0.4em;padding:0 0.4em 0 0.4em;color:#7f7f7f">67
+</span><span style="white-space:pre;-webkit-user-select:none;user-select:none;margin-right:0.4em;padding:0 0.4em 0 0.4em;color:#7f7f7f">68
+</span><span style="white-space:pre;-webkit-user-select:none;user-select:none;margin-right:0.4em;padding:0 0.4em 0 0.4em;color:#7f7f7f">69
+</span><span style="white-space:pre;-webkit-user-select:none;user-select:none;margin-right:0.4em;padding:0 0.4em 0 0.4em;color:#7f7f7f">70
+</span><span style="white-space:pre;-webkit-user-select:none;user-select:none;margin-right:0.4em;padding:0 0.4em 0 0.4em;color:#7f7f7f">71
+</span><span style="white-space:pre;-webkit-user-select:none;user-select:none;margin-right:0.4em;padding:0 0.4em 0 0.4em;color:#7f7f7f">72
+</span><span style="white-space:pre;-webkit-user-select:none;user-select:none;margin-right:0.4em;padding:0 0.4em 0 0.4em;color:#7f7f7f">73
+</span><span style="white-space:pre;-webkit-user-select:none;user-select:none;margin-right:0.4em;padding:0 0.4em 0 0.4em;color:#7f7f7f">74
+</span><span style="white-space:pre;-webkit-user-select:none;user-select:none;margin-right:0.4em;padding:0 0.4em 0 0.4em;color:#7f7f7f">75
+</span><span style="white-space:pre;-webkit-user-select:none;user-select:none;margin-right:0.4em;padding:0 0.4em 0 0.4em;color:#7f7f7f">76
+</span><span style="white-space:pre;-webkit-user-select:none;user-select:none;margin-right:0.4em;padding:0 0.4em 0 0.4em;color:#7f7f7f">77
+</span><span style="white-space:pre;-webkit-user-select:none;user-select:none;margin-right:0.4em;padding:0 0.4em 0 0.4em;color:#7f7f7f">78
+</span></code></pre></td>
+<td style="vertical-align:top;padding:0;margin:0;border:0;;width:100%">
+<pre tabindex="0" style="color:#272822;background-color:#fafafa;-moz-tab-size:4;-o-tab-size:4;tab-size:4;-webkit-text-size-adjust:none;"><code class="language-javascript" data-lang="javascript"><span style="display:flex;"><span><span style="color:#00a8c8">const</span> <span style="color:#75af00">skinIndices</span> <span style="color:#f92672">=</span> <span style="color:#111">[];</span>
+</span></span><span style="display:flex;"><span><span style="color:#00a8c8">const</span> <span style="color:#75af00">skinWeights</span> <span style="color:#f92672">=</span> <span style="color:#111">[];</span>
+</span></span><span style="display:flex;"><span><span style="color:#00a8c8">const</span> <span style="color:#75af00">weightColors</span> <span style="color:#f92672">=</span> <span style="color:#111">[];</span>
+</span></span><span style="display:flex;"><span>
+</span></span><span style="display:flex;"><span><span style="color:#00a8c8">for</span> <span style="color:#111">(</span><span style="color:#00a8c8">let</span> <span style="color:#75af00">i</span> <span style="color:#f92672">=</span> <span style="color:#ae81ff">0</span><span style="color:#111">;</span> <span style="color:#75af00">i</span> <span style="color:#f92672">&lt;</span> <span style="color:#75af00">positions</span><span style="color:#111">.</span><span style="color:#75af00">count</span><span style="color:#111">;</span> <span style="color:#75af00">i</span><span style="color:#f92672">++</span><span style="color:#111">)</span> <span style="color:#111">{</span>
+</span></span><span style="display:flex;"><span>    <span style="color:#00a8c8">const</span> <span style="color:#75af00">y</span> <span style="color:#f92672">=</span> <span style="color:#75af00">positions</span><span style="color:#111">.</span><span style="color:#75af00">getY</span><span style="color:#111">(</span><span style="color:#75af00">i</span><span style="color:#111">);</span>
+</span></span><span style="display:flex;"><span>    <span style="color:#00a8c8">const</span> <span style="color:#75af00">t</span> <span style="color:#f92672">=</span> <span style="color:#75af00">THREE</span><span style="color:#111">.</span><span style="color:#75af00">MathUtils</span><span style="color:#111">.</span><span style="color:#75af00">clamp</span><span style="color:#111">((</span><span style="color:#75af00">y</span> <span style="color:#f92672">+</span> <span style="color:#75af00">SEGMENT_HEIGHT</span><span style="color:#111">)</span> <span style="color:#f92672">/</span> <span style="color:#75af00">TOTAL_HEIGHT</span><span style="color:#111">,</span> <span style="color:#ae81ff">0</span><span style="color:#111">,</span> <span style="color:#ae81ff">1</span><span style="color:#111">);</span>
+</span></span><span style="display:flex;"><span>
+</span></span><span style="display:flex;"><span>    <span style="color:#00a8c8">const</span> <span style="color:#75af00">rootWeight</span> <span style="color:#f92672">=</span> <span style="color:#ae81ff">1</span> <span style="color:#f92672">-</span> <span style="color:#75af00">t</span><span style="color:#111">;</span>
+</span></span><span style="display:flex;"><span>    <span style="color:#00a8c8">const</span> <span style="color:#75af00">childWeight</span> <span style="color:#f92672">=</span> <span style="color:#75af00">t</span><span style="color:#111">;</span>
+</span></span><span style="display:flex;"><span>
+</span></span><span style="display:flex;"><span>    <span style="color:#75715e">// Two influences per vertex: rootBone index 0 and childBone index 1.
+</span></span></span><span style="display:flex;"><span>    <span style="color:#75af00">skinIndices</span><span style="color:#111">.</span><span style="color:#75af00">push</span><span style="color:#111">(</span><span style="color:#ae81ff">0</span><span style="color:#111">,</span> <span style="color:#ae81ff">1</span><span style="color:#111">,</span> <span style="color:#ae81ff">0</span><span style="color:#111">,</span> <span style="color:#ae81ff">0</span><span style="color:#111">);</span>
+</span></span><span style="display:flex;"><span>
+</span></span><span style="display:flex;"><span>    <span style="color:#75af00">skinWeights</span><span style="color:#111">.</span><span style="color:#75af00">push</span><span style="color:#111">(</span><span style="color:#75af00">rootWeight</span><span style="color:#111">,</span> <span style="color:#75af00">childWeight</span><span style="color:#111">,</span> <span style="color:#ae81ff">0</span><span style="color:#111">,</span> <span style="color:#ae81ff">0</span><span style="color:#111">);</span>
+</span></span><span style="display:flex;"><span>
+</span></span><span style="display:flex;"><span>    <span style="color:#75715e">// Color vertices red-&gt;blue so students can see the weight blend directly.
+</span></span></span><span style="display:flex;"><span>    <span style="color:#75af00">weightColors</span><span style="color:#111">.</span><span style="color:#75af00">push</span><span style="color:#111">(</span><span style="color:#75af00">rootWeight</span><span style="color:#111">,</span> <span style="color:#ae81ff">0</span><span style="color:#111">,</span> <span style="color:#75af00">childWeight</span><span style="color:#111">);</span>
+</span></span><span style="display:flex;"><span><span style="color:#111">}</span>
+</span></span><span style="display:flex;"><span>
+</span></span><span style="display:flex;"><span><span style="color:#75af00">geometry</span><span style="color:#111">.</span><span style="color:#75af00">setAttribute</span><span style="color:#111">(</span><span style="color:#d88200">&#39;skinIndex&#39;</span><span style="color:#111">,</span> <span style="color:#00a8c8">new</span> <span style="color:#75af00">THREE</span><span style="color:#111">.</span><span style="color:#75af00">Uint16BufferAttribute</span><span style="color:#111">(</span><span style="color:#75af00">skinIndices</span><span style="color:#111">,</span> <span style="color:#ae81ff">4</span><span style="color:#111">));</span>
+</span></span><span style="display:flex;"><span><span style="color:#75af00">geometry</span><span style="color:#111">.</span><span style="color:#75af00">setAttribute</span><span style="color:#111">(</span><span style="color:#d88200">&#39;skinWeight&#39;</span><span style="color:#111">,</span> <span style="color:#00a8c8">new</span> <span style="color:#75af00">THREE</span><span style="color:#111">.</span><span style="color:#75af00">Float32BufferAttribute</span><span style="color:#111">(</span><span style="color:#75af00">skinWeights</span><span style="color:#111">,</span> <span style="color:#ae81ff">4</span><span style="color:#111">));</span>
+</span></span><span style="display:flex;"><span><span style="color:#75af00">geometry</span><span style="color:#111">.</span><span style="color:#75af00">setAttribute</span><span style="color:#111">(</span><span style="color:#d88200">&#39;color&#39;</span><span style="color:#111">,</span> <span style="color:#00a8c8">new</span> <span style="color:#75af00">THREE</span><span style="color:#111">.</span><span style="color:#75af00">Float32BufferAttribute</span><span style="color:#111">(</span><span style="color:#75af00">weightColors</span><span style="color:#111">,</span> <span style="color:#ae81ff">3</span><span style="color:#111">));</span></span></span></code></pre></td></tr></table>
+</div>
+</div>
+<p>Notice that when we turn the arrays into attributes we must convert them to the special typed arrays that the graphics hardware can accept. We also need to declare that the arrays have 4 numbers per vertex for the skinning information (lines 76-77). We also use the skin weights to set the per-vertex colors (but that is 3 numbers per vertex).</p>
+<h3 id="4-bind-the-skeleton-to-the-mesh">4. Bind The Skeleton To The Mesh</h3>
+<p>A three.js <code>SkinnedMesh</code> is similar to a regular <code>Mesh</code> except that in addition to <code>Geometry</code> and <code>Material</code> it also uses a skeleton which is added by the <code>bind</code> method.</p>
+<p>The key steps are: create <code>THREE.SkinnedMesh</code>, attach the root bone to the mesh, then call <code>bind</code>.</p>
+<div class="highlight"><div style="color:#272822;background-color:#fafafa;-moz-tab-size:4;-o-tab-size:4;tab-size:4;-webkit-text-size-adjust:none;">
+<table style="border-spacing:0;padding:0;margin:0;border:0;"><tr><td style="vertical-align:top;padding:0;margin:0;border:0;">
+<pre tabindex="0" style="color:#272822;background-color:#fafafa;-moz-tab-size:4;-o-tab-size:4;tab-size:4;-webkit-text-size-adjust:none;"><code><span style="white-space:pre;-webkit-user-select:none;user-select:none;margin-right:0.4em;padding:0 0.4em 0 0.4em;color:#7f7f7f">82
+</span><span style="white-space:pre;-webkit-user-select:none;user-select:none;margin-right:0.4em;padding:0 0.4em 0 0.4em;color:#7f7f7f">83
+</span><span style="white-space:pre;-webkit-user-select:none;user-select:none;margin-right:0.4em;padding:0 0.4em 0 0.4em;color:#7f7f7f">84
+</span><span style="white-space:pre;-webkit-user-select:none;user-select:none;margin-right:0.4em;padding:0 0.4em 0 0.4em;color:#7f7f7f">85
+</span><span style="white-space:pre;-webkit-user-select:none;user-select:none;margin-right:0.4em;padding:0 0.4em 0 0.4em;color:#7f7f7f">86
+</span><span style="white-space:pre;-webkit-user-select:none;user-select:none;margin-right:0.4em;padding:0 0.4em 0 0.4em;color:#7f7f7f">87
+</span><span style="white-space:pre;-webkit-user-select:none;user-select:none;margin-right:0.4em;padding:0 0.4em 0 0.4em;color:#7f7f7f">88
+</span><span style="white-space:pre;-webkit-user-select:none;user-select:none;margin-right:0.4em;padding:0 0.4em 0 0.4em;color:#7f7f7f">89
+</span><span style="white-space:pre;-webkit-user-select:none;user-select:none;margin-right:0.4em;padding:0 0.4em 0 0.4em;color:#7f7f7f">90
+</span><span style="white-space:pre;-webkit-user-select:none;user-select:none;margin-right:0.4em;padding:0 0.4em 0 0.4em;color:#7f7f7f">91
+</span></code></pre></td>
+<td style="vertical-align:top;padding:0;margin:0;border:0;;width:100%">
+<pre tabindex="0" style="color:#272822;background-color:#fafafa;-moz-tab-size:4;-o-tab-size:4;tab-size:4;-webkit-text-size-adjust:none;"><code class="language-javascript" data-lang="javascript"><span style="display:flex;"><span><span style="color:#00a8c8">const</span> <span style="color:#75af00">material</span> <span style="color:#f92672">=</span> <span style="color:#00a8c8">new</span> <span style="color:#75af00">THREE</span><span style="color:#111">.</span><span style="color:#75af00">MeshStandardMaterial</span><span style="color:#111">({</span>
+</span></span><span style="display:flex;"><span>    <span style="color:#75af00">vertexColors</span><span style="color:#f92672">:</span> <span style="color:#00a8c8">true</span><span style="color:#111">,</span>
+</span></span><span style="display:flex;"><span>    <span style="color:#75af00">wireframe</span><span style="color:#f92672">:</span> <span style="color:#00a8c8">false</span><span style="color:#111">,</span>
+</span></span><span style="display:flex;"><span>    <span style="color:#75af00">side</span><span style="color:#f92672">:</span> <span style="color:#75af00">THREE</span><span style="color:#111">.</span><span style="color:#75af00">DoubleSide</span>
+</span></span><span style="display:flex;"><span><span style="color:#111">});</span>
+</span></span><span style="display:flex;"><span>
+</span></span><span style="display:flex;"><span><span style="color:#00a8c8">const</span> <span style="color:#75af00">skinnedMesh</span> <span style="color:#f92672">=</span> <span style="color:#00a8c8">new</span> <span style="color:#75af00">THREE</span><span style="color:#111">.</span><span style="color:#75af00">SkinnedMesh</span><span style="color:#111">(</span><span style="color:#75af00">geometry</span><span style="color:#111">,</span> <span style="color:#75af00">material</span><span style="color:#111">);</span>
+</span></span><span style="display:flex;"><span><span style="color:#75af00">skinnedMesh</span><span style="color:#111">.</span><span style="color:#75af00">add</span><span style="color:#111">(</span><span style="color:#75af00">rootBone</span><span style="color:#111">);</span>
+</span></span><span style="display:flex;"><span><span style="color:#75af00">skinnedMesh</span><span style="color:#111">.</span><span style="color:#75af00">bind</span><span style="color:#111">(</span><span style="color:#75af00">skeleton</span><span style="color:#111">);</span>
+</span></span><span style="display:flex;"><span><span style="color:#75af00">scene</span><span style="color:#111">.</span><span style="color:#75af00">add</span><span style="color:#111">(</span><span style="color:#75af00">skinnedMesh</span><span style="color:#111">);</span></span></span></code></pre></td></tr></table>
+</div>
+</div>
+<h3 id="5-animate-the-bone">5. Animate the bone</h3>
+<p>In the demo, we animate the bone by connecting the orientation of the bone to a slider. But, basically, we can animate the bone like we animate any other object&rsquo;s transformation. The only difference is that rather than just moving the object, it moves the mesh that is attached to it.</p>
+<div class="highlight"><div style="color:#272822;background-color:#fafafa;-moz-tab-size:4;-o-tab-size:4;tab-size:4;-webkit-text-size-adjust:none;">
+<table style="border-spacing:0;padding:0;margin:0;border:0;"><tr><td style="vertical-align:top;padding:0;margin:0;border:0;">
+<pre tabindex="0" style="color:#272822;background-color:#fafafa;-moz-tab-size:4;-o-tab-size:4;tab-size:4;-webkit-text-size-adjust:none;"><code><span style="white-space:pre;-webkit-user-select:none;user-select:none;margin-right:0.4em;padding:0 0.4em 0 0.4em;color:#7f7f7f">106
+</span><span style="white-space:pre;-webkit-user-select:none;user-select:none;margin-right:0.4em;padding:0 0.4em 0 0.4em;color:#7f7f7f">107
+</span><span style="white-space:pre;-webkit-user-select:none;user-select:none;margin-right:0.4em;padding:0 0.4em 0 0.4em;color:#7f7f7f">108
+</span><span style="white-space:pre;-webkit-user-select:none;user-select:none;margin-right:0.4em;padding:0 0.4em 0 0.4em;color:#7f7f7f">109
+</span><span style="white-space:pre;-webkit-user-select:none;user-select:none;margin-right:0.4em;padding:0 0.4em 0 0.4em;color:#7f7f7f">110
+</span><span style="white-space:pre;-webkit-user-select:none;user-select:none;margin-right:0.4em;padding:0 0.4em 0 0.4em;color:#7f7f7f">111
+</span><span style="white-space:pre;-webkit-user-select:none;user-select:none;margin-right:0.4em;padding:0 0.4em 0 0.4em;color:#7f7f7f">112
+</span></code></pre></td>
+<td style="vertical-align:top;padding:0;margin:0;border:0;;width:100%">
+<pre tabindex="0" style="color:#272822;background-color:#fafafa;-moz-tab-size:4;-o-tab-size:4;tab-size:4;-webkit-text-size-adjust:none;"><code class="language-javascript" data-lang="javascript"><span style="display:flex;"><span><span style="color:#00a8c8">const</span> <span style="color:#75af00">bendSlider</span> <span style="color:#f92672">=</span> <span style="color:#75715e">/** @type {HTMLInputElement | null} */</span> <span style="color:#111">(</span><span style="color:#111">document</span><span style="color:#111">.</span><span style="color:#75af00">getElementById</span><span style="color:#111">(</span><span style="color:#d88200">&#39;bend-slider&#39;</span><span style="color:#111">));</span>
+</span></span><span style="display:flex;"><span><span style="color:#00a8c8">if</span> <span style="color:#111">(</span><span style="color:#75af00">bendSlider</span><span style="color:#111">)</span> <span style="color:#111">{</span>
+</span></span><span style="display:flex;"><span>    <span style="color:#75af00">bendSlider</span><span style="color:#111">.</span><span style="color:#75af00">addEventListener</span><span style="color:#111">(</span><span style="color:#d88200">&#39;input&#39;</span><span style="color:#111">,</span> <span style="color:#111">()</span> <span style="color:#111">=&gt;</span> <span style="color:#111">{</span>
+</span></span><span style="display:flex;"><span>        <span style="color:#00a8c8">const</span> <span style="color:#75af00">angle</span> <span style="color:#f92672">=</span> <span style="color:#75af00">THREE</span><span style="color:#111">.</span><span style="color:#75af00">MathUtils</span><span style="color:#111">.</span><span style="color:#75af00">degToRad</span><span style="color:#111">(</span><span style="color:#111">Number</span><span style="color:#111">(</span><span style="color:#75af00">bendSlider</span><span style="color:#111">.</span><span style="color:#75af00">value</span><span style="color:#111">));</span>
+</span></span><span style="display:flex;"><span>        <span style="color:#75af00">childBone</span><span style="color:#111">.</span><span style="color:#75af00">rotation</span><span style="color:#111">.</span><span style="color:#75af00">z</span> <span style="color:#f92672">=</span> <span style="color:#75af00">angle</span><span style="color:#111">;</span>
+</span></span><span style="display:flex;"><span>    <span style="color:#111">});</span>
+</span></span><span style="display:flex;"><span><span style="color:#111">}</span></span></span></code></pre></td></tr></table>
+</div>
+</div>
+<h3 id="common-mistakes">Common Mistakes</h3>
+<ol>
+<li>
+<p>The child joint is placed at the wrong location.
+If <code>childBone.position</code> does not match the intended joint position, bending appears to happen around the wrong pivot.</p>
+</li>
+<li>
+<p>Missing skin attributes.
+If <code>skinIndex</code> or <code>skinWeight</code> is not created and attached to the geometry, the mesh will not deform correctly.</p>
+</li>
+<li>
+<p>Weights do not sum to 1.
+When influences are unnormalized, motion can look collapsed or exaggerated. For two-bone blending, check that <span class="katex"><span class="katex-html" aria-hidden="true"><span class="base"><span class="strut" style="height:0.7333em;vertical-align:-0.15em;"></span><span class="mord"><span class="mord mathnormal" style="margin-right:0.02691em;">w</span><span class="msupsub"><span class="vlist-t vlist-t2"><span class="vlist-r"><span class="vlist" style="height:0.3011em;"><span style="top:-2.55em;margin-left:-0.0269em;margin-right:0.05em;"><span class="pstrut" style="height:2.7em;"></span><span class="sizing reset-size6 size3 mtight"><span class="mord mtight">0</span></span></span></span><span class="vlist-s">​</span></span><span class="vlist-r"><span class="vlist" style="height:0.15em;"><span></span></span></span></span></span></span><span class="mspace" style="margin-right:0.2222em;"></span><span class="mbin">+</span><span class="mspace" style="margin-right:0.2222em;"></span></span><span class="base"><span class="strut" style="height:0.5806em;vertical-align:-0.15em;"></span><span class="mord"><span class="mord mathnormal" style="margin-right:0.02691em;">w</span><span class="msupsub"><span class="vlist-t vlist-t2"><span class="vlist-r"><span class="vlist" style="height:0.3011em;"><span style="top:-2.55em;margin-left:-0.0269em;margin-right:0.05em;"><span class="pstrut" style="height:2.7em;"></span><span class="sizing reset-size6 size3 mtight"><span class="mord mtight">1</span></span></span></span><span class="vlist-s">​</span></span><span class="vlist-r"><span class="vlist" style="height:0.15em;"><span></span></span></span></span></span></span><span class="mspace" style="margin-right:0.2778em;"></span><span class="mrel">=</span><span class="mspace" style="margin-right:0.2778em;"></span></span><span class="base"><span class="strut" style="height:0.6444em;"></span><span class="mord">1</span></span></span></span>.</p>
+</li>
+<li>
+<p>Too few height segments.
+A mesh with very low vertical tessellation behaves like a rigid object even when skinning math is correct.</p>
+</li>
+<li>
+<p>Forgetting to bind the skeleton.
+You must call <code>skinnedMesh.bind(skeleton)</code> after attaching bones, or bone transforms will not drive the mesh as expected.</p>
+</li>
+</ol>
+<h2 id="skinning-summary">Skinning Summary</h2>
+<p>Skinning, specifically linear blend skinning, is the standard method used to animate meshes for articulated characters. It is mathematically simple, effectively allowing us to place each vertex in multiple coordinate systems and then blending between these. The mathematical simplicity makes it efficient, but it also means that it is prone to artifacts. The artistic process involves determining the initial configuration of the underlying skeleton and the weights of how much each bone influences each vertex. Three.js has an implementation of linear blend skinning.</p>
+<a href="../../docs/04/" class="Next__Page">Next: Page &nbsp;4&nbsp;-&nbsp;Morphing (Blend Shapes)</a>
+
+		</div>
+	</article>
+</main>
+
+                </div>
+                    <div class="sidebar">
+<h2 class="Side_Title">Workbook 7: Advanced Topics and Graphics Town</h2>
+<p class="Side__Note">Pages:</p>
+<ul class="Side__List">
+    <li class="Side__Item Side__Unselected"><a href="../../">Index (Graphics Town and Advanced Topics)</a></li>
+        <li class="Side__Item Side__Unselected"> <a href="../../docs/01/">1: Animation in the Pipeline </a></li>
+        <li class="Side__Item Side__Unselected"> <a href="../../docs/02/">2: Deformation Approaches </a></li>
+        <li class="Side__Item Side__Selected"> 3: Skinning </li>
+        <li class="Side__Item Side__Unselected"> <a href="../../docs/04/">4: Morphing (Blend Shapes) </a></li>
+        <li class="Side__Item Side__Unselected"> <a href="../../docs/05/">5: Other Geometric Primitives </a></li>
+        <li class="Side__Item Side__Unselected"> <a href="../../docs/06/">6: Graphics Town </a></li>
+        <li class="Side__Item Side__Unselected"> <a href="../../docs/07/">7: Graphics Town Overview </a></li>
+        <li class="Side__Item Side__Unselected"> <a href="../../docs/08/">8: Graphics Town Hints </a></li>
+        <li class="Side__Item Side__Unselected"> <a href="../../docs/09/">9: Graphics Town Rubric </a></li>
+        <li class="Side__Item Side__Unselected"> <a href="../../docs/10/">10: Graphics Town Advanced Things </a></li>
+        <li class="Side__Item Side__Unselected"> <a href="../../docs/11/">11: Graphics Town Documentation </a></li>
+        <li class="Side__Item Side__Unselected"> <a href="../../docs/12/">12: Last Page (rubric) </a></li>
+        <li class="Side__Item Side__Unselected"><a href="../../storepanels/">Local Storage Interface</a></li>
+</ul>
+</div>
+</div>
+<a id="localstore-json-file"href="../../wb_localstore_save.json"></a>
+<script>
+     
+async function checkRootFile() {
+  try {
+    const response = await fetch('/wb_localstore_save.json', { method: 'HEAD' });
+    
+    if (!response.ok) {
+      throw new Error('File not found at root');
+    }
+  } catch (error) {
+    alert('Configuration Error: The file "wb_localstore_save.json" must be located at the root of the domain. Make sure that you are running your server from the Workbook directory.');
+    console.error('Root check failed:', error);
+  }
+}
+checkRootFile();
+     
+        const WORKBOOK_CONFIG = {
+            localstorename: "wbsp26",  
+            workbookId: "wbsp26_07",  
+            pageId:     "p03",            
+            savefilename: "wb_localstore_save.json",
+            savefilepath: "\/wb_localstore_save.json", 
+            sheetsURL: "https:\/\/script.google.com\/a\/macros\/wisc.edu\/s\/AKfycbzHki6o6swxZjbpZ4sYVMT5fqEjsPJtQJG440ouFr-pRy-q9Il4loO3Y9sP4tUsfFxSYg\/exec",
+            bookname2char: "07",
+            pageType: "uint64",
+            solution: false
+        };
+</script><script src="../../js/localstore.js"></script><script src="../../js/check-protocol.js"></script>
+    </body>
+</html>

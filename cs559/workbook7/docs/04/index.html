@@ -1,0 +1,255 @@
+<!DOCTYPE html>
+<html>
+    
+<!-- CS559 Workbook Pages - page content &copy; 2026, Michael Gleicher -->
+<!-- This page is part of a Workbook developed for the 
+    CS559 Computer Graphics Class at the University of Wisconsin
+    https://graphics.cs.wisc.edu/Courses/559-sp2026/ -->
+    <head>
+        <meta charset="UTF-8">
+        <link rel="stylesheet" href="../../css/workbook.css">
+        
+        <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/katex@0.16.9/dist/katex.min.css" integrity="sha384-n8MVd4RsNIU0tAv4ct0nTaAbDJwPJzDEaqSD1odI+WdtXRGWt2kTvGFasHpSy3SV" crossorigin="anonymous">
+        
+        
+        <script type="importmap">
+    {
+  "imports": {
+    "CS559-Framework/": "/libs/CS559-Framework/",
+    "CS559/": "/libs/CS559/",
+    "examples/": "/examples/",
+    "three": "https://unpkg.com/three@0.180.0/build/three.module.js",
+    "three/": "https://unpkg.com/three@0.180.0/",
+    "three/addons/": "https://unpkg.com/three@0.180.0/examples/jsm/"
+  }
+}
+        </script>
+        
+        <script src="../../js/resizeIFrames.js"></script>
+    </head>
+    <body>
+        <div class="container container--outer"><div class="maincolumn">
+<main class="main" role="main">
+	<article class="post">
+		<header class="post__header"><h1 class="post__title">Page 4: Morphing (Blend Shapes)</h1>
+		</header>
+		<div class="content post__content clearfix"><p>Mesh <strong>morphing</strong> is a technique that is also known as <strong>blend shapes</strong>.</p>
+<p>The idea is that we define multiple versions of the mesh, and then have each vertex compute its final position as a weighted average (blend). Effectively, each vertex has extra data that is a different version of the mesh. To animate the mesh, we simply change the amount that each mesh is weighted.</p>
+<p>The advantage and disadvantage of morph-based animation are that it requires modeling many different versions of the mesh. This can be an advantage because an artist can create the different versions. Of course, there is a cost to creating and storing these different versions.</p>
+<p>Morphing requires each version of the mesh to have the same number of vertices with the same connectivity. There needs to be a <strong>correspondence</strong>: each vertex must have a vertex on the other meshes that it blends with.</p>
+<p>The different copies of the mesh are called <strong>morph targets</strong>.</p>
+<h2 id="horse-morph-targets-adapted-from-threejs-example">Horse Morph Targets (Adapted From Three.js Example)</h2>
+<p>This horse example comes from the official three.js <a href="https://threejs.org/examples/#webgl_morphtargets_horse">demonstration</a> set. I have adapted it for better control.</p>
+<p>
+
+<div style="border: 2px solid black; padding: 0px 5px 0px 5px; margin: 0; border-radius: 5px; display: inline-block; min-width: 100%;">
+    <a href="../../docs/04/horse-morph.html" class="boxtitlelink">horse-morph.html</a><span> | </span><a href="../../docs/04/horse-morph.js" class="boxtitlelink">horse-morph.js</a><iframe
+        title="horse-morph.html"
+        src="../../docs/04/horse-morph.html"
+        class="includebox includebox-standard"
+        width="100%"
+        height="100%"
+        scrolling="no"
+        frameborder="0"
+    ></iframe>
+</div>
+</p>
+<p>The horse model is loaded from the open-source three.js examples asset set (<code>Horse.glb</code> from the three.js distribution). The <code>glb</code> file (a type of <code>gltf</code> file) stores the multiple copies of the mesh (and the animated motion) in the file.</p>
+<p>As the horse animates, you can see how the weights of the different morph targets change. At any given time, two different meshes are being blended together. If you switch to manual mode, you can try mixing together the different poses in different ways. To make that easier, here is a picture of all 16 of the meshes used in the demo. You can see a live demo with these 16 different models at: <a href="../../docs/04/horse-targets.html" class="for_students">horse-targets.html</a>
+.</p>
+<figure class="" style="width: 600px;  ">
+    <a href="../../docs/04/horses.png">
+        <img src="../../docs/04/horses.png" alt="horses.png" />
+    </a><figcaption><p>One base mesh and 15 morph targets of a horse.
+            <a href="https://threejs.org/examples/webgl_morphtargets_horse.html">&nbsp;Taken from the three.js demos.</a></p></figcaption>
+</figure>
+
+<p>If you notice, we called the first mesh the <strong>base mesh</strong>. We often treat the first mesh differently, and store the other meshes as offsets from this first mesh.</p>
+<h2 id="morphing-math">Morphing Math</h2>
+<p>Morphing is simple: we have a weight vector (that is used for the entire object) <strong>w</strong> that specifies the amount of each mesh to use. Then, for each vertex, we simply take the weighted sum of all of the different meshes:</p>
+<span class="katex"><span class="katex-html" aria-hidden="true"><span class="base"><span class="strut" style="height:0.6389em;vertical-align:-0.1944em;"></span><span class="mord mathbf">p</span><span class="mspace" style="margin-right:0.2778em;"></span><span class="mrel">=</span><span class="mspace" style="margin-right:0.2778em;"></span></span><span class="base"><span class="strut" style="height:1.0497em;vertical-align:-0.2997em;"></span><span class="mop"><span class="mop op-symbol small-op" style="position:relative;top:0em;">∑</span><span class="msupsub"><span class="vlist-t vlist-t2"><span class="vlist-r"><span class="vlist" style="height:0.162em;"><span style="top:-2.4003em;margin-left:0em;margin-right:0.05em;"><span class="pstrut" style="height:2.7em;"></span><span class="sizing reset-size6 size3 mtight"><span class="mord mathnormal mtight">i</span></span></span></span><span class="vlist-s">​</span></span><span class="vlist-r"><span class="vlist" style="height:0.2997em;"><span></span></span></span></span></span></span><span class="mspace" style="margin-right:0.1667em;"></span><span class="mord"><span class="mord mathnormal" style="margin-right:0.02691em;">w</span><span class="msupsub"><span class="vlist-t vlist-t2"><span class="vlist-r"><span class="vlist" style="height:0.3117em;"><span style="top:-2.55em;margin-left:-0.0269em;margin-right:0.05em;"><span class="pstrut" style="height:2.7em;"></span><span class="sizing reset-size6 size3 mtight"><span class="mord mathnormal mtight">i</span></span></span></span><span class="vlist-s">​</span></span><span class="vlist-r"><span class="vlist" style="height:0.15em;"><span></span></span></span></span></span></span><span class="mspace" style="margin-right:0.1667em;"></span><span class="mord"><span class="mord mathbf">p</span><span class="msupsub"><span class="vlist-t vlist-t2"><span class="vlist-r"><span class="vlist" style="height:0.3361em;"><span style="top:-2.55em;margin-left:0em;margin-right:0.05em;"><span class="pstrut" style="height:2.7em;"></span><span class="sizing reset-size6 size3 mtight"><span class="mord mathbf mtight">i</span></span></span></span><span class="vlist-s">​</span></span><span class="vlist-r"><span class="vlist" style="height:0.15em;"><span></span></span></span></span></span></span></span></span></span>
+<p>Note that if the weights don&rsquo;t sum to 1, bad things can happen. Often, we build in some normalization to force <strong>w</strong> to sum to 1. One common approach: we set the weight of the base mesh to be one minus the sum of all the other meshes.</p>
+<p>Here is a simple demo where we have a set of 2D shapes. The sliders can either be free (not constrained) or the base can be computed to make things sum to one.</p>
+<div style="border: 2px solid black; padding: 0px 5px 0px 5px; margin: 0; border-radius: 5px; display: inline-block; min-width: 700px;">
+    <a href="../../docs/04/square-morph.html" class="boxtitlelink">square-morph.html</a><span> | </span><a href="../../docs/04/square-morph.js" class="boxtitlelink">square-morph.js</a><iframe
+        title="square-morph.html"
+        src="../../docs/04/square-morph.html"
+        class="includebox includebox-standard"
+        width="700"
+        height="100%"
+        scrolling="no"
+        frameborder="0"
+    ></iframe>
+</div>
+
+<p>One thing to notice: because we are using linear blending, it does not reproduce rotations when using targets that are rotated. This is extremely bad for the 180 degree rotation - the square collapses to a point at <span class="katex"><span class="katex-html" aria-hidden="true"><span class="base"><span class="strut" style="height:0.4306em;"></span><span class="mord mathnormal" style="margin-right:0.02691em;">w</span><span class="mspace" style="margin-right:0.2778em;"></span><span class="mrel">=</span><span class="mspace" style="margin-right:0.2778em;"></span></span><span class="base"><span class="strut" style="height:0.6444em;"></span><span class="mord">.5</span></span></span></span>!</p>
+<p>If you experiment with the sliders, you&rsquo;ll see you can get a variety of different shapes by mixing the various blend shapes.</p>
+<h2 id="offset-blendshape-form">Offset Blendshape Form</h2>
+<p>In this demo, we use the base mesh, but then we store the other targets as offsets from the base.</p>
+<span class="katex"><span class="katex-html" aria-hidden="true"><span class="base"><span class="strut" style="height:0.625em;vertical-align:-0.1944em;"></span><span class="mord mathnormal">p</span><span class="mspace" style="margin-right:0.2778em;"></span><span class="mrel">=</span><span class="mspace" style="margin-right:0.2778em;"></span></span><span class="base"><span class="strut" style="height:0.7778em;vertical-align:-0.1944em;"></span><span class="mord"><span class="mord mathnormal">p</span><span class="msupsub"><span class="vlist-t vlist-t2"><span class="vlist-r"><span class="vlist" style="height:0.3361em;"><span style="top:-2.55em;margin-left:0em;margin-right:0.05em;"><span class="pstrut" style="height:2.7em;"></span><span class="sizing reset-size6 size3 mtight"><span class="mord mtight"><span class="mord mathnormal mtight">ba</span><span class="mord mathnormal mtight">se</span></span></span></span></span><span class="vlist-s">​</span></span><span class="vlist-r"><span class="vlist" style="height:0.15em;"><span></span></span></span></span></span></span><span class="mspace" style="margin-right:0.2222em;"></span><span class="mbin">+</span><span class="mspace" style="margin-right:0.2222em;"></span></span><span class="base"><span class="strut" style="height:1.0497em;vertical-align:-0.2997em;"></span><span class="mop"><span class="mop op-symbol small-op" style="position:relative;top:0em;">∑</span><span class="msupsub"><span class="vlist-t vlist-t2"><span class="vlist-r"><span class="vlist" style="height:0.162em;"><span style="top:-2.4003em;margin-left:0em;margin-right:0.05em;"><span class="pstrut" style="height:2.7em;"></span><span class="sizing reset-size6 size3 mtight"><span class="mord mathnormal mtight">i</span></span></span></span><span class="vlist-s">​</span></span><span class="vlist-r"><span class="vlist" style="height:0.2997em;"><span></span></span></span></span></span></span><span class="mspace" style="margin-right:0.1667em;"></span><span class="mord"><span class="mord mathnormal" style="margin-right:0.02691em;">w</span><span class="msupsub"><span class="vlist-t vlist-t2"><span class="vlist-r"><span class="vlist" style="height:0.3117em;"><span style="top:-2.55em;margin-left:-0.0269em;margin-right:0.05em;"><span class="pstrut" style="height:2.7em;"></span><span class="sizing reset-size6 size3 mtight"><span class="mord mathnormal mtight">i</span></span></span></span><span class="vlist-s">​</span></span><span class="vlist-r"><span class="vlist" style="height:0.15em;"><span></span></span></span></span></span></span><span class="mspace" style="margin-right:0.1667em;"></span><span class="mopen">(</span><span class="mord"><span class="mord mathnormal">p</span><span class="msupsub"><span class="vlist-t vlist-t2"><span class="vlist-r"><span class="vlist" style="height:0.2806em;"><span style="top:-2.55em;margin-left:0em;margin-right:0.05em;"><span class="pstrut" style="height:2.7em;"></span><span class="sizing reset-size6 size3 mtight"><span class="mord mtight"><span class="mord mathnormal mtight">t</span><span class="mord mathnormal mtight">a</span><span class="mord mathnormal mtight" style="margin-right:0.02778em;">r</span><span class="mord mathnormal mtight" style="margin-right:0.03588em;">g</span><span class="mord mathnormal mtight">e</span><span class="mord mtight"><span class="mord mathnormal mtight">t</span><span class="msupsub"><span class="vlist-t vlist-t2"><span class="vlist-r"><span class="vlist" style="height:0.3281em;"><span style="top:-2.357em;margin-left:0em;margin-right:0.0714em;"><span class="pstrut" style="height:2.5em;"></span><span class="sizing reset-size3 size1 mtight"><span class="mord mathnormal mtight">i</span></span></span></span><span class="vlist-s">​</span></span><span class="vlist-r"><span class="vlist" style="height:0.143em;"><span></span></span></span></span></span></span></span></span></span></span><span class="vlist-s">​</span></span><span class="vlist-r"><span class="vlist" style="height:0.2861em;"><span></span></span></span></span></span></span><span class="mspace" style="margin-right:0.2222em;"></span><span class="mbin">−</span><span class="mspace" style="margin-right:0.2222em;"></span></span><span class="base"><span class="strut" style="height:1em;vertical-align:-0.25em;"></span><span class="mord"><span class="mord mathnormal">p</span><span class="msupsub"><span class="vlist-t vlist-t2"><span class="vlist-r"><span class="vlist" style="height:0.3361em;"><span style="top:-2.55em;margin-left:0em;margin-right:0.05em;"><span class="pstrut" style="height:2.7em;"></span><span class="sizing reset-size6 size3 mtight"><span class="mord mtight"><span class="mord mathnormal mtight">ba</span><span class="mord mathnormal mtight">se</span></span></span></span></span><span class="vlist-s">​</span></span><span class="vlist-r"><span class="vlist" style="height:0.15em;"><span></span></span></span></span></span></span><span class="mclose">)</span></span></span></span>
+<p>This form allows free mixing without requiring the weights to sum to 1. It is a little easier for allowing arbitrary mixing of the different targets.</p>
+<div style="border: 2px solid black; padding: 0px 5px 0px 5px; margin: 0; border-radius: 5px; display: inline-block; min-width: 700px;">
+    <a href="../../docs/04/square-blend.html" class="boxtitlelink">square-blend.html</a><span> | </span><a href="../../docs/04/square-blend.js" class="boxtitlelink">square-blend.js</a><iframe
+        title="square-blend.html"
+        src="../../docs/04/square-blend.html"
+        class="includebox includebox-standard"
+        width="700"
+        height="100%"
+        scrolling="no"
+        frameborder="0"
+    ></iframe>
+</div>
+
+<h2 id="morphing-in-threejs">Morphing in Three.js</h2>
+<p>Three.js has morphing built in. The morph targets are provided as attribute buffers. In addition to the <code>position</code> attribute, you can define <code>morphAttributes</code> for different attributes.</p>
+<p>Here is a simple version of the same 2D demo to show how this works in three.js. Note that because we didn&rsquo;t want to split vertices, the colors are interpolated (so it doesn&rsquo;t look like the previous versions).</p>
+<div style="border: 2px solid black; padding: 0px 5px 0px 5px; margin: 0; border-radius: 5px; display: inline-block; min-width: 700px;">
+    <a href="../../docs/04/square-three.html" class="boxtitlelink">square-three.html</a><span> | </span><a href="../../docs/04/square-three.js" class="boxtitlelink">square-three.js</a><iframe
+        title="square-three.html"
+        src="../../docs/04/square-three.html"
+        class="includebox includebox-standard"
+        width="700"
+        height="100%"
+        scrolling="no"
+        frameborder="0"
+    ></iframe>
+</div>
+
+<p>The key step is that when we define the <code>Geometry</code> we add the additional blendshape targets. Note that we can blend many attributes, not just position (although, in this demo, we only blend positions).</p>
+<div class="highlight"><div style="color:#272822;background-color:#fafafa;-moz-tab-size:4;-o-tab-size:4;tab-size:4;-webkit-text-size-adjust:none;">
+<table style="border-spacing:0;padding:0;margin:0;border:0;"><tr><td style="vertical-align:top;padding:0;margin:0;border:0;">
+<pre tabindex="0" style="color:#272822;background-color:#fafafa;-moz-tab-size:4;-o-tab-size:4;tab-size:4;-webkit-text-size-adjust:none;"><code><span style="white-space:pre;-webkit-user-select:none;user-select:none;margin-right:0.4em;padding:0 0.4em 0 0.4em;color:#7f7f7f">196
+</span><span style="white-space:pre;-webkit-user-select:none;user-select:none;margin-right:0.4em;padding:0 0.4em 0 0.4em;color:#7f7f7f">197
+</span><span style="white-space:pre;-webkit-user-select:none;user-select:none;margin-right:0.4em;padding:0 0.4em 0 0.4em;color:#7f7f7f">198
+</span><span style="white-space:pre;-webkit-user-select:none;user-select:none;margin-right:0.4em;padding:0 0.4em 0 0.4em;color:#7f7f7f">199
+</span><span style="white-space:pre;-webkit-user-select:none;user-select:none;margin-right:0.4em;padding:0 0.4em 0 0.4em;color:#7f7f7f">200
+</span><span style="white-space:pre;-webkit-user-select:none;user-select:none;margin-right:0.4em;padding:0 0.4em 0 0.4em;color:#7f7f7f">201
+</span><span style="white-space:pre;-webkit-user-select:none;user-select:none;margin-right:0.4em;padding:0 0.4em 0 0.4em;color:#7f7f7f">202
+</span><span style="white-space:pre;-webkit-user-select:none;user-select:none;margin-right:0.4em;padding:0 0.4em 0 0.4em;color:#7f7f7f">203
+</span><span style="white-space:pre;-webkit-user-select:none;user-select:none;margin-right:0.4em;padding:0 0.4em 0 0.4em;color:#7f7f7f">204
+</span><span style="white-space:pre;-webkit-user-select:none;user-select:none;margin-right:0.4em;padding:0 0.4em 0 0.4em;color:#7f7f7f">205
+</span></code></pre></td>
+<td style="vertical-align:top;padding:0;margin:0;border:0;;width:100%">
+<pre tabindex="0" style="color:#272822;background-color:#fafafa;-moz-tab-size:4;-o-tab-size:4;tab-size:4;-webkit-text-size-adjust:none;"><code class="language-javascript" data-lang="javascript"><span style="display:flex;"><span><span style="color:#00a8c8">const</span> <span style="color:#75af00">geometry</span> <span style="color:#f92672">=</span> <span style="color:#00a8c8">new</span> <span style="color:#75af00">THREE</span><span style="color:#111">.</span><span style="color:#75af00">BufferGeometry</span><span style="color:#111">();</span>
+</span></span><span style="display:flex;"><span><span style="color:#75af00">geometry</span><span style="color:#111">.</span><span style="color:#75af00">setAttribute</span><span style="color:#111">(</span><span style="color:#d88200">&#39;position&#39;</span><span style="color:#111">,</span> <span style="color:#00a8c8">new</span> <span style="color:#75af00">THREE</span><span style="color:#111">.</span><span style="color:#75af00">Float32BufferAttribute</span><span style="color:#111">(</span><span style="color:#75af00">basePositions</span><span style="color:#111">,</span> <span style="color:#ae81ff">3</span><span style="color:#111">));</span>
+</span></span><span style="display:flex;"><span><span style="color:#75af00">geometry</span><span style="color:#111">.</span><span style="color:#75af00">setAttribute</span><span style="color:#111">(</span><span style="color:#d88200">&#39;color&#39;</span><span style="color:#111">,</span> <span style="color:#00a8c8">new</span> <span style="color:#75af00">THREE</span><span style="color:#111">.</span><span style="color:#75af00">Float32BufferAttribute</span><span style="color:#111">(</span><span style="color:#75af00">colors</span><span style="color:#111">,</span> <span style="color:#ae81ff">3</span><span style="color:#111">));</span>
+</span></span><span style="display:flex;"><span><span style="color:#75af00">geometry</span><span style="color:#111">.</span><span style="color:#75af00">setIndex</span><span style="color:#111">(</span><span style="color:#75af00">indexArray</span><span style="color:#111">);</span>
+</span></span><span style="display:flex;"><span><span style="color:#75715e">// This is the key blendshape registration step in three.js:
+</span></span></span><span style="display:flex;"><span><span style="color:#75715e">// each entry is a full alternative position buffer with the same vertex count/order.
+</span></span></span><span style="display:flex;"><span><span style="color:#75af00">geometry</span><span style="color:#111">.</span><span style="color:#75af00">morphAttributes</span><span style="color:#111">.</span><span style="color:#75af00">position</span> <span style="color:#f92672">=</span> <span style="color:#111">[</span>
+</span></span><span style="display:flex;"><span>    <span style="color:#00a8c8">new</span> <span style="color:#75af00">THREE</span><span style="color:#111">.</span><span style="color:#75af00">Float32BufferAttribute</span><span style="color:#111">(</span><span style="color:#75af00">pinchTBPositions</span><span style="color:#111">,</span> <span style="color:#ae81ff">3</span><span style="color:#111">),</span>
+</span></span><span style="display:flex;"><span>    <span style="color:#00a8c8">new</span> <span style="color:#75af00">THREE</span><span style="color:#111">.</span><span style="color:#75af00">Float32BufferAttribute</span><span style="color:#111">(</span><span style="color:#75af00">pinchLRPositions</span><span style="color:#111">,</span> <span style="color:#ae81ff">3</span><span style="color:#111">)</span>
+</span></span><span style="display:flex;"><span><span style="color:#111">];</span></span></span></code></pre></td></tr></table>
+</div>
+</div>
+<p>You can see that this demo creates a geometry with the base mesh as the positions, and then creates an array of buffer geometries for the other morph targets.</p>
+<p>To animate the mesh, we simply need to change the weights. In the demo, we change the values of the influences based on the sliders. After changing the influences, we need to redraw (similar to changing a transformation).</p>
+<div class="highlight"><div style="color:#272822;background-color:#fafafa;-moz-tab-size:4;-o-tab-size:4;tab-size:4;-webkit-text-size-adjust:none;">
+<table style="border-spacing:0;padding:0;margin:0;border:0;"><tr><td style="vertical-align:top;padding:0;margin:0;border:0;">
+<pre tabindex="0" style="color:#272822;background-color:#fafafa;-moz-tab-size:4;-o-tab-size:4;tab-size:4;-webkit-text-size-adjust:none;"><code><span style="white-space:pre;-webkit-user-select:none;user-select:none;margin-right:0.4em;padding:0 0.4em 0 0.4em;color:#7f7f7f">241
+</span><span style="white-space:pre;-webkit-user-select:none;user-select:none;margin-right:0.4em;padding:0 0.4em 0 0.4em;color:#7f7f7f">242
+</span></code></pre></td>
+<td style="vertical-align:top;padding:0;margin:0;border:0;;width:100%">
+<pre tabindex="0" style="color:#272822;background-color:#fafafa;-moz-tab-size:4;-o-tab-size:4;tab-size:4;-webkit-text-size-adjust:none;"><code class="language-javascript" data-lang="javascript"><span style="display:flex;"><span><span style="color:#75af00">mesh</span><span style="color:#111">.</span><span style="color:#75af00">morphTargetInfluences</span><span style="color:#111">[</span><span style="color:#ae81ff">0</span><span style="color:#111">]</span> <span style="color:#f92672">=</span> <span style="color:#75af00">pinchTBSlider</span> <span style="color:#f92672">?</span> <span style="color:#111">Number</span><span style="color:#111">(</span><span style="color:#75af00">pinchTBSlider</span><span style="color:#111">.</span><span style="color:#75af00">value</span><span style="color:#111">)</span> <span style="color:#f92672">:</span> <span style="color:#ae81ff">0</span><span style="color:#111">;</span>
+</span></span><span style="display:flex;"><span><span style="color:#75af00">mesh</span><span style="color:#111">.</span><span style="color:#75af00">morphTargetInfluences</span><span style="color:#111">[</span><span style="color:#ae81ff">1</span><span style="color:#111">]</span> <span style="color:#f92672">=</span> <span style="color:#75af00">pinchLRSlider</span> <span style="color:#f92672">?</span> <span style="color:#111">Number</span><span style="color:#111">(</span><span style="color:#75af00">pinchLRSlider</span><span style="color:#111">.</span><span style="color:#75af00">value</span><span style="color:#111">)</span> <span style="color:#f92672">:</span> <span style="color:#ae81ff">0</span><span style="color:#111">;</span></span></span></code></pre></td></tr></table>
+</div>
+</div>
+<h2 id="morphing-summary">Morphing Summary</h2>
+<p>With morphing (also known as blend shapes), we blend between different copies of the mesh. It is implemented cleanly in three.js.</p>
+<p>If you want more examples of morphing in three check out:</p>
+<ul>
+<li><a href="https://threejs.org/examples/webgl_morphtargets.html">Cube Morph Example</a></li>
+<li><a href="https://threejs.org/examples/webgl_morphtargets_face">Face Blendshape Example</a></li>
+</ul>
+<h2 id="mesh-animation-summary">Mesh Animation Summary</h2>
+<p>We&rsquo;ve seen three different approaches to animated meshes: deformations, skinning, and morphing. With all of the methods, we define the mesh at the beginning, add additional information, and update simplified control structures on each frame to move the mesh.</p>
+<p>To compare:</p>
+<table>
+  <thead>
+      <tr>
+          <th>Vertex Animation</th>
+          <th>Deformation</th>
+          <th>Skinning</th>
+          <th>Morphing</th>
+      </tr>
+  </thead>
+  <tbody>
+      <tr>
+          <td>Change many vertices each frame.</td>
+          <td>Change a few grid points or cage points.</td>
+          <td>Change the skeleton.</td>
+          <td>Change the blend weights</td>
+      </tr>
+      <tr>
+          <td>Update the entire mesh each frame</td>
+          <td>Send the mesh to the graphics memory once</td>
+          <td>Send the mesh to the graphics memory once</td>
+          <td>Send the mesh to the graphics memory once</td>
+      </tr>
+      <tr>
+          <td>Recompute the normals each frame</td>
+          <td>Deform the normals per vertex</td>
+          <td>Transform the normals per-vertex</td>
+          <td>Blend the normals per-vertex</td>
+      </tr>
+  </tbody>
+</table>
+<a href="../../docs/05/" class="Next__Page">Next: Page &nbsp;5&nbsp;-&nbsp;Other Geometric Primitives</a>
+
+		</div>
+	</article>
+</main>
+
+                </div>
+                    <div class="sidebar">
+<h2 class="Side_Title">Workbook 7: Advanced Topics and Graphics Town</h2>
+<p class="Side__Note">Pages:</p>
+<ul class="Side__List">
+    <li class="Side__Item Side__Unselected"><a href="../../">Index (Graphics Town and Advanced Topics)</a></li>
+        <li class="Side__Item Side__Unselected"> <a href="../../docs/01/">1: Animation in the Pipeline </a></li>
+        <li class="Side__Item Side__Unselected"> <a href="../../docs/02/">2: Deformation Approaches </a></li>
+        <li class="Side__Item Side__Unselected"> <a href="../../docs/03/">3: Skinning </a></li>
+        <li class="Side__Item Side__Selected"> 4: Morphing (Blend Shapes) </li>
+        <li class="Side__Item Side__Unselected"> <a href="../../docs/05/">5: Other Geometric Primitives </a></li>
+        <li class="Side__Item Side__Unselected"> <a href="../../docs/06/">6: Graphics Town </a></li>
+        <li class="Side__Item Side__Unselected"> <a href="../../docs/07/">7: Graphics Town Overview </a></li>
+        <li class="Side__Item Side__Unselected"> <a href="../../docs/08/">8: Graphics Town Hints </a></li>
+        <li class="Side__Item Side__Unselected"> <a href="../../docs/09/">9: Graphics Town Rubric </a></li>
+        <li class="Side__Item Side__Unselected"> <a href="../../docs/10/">10: Graphics Town Advanced Things </a></li>
+        <li class="Side__Item Side__Unselected"> <a href="../../docs/11/">11: Graphics Town Documentation </a></li>
+        <li class="Side__Item Side__Unselected"> <a href="../../docs/12/">12: Last Page (rubric) </a></li>
+        <li class="Side__Item Side__Unselected"><a href="../../storepanels/">Local Storage Interface</a></li>
+</ul>
+</div>
+</div>
+<a id="localstore-json-file"href="../../wb_localstore_save.json"></a>
+<script>
+     
+async function checkRootFile() {
+  try {
+    const response = await fetch('/wb_localstore_save.json', { method: 'HEAD' });
+    
+    if (!response.ok) {
+      throw new Error('File not found at root');
+    }
+  } catch (error) {
+    alert('Configuration Error: The file "wb_localstore_save.json" must be located at the root of the domain. Make sure that you are running your server from the Workbook directory.');
+    console.error('Root check failed:', error);
+  }
+}
+checkRootFile();
+     
+        const WORKBOOK_CONFIG = {
+            localstorename: "wbsp26",  
+            workbookId: "wbsp26_07",  
+            pageId:     "p04",            
+            savefilename: "wb_localstore_save.json",
+            savefilepath: "\/wb_localstore_save.json", 
+            sheetsURL: "https:\/\/script.google.com\/a\/macros\/wisc.edu\/s\/AKfycbzHki6o6swxZjbpZ4sYVMT5fqEjsPJtQJG440ouFr-pRy-q9Il4loO3Y9sP4tUsfFxSYg\/exec",
+            bookname2char: "07",
+            pageType: "uint64",
+            solution: false
+        };
+</script><script src="../../js/localstore.js"></script><script src="../../js/check-protocol.js"></script>
+    </body>
+</html>

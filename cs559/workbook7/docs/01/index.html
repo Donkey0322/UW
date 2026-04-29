@@ -1,0 +1,141 @@
+<!DOCTYPE html>
+<html>
+    
+<!-- CS559 Workbook Pages - page content &copy; 2026, Michael Gleicher -->
+<!-- This page is part of a Workbook developed for the 
+    CS559 Computer Graphics Class at the University of Wisconsin
+    https://graphics.cs.wisc.edu/Courses/559-sp2026/ -->
+    <head>
+        <meta charset="UTF-8">
+        <link rel="stylesheet" href="../../css/workbook.css">
+        
+        <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/katex@0.16.9/dist/katex.min.css" integrity="sha384-n8MVd4RsNIU0tAv4ct0nTaAbDJwPJzDEaqSD1odI+WdtXRGWt2kTvGFasHpSy3SV" crossorigin="anonymous">
+        
+        
+        <script type="importmap">
+    {
+  "imports": {
+    "CS559-Framework/": "/libs/CS559-Framework/",
+    "CS559/": "/libs/CS559/",
+    "examples/": "/examples/",
+    "three": "https://unpkg.com/three@0.180.0/build/three.module.js",
+    "three/": "https://unpkg.com/three@0.180.0/",
+    "three/addons/": "https://unpkg.com/three@0.180.0/examples/jsm/"
+  }
+}
+        </script>
+        
+        <script src="../../js/resizeIFrames.js"></script>
+    </head>
+    <body>
+        <div class="container container--outer"><div class="maincolumn">
+<main class="main" role="main">
+	<article class="post">
+		<header class="post__header"><h1 class="post__title">Page 1: Animation in the Pipeline</h1>
+		</header>
+		<div class="content post__content clearfix"><p>Part of making Graphics Town is bringing it to life: you must make things move. This is animation.</p>
+<p>Unfortunately, we don&rsquo;t have much time to talk about animation. But there are some things that are extremely useful for making animation in things like your Graphics Town assignment, so I wanted to mention them here.</p>
+<p>We&rsquo;ll focus on one thing: how do we make meshes move?</p>
+<p>We will talk about animating meshes. The term &ldquo;mesh animation&rdquo; is sometimes used to mean what I will describe as &ldquo;vertex animation&rdquo; in a bit. Short story: we need to avoid vertex animation, and find other approaches that allow us to move meshes without changing the vertices.</p>
+<p>In the previous workbook when we talked about graphics performance, we emphasized the importance of building meshes at the beginning and then sending them to the graphics hardware once. That way, the graphics hardware can just process the list of information very efficiently.</p>
+<h2 id="what-not-to-do-vertex-animation">What not to do: Vertex Animation</h2>
+<p>To explain the problem, consider what happens if we try to move the vertices within a mesh every frame in order to animate the mesh. On every frame we need to:</p>
+<ol>
+<li>Figure out how to move all the vertices. (describe the motion)</li>
+<li>Move the vertices (and there might be a lot of them).</li>
+<li>Recompute the normals (and potentially other quantities that depend on the relationships between the vertices).</li>
+<li>Make sure all the data is in the special memory formats the graphics hardware needs.</li>
+<li>Transfer the memory of the mesh to the graphics hardware.</li>
+<li>Wait for that transfer to complete (clear the caches).</li>
+<li>Process the triangles on the graphics hardware.</li>
+</ol>
+<p>The techniques we want to use will simplify all of this: they will make it easy/convenient to describe the motion concisely (1), and then do everything else on the graphics card.</p>
+<h2 id="a-simple-example-transformations">A Simple Example: Transformations</h2>
+<p>To convince you we can solve all of these problems, let&rsquo;s consider a strategy you already know: <strong>transformations</strong>. The way we&rsquo;ve been moving objects around (in 3D) so far has been to keep the mesh constant, but to change the transformation to make it move. Notice how this strategy meets our needs of processing all of the steps on the graphics card (and making the specification easier).</p>
+<p>From the list above:</p>
+<ol>
+<li>We can describe the motion of the object in terms of a simple transformation (either the whole matrix, or rotate/translate/scale). It doesn&rsquo;t matter how complicated the object is: we can use a simple description.</li>
+<li>We don&rsquo;t need to move the vertices: the graphics hardware will transform them in the vertex shader.</li>
+<li>We don&rsquo;t need to recompute the normals: the graphics hardware can transform them (using the inverse-transpose of the transformation matrix).</li>
+<li>All we need to do is send the graphics hardware the transformation matrix.</li>
+<li>A matrix is small, and easy to transmit.</li>
+<li>It&rsquo;s a uniform variable, and there isn&rsquo;t much waiting for it.</li>
+</ol>
+<p>So, magic - we get easy authoring, and good performance. No recomputing the mesh on the CPU side - the graphics hardware takes care of the work.</p>
+<p>The problem, of course, is that the transformations we&rsquo;ve learned about are quite limited: the linear transformations we&rsquo;ve been using so far can do lots of things, but not everything we might want.</p>
+<p>So, the question: how do we get the efficiency and ease of specification of transformations, with more expressiveness (the ability to perform a wider range of techniques)?</p>
+<h2 id="the-strategies">The Strategies</h2>
+<p>There are a few key strategies for animating meshes:</p>
+<ol>
+<li><strong>Deformations</strong> - we can use more complex transformations than linear transformations. These methods are often called <em>deformations</em> because they change the shape of the object. The two most important kinds of deformations in modern animation are <strong>grid-based</strong> deformations and <strong>cage-based</strong> deformations.</li>
+<li><strong>Skinning</strong> or <strong>transformation blending</strong> - we can use methods where a mesh is controlled by a set of different simple linear transformations, so any given vertex is manipulated by a combination of matrices.</li>
+<li><strong>Morphing</strong> or <strong>shape blending</strong> - where we have multiple versions of a mesh, and combine them to create the final mesh. These different versions of the mesh are called <strong>morph targets</strong> or <strong>blend shapes</strong>.</li>
+</ol>
+<p>We will dive into examples of these over the next pages.</p>
+<p>Deformation-based approaches are very interesting mathematically, but they are not well-supported in Three.js (you basically need to implement them from scratch). Skinning and morphing are built into Three.js and very easy to try.</p>
+<p>All of these strategies keep the mesh constant. They add extra information to the vertices so that the graphics hardware can move them as needed. They use a concise description (a small set of numbers) to describe how things move on each frame.</p>
+<ul>
+<li>With a <strong>deformation</strong> each vertex gets a coordinate that specifies which part of the transformation applies to it. The transformation is usually specified by the movement of a small set of points (for example a grid or a &ldquo;cage&rdquo; polygon/polyhedron around the mesh).</li>
+<li>With <strong>skinning</strong> each vertex gets a set of weights that specify which matrices (transformations) apply to it, and how much each one should be applied.</li>
+<li>With <strong>morphing</strong> each vertex gets a set of alternate positions (and other attributes such as normals) from the other targets.</li>
+</ul>
+<p>We can now look at each of these strategies more closely.</p>
+<a href="../../docs/02/" class="Next__Page">Next: Page &nbsp;2&nbsp;-&nbsp;Deformation Approaches</a>
+
+		</div>
+	</article>
+</main>
+
+                </div>
+                    <div class="sidebar">
+<h2 class="Side_Title">Workbook 7: Advanced Topics and Graphics Town</h2>
+<p class="Side__Note">Pages:</p>
+<ul class="Side__List">
+    <li class="Side__Item Side__Unselected"><a href="../../">Index (Graphics Town and Advanced Topics)</a></li>
+        <li class="Side__Item Side__Selected"> 1: Animation in the Pipeline </li>
+        <li class="Side__Item Side__Unselected"> <a href="../../docs/02/">2: Deformation Approaches </a></li>
+        <li class="Side__Item Side__Unselected"> <a href="../../docs/03/">3: Skinning </a></li>
+        <li class="Side__Item Side__Unselected"> <a href="../../docs/04/">4: Morphing (Blend Shapes) </a></li>
+        <li class="Side__Item Side__Unselected"> <a href="../../docs/05/">5: Other Geometric Primitives </a></li>
+        <li class="Side__Item Side__Unselected"> <a href="../../docs/06/">6: Graphics Town </a></li>
+        <li class="Side__Item Side__Unselected"> <a href="../../docs/07/">7: Graphics Town Overview </a></li>
+        <li class="Side__Item Side__Unselected"> <a href="../../docs/08/">8: Graphics Town Hints </a></li>
+        <li class="Side__Item Side__Unselected"> <a href="../../docs/09/">9: Graphics Town Rubric </a></li>
+        <li class="Side__Item Side__Unselected"> <a href="../../docs/10/">10: Graphics Town Advanced Things </a></li>
+        <li class="Side__Item Side__Unselected"> <a href="../../docs/11/">11: Graphics Town Documentation </a></li>
+        <li class="Side__Item Side__Unselected"> <a href="../../docs/12/">12: Last Page (rubric) </a></li>
+        <li class="Side__Item Side__Unselected"><a href="../../storepanels/">Local Storage Interface</a></li>
+</ul>
+</div>
+</div>
+<a id="localstore-json-file"href="../../wb_localstore_save.json"></a>
+<script>
+     
+async function checkRootFile() {
+  try {
+    const response = await fetch('/wb_localstore_save.json', { method: 'HEAD' });
+    
+    if (!response.ok) {
+      throw new Error('File not found at root');
+    }
+  } catch (error) {
+    alert('Configuration Error: The file "wb_localstore_save.json" must be located at the root of the domain. Make sure that you are running your server from the Workbook directory.');
+    console.error('Root check failed:', error);
+  }
+}
+checkRootFile();
+     
+        const WORKBOOK_CONFIG = {
+            localstorename: "wbsp26",  
+            workbookId: "wbsp26_07",  
+            pageId:     "p01",            
+            savefilename: "wb_localstore_save.json",
+            savefilepath: "\/wb_localstore_save.json", 
+            sheetsURL: "https:\/\/script.google.com\/a\/macros\/wisc.edu\/s\/AKfycbzHki6o6swxZjbpZ4sYVMT5fqEjsPJtQJG440ouFr-pRy-q9Il4loO3Y9sP4tUsfFxSYg\/exec",
+            bookname2char: "07",
+            pageType: "uint64",
+            solution: false
+        };
+</script><script src="../../js/localstore.js"></script><script src="../../js/check-protocol.js"></script>
+    </body>
+</html>

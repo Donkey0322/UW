@@ -1,0 +1,146 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Square Morph (Direct Target Interpolation)</title>
+    <style>
+        body {
+            margin: 0;
+            background: #1f1f1f;
+            color: #e8e8e8;
+            font-family: system-ui, -apple-system, sans-serif;
+        }
+
+        #demo {
+            width: 680px;
+            margin: 0 auto;
+            padding: 10px;
+            box-sizing: border-box;
+        }
+
+        #view {
+            width: 660px;
+            height: 500px;
+            display: block;
+            border: 1px solid #4a4a4a;
+            background: #2b2b2b;
+        }
+
+        .controls {
+            margin-top: 8px;
+            padding: 8px;
+            border: 1px solid #4a4a4a;
+            background: #2a2a2a;
+        }
+
+        .row {
+            margin-bottom: 6px;
+        }
+
+        label {
+            display: block;
+            font-size: 13px;
+            margin-bottom: 3px;
+        }
+
+        input[type="range"] {
+            width: 100%;
+        }
+
+        .slider-line {
+            display: flex;
+            align-items: center;
+            gap: 8px;
+        }
+
+        .slider-value {
+            width: 44px;
+            text-align: right;
+            font-size: 12px;
+            color: #d9d9d9;
+            font-variant-numeric: tabular-nums;
+        }
+
+        button {
+            padding: 5px 8px;
+            margin-right: 6px;
+            border: 1px solid #676767;
+            background: #3d3d3d;
+            color: #fff;
+            border-radius: 4px;
+            cursor: pointer;
+        }
+
+        .formula {
+            margin-top: 6px;
+            font-size: 12px;
+            color: #d2d2d2;
+        }
+
+        .note {
+            margin-top: 4px;
+            font-size: 12px;
+            color: #bdbdbd;
+        }
+    </style>
+</head>
+<body>
+    <div id="demo">
+        <canvas id="view" width="660" height="500"></canvas>
+        <div class="controls">
+            <div class="row">
+                <label for="w-pinch-tb">Pinch Top/Bottom</label>
+                <div class="slider-line">
+                    <span class="slider-value" id="v-w-pinch-tb">0.00</span>
+                    <input id="w-pinch-tb" type="range" min="-1" max="1" step="0.01" value="0">
+                </div>
+            </div>
+            <div class="row">
+                <label for="w-pinch-lr">Pinch Left/Right</label>
+                <div class="slider-line">
+                    <span class="slider-value" id="v-w-pinch-lr">0.00</span>
+                    <input id="w-pinch-lr" type="range" min="-1" max="1" step="0.01" value="0">
+                </div>
+            </div>
+            <div class="row">
+                <label for="w-circle">Expand To Circle</label>
+                <div class="slider-line">
+                    <span class="slider-value" id="v-w-circle">0.00</span>
+                    <input id="w-circle" type="range" min="-1" max="1" step="0.01" value="0">
+                </div>
+            </div>
+            <div class="row">
+                <label for="w-rot90">Rotate 90 CW</label>
+                <div class="slider-line">
+                    <span class="slider-value" id="v-w-rot90">0.00</span>
+                    <input id="w-rot90" type="range" min="-1" max="1" step="0.01" value="0">
+                </div>
+            </div>
+            <div class="row">
+                <label for="w-rot180">Rotate 180 CW</label>
+                <div class="slider-line">
+                    <span class="slider-value" id="v-w-rot180">0.00</span>
+                    <input id="w-rot180" type="range" min="-1" max="1" step="0.01" value="0">
+                </div>
+            </div>
+            <div class="row">
+                <label for="w-base">Base Weight</label>
+                <div class="slider-line">
+                    <span class="slider-value" id="v-w-base">1.00</span>
+                    <input id="w-base" type="range" min="-6" max="6" step="0.01" value="1">
+                </div>
+            </div>
+            <div class="row">
+                <button id="btn-compute-base">Mode: Compute Base = 1 - Sum</button>
+                <button id="btn-normalize">Normalize Sum=1</button>
+                <button id="btn-reset">Reset</button>
+            </div>
+            <div class="formula" id="readout"></div>
+            <div class="note">Direct morph demo implemented by GitHub Copilot using GPT-5.3-Codex, directed by course staff.</div>
+        </div>
+    </div>
+
+    <script type="module" src="square-morph.js"></script>
+</body>
+</html>

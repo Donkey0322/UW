@@ -1,0 +1,135 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Linear Blend Skinning Demo</title>
+    <style>
+        body {
+            margin: 0;
+            overflow: hidden;
+            background-color: #222;
+            color: #fff;
+            font-family: sans-serif;
+            width: 600px;
+            height: 600px;
+        }
+        #app {
+            width: 600px;
+            height: 600px;
+            display: flex;
+            flex-direction: row;
+            border: 1px solid #444;
+            box-sizing: border-box;
+        }
+        #viewport {
+            width: 430px;
+            height: 600px;
+            flex: 0 0 430px;
+            background: #2b2b2b;
+        }
+        canvas {
+            display: block;
+            width: 430px;
+            height: 600px;
+        }
+        #ui-container {
+            width: 170px;
+            height: 600px;
+            flex: 0 0 170px;
+            background: #1a1a1a;
+            padding: 10px;
+            box-sizing: border-box;
+            overflow-y: auto;
+            border-left: 1px solid #444;
+        }
+        .control-group { margin-bottom: 8px; }
+        .button-row {
+            display: flex;
+            gap: 4px;
+        }
+        button {
+            padding: 5px 6px;
+            margin: 0;
+            background-color: #444;
+            color: white;
+            border: 1px solid #666;
+            cursor: pointer;
+            border-radius: 4px;
+            font-size: 11px;
+            flex: 1 1 0;
+            min-width: 0;
+            white-space: nowrap;
+        }
+        button:hover { background-color: #555; }
+        button.active { background-color: #156289; border-color: #156289; }
+        label { display: block; margin-bottom: 4px; font-size: 12px; }
+        input[type="range"] { width: 100%; }
+    </style>
+</head>
+<body>
+    <div id="app">
+    <div id="viewport"></div>
+    <div id="ui-container">
+        <div class="control-group">
+            <label>Skinning Mode:</label>
+            <div class="button-row">
+                <button id="btn-smooth" class="active">Smooth</button>
+                <button id="btn-rigid">Rigid</button>
+            </div>
+        </div>
+        <div class="control-group">
+            <label>Mesh Rendering:</label>
+            <div class="button-row">
+                <button id="btn-wireframe">Wire</button>
+                <button id="btn-solid" class="active">Solid</button>
+            </div>
+        </div>
+        <div class="control-group">
+            <label>Color Mode:</label>
+            <div class="button-row">
+                <button id="btn-color-solid">Solid</button>
+                <button id="btn-color-weights" class="active">Weights</button>
+            </div>
+        </div>
+        <div class="control-group">
+            <label>Second Bone Pivot:</label>
+            <div class="button-row">
+                <button id="btn-pivot-center">Center</button>
+                <button id="btn-pivot-joint" class="active">Joint</button>
+            </div>
+        </div>
+        <div class="control-group">
+            <label>Tube Shape:</label>
+            <div class="button-row">
+                <button id="btn-shape-cylinder">Round</button>
+                <button id="btn-shape-box" class="active">Box</button>
+            </div>
+        </div>
+        <div class="control-group">
+            <label for="joint-slider">Elbow Angle:</label>
+            <input type="range" id="joint-slider" min="-135" max="135" value="0">
+        </div>
+        <div class="control-group">
+            <label for="twist-slider">Twist Angle:</label>
+            <input type="range" id="twist-slider" min="-180" max="180" value="0">
+        </div>
+    </div>
+    </div>
+
+    <script type="importmap">
+        {
+            "imports": {
+                "three": "https://unpkg.com/three@0.180.0/build/three.module.js",
+                "three/addons/": "https://unpkg.com/three@0.180.0/examples/jsm/",
+                "three/examples/jsm/": "https://unpkg.com/three@0.180.0/examples/jsm/",
+                "three/": "https://unpkg.com/three@0.180.0/",
+                "CS559/": "/libs/CS559/"
+            }
+        }
+    </script>
+
+    <script type="module" src="skin.js"></script>
+
+</body>
+</html>

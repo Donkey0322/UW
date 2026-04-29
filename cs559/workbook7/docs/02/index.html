@@ -1,0 +1,202 @@
+<!DOCTYPE html>
+<html>
+    
+<!-- CS559 Workbook Pages - page content &copy; 2026, Michael Gleicher -->
+<!-- This page is part of a Workbook developed for the 
+    CS559 Computer Graphics Class at the University of Wisconsin
+    https://graphics.cs.wisc.edu/Courses/559-sp2026/ -->
+    <head>
+        <meta charset="UTF-8">
+        <link rel="stylesheet" href="../../css/workbook.css">
+        
+        <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/katex@0.16.9/dist/katex.min.css" integrity="sha384-n8MVd4RsNIU0tAv4ct0nTaAbDJwPJzDEaqSD1odI+WdtXRGWt2kTvGFasHpSy3SV" crossorigin="anonymous">
+        
+        
+        <script type="importmap">
+    {
+  "imports": {
+    "CS559-Framework/": "/libs/CS559-Framework/",
+    "CS559/": "/libs/CS559/",
+    "examples/": "/examples/",
+    "three": "https://unpkg.com/three@0.180.0/build/three.module.js",
+    "three/": "https://unpkg.com/three@0.180.0/",
+    "three/addons/": "https://unpkg.com/three@0.180.0/examples/jsm/"
+  }
+}
+        </script>
+        
+        <script src="../../js/resizeIFrames.js"></script>
+    </head>
+    <body>
+        <div class="container container--outer"><div class="maincolumn">
+<main class="main" role="main">
+	<article class="post">
+		<header class="post__header"><h1 class="post__title">Page 2: Deformation Approaches</h1>
+		</header>
+		<div class="content post__content clearfix"><p>
+
+
+</p>
+<p>The idea of a deformation-based approach is that we define a complex transformation that applies to all of the points of the mesh, and use the control of the transformation to move the mesh.</p>
+<p>Another way to think about it: we put the points of our mesh inside of a stretchy block of clear jello. And then we move the mesh by pulling the jello around. There are different ways to control the jello.</p>
+<p>On this page, I will show some 2D demos so you can get an idea of how the various methods work in a simple case. For each, I have only given a simple version (but I will explain how these methods can be improved).</p>
+<p>For all of the demos, you can switch the character. For the first four, there is one switch. For the cage demo, the switch is inside the demo.</p>
+<style>
+  .deform-inline-demo {
+    border: 2px solid #d8e2f2;
+    border-radius: 12px;
+    padding: 14px;
+    margin: 14px 0 24px;
+    background: #fbfdff;
+  }
+
+  .deform-inline-demo canvas {
+    border: 1px solid #acbfd9;
+    background: #fff;
+    display: block;
+    max-width: 100%;
+  }
+
+  .deform-inline-demo .controls {
+    margin-top: 10px;
+    display: flex;
+    gap: 10px;
+    align-items: center;
+    flex-wrap: wrap;
+  }
+
+  .deform-inline-demo select,
+  .deform-inline-demo button {
+    border: 1px solid #b8cae6;
+    border-radius: 8px;
+    background: #fff;
+    color: #1f2430;
+    padding: 7px 10px;
+  }
+</style>
+<div class="deform-inline-demo">
+  <div class="controls">
+    <label for="trdemo-character-select">Character:</label>
+    <select id="trdemo-character-select" aria-label="Choose transform character">
+      <option value="octopus" selected>Octopus</option>
+      <option value="gingerbreadman">Gingerbreadman</option>
+    </select>
+  </div>
+</div>
+<h2 id="linear-transformation">Linear Transformation</h2>
+<p>You can think about an affine transformation (rotate, translate, scale) as a simple form of deformation. Here, we control the affine transformation by computing it from the positions of the 3 points of the quadrilateral drawn around the character. Since the affine transformation has 3 parameters per dimension, we can only control three points.</p>
+<div id="demo-affine" class="deform-inline-demo"></div>
+<p>But notice how the quadrilateral (it starts out as a rectangle, but as you move points it can become a parallelogram) is like the block of jello.</p>
+<p>In 3D (with three.js), the affine transformation is the main form of deformation.</p>
+<h2 id="bilinear-demo">Bilinear Demo</h2>
+<p>This is a slightly more flexible deformation that allows all 4 points of the containing quadrilateral.</p>
+<div id="demo-bilinear" class="deform-inline-demo"></div>
+<p>While this is OK for moving the character around, we can&rsquo;t adjust parts of it separately.</p>
+<h2 id="bicubic-5x5-demo">Bicubic 5x5 Demo</h2>
+<p>In this demo, we&rsquo;ve made the block of jello bendier. We put a grid of points (25 of them) that can pull it around. The terms <strong>grid warp</strong> or <strong>free-form deformation</strong> (FFD) are sometimes used. To me, these terms mean that we have a grid of control points, although sometimes these terms refer to specific mathematical ways of determining how the object moves based on the control points.</p>
+<div id="demo-warp-bicubic-5x5" class="deform-inline-demo"></div>
+<p>This demo uses a very simple kind of spline (cubic hermite splines - the 2D version of what we learned about in the Curves Workbook), which does not behave as nicely as &ldquo;better&rdquo; splines (often Bezier splines are used).</p>
+<p>But the main problem is the grid: you have a lot of control, but you don&rsquo;t necessarily get the control you want. For example, you need to move a lot of points to move the head, but it&rsquo;s very difficult to move the arms individually.</p>
+<p>The problem is that the grid is not adapted to the geometry of the object being moved.</p>
+<h2 id="standard-b-spline-ffd-5x5-demo">Standard B-spline FFD 5x5 Demo</h2>
+<p>This is a second 5x5 grid warp demo with the same control layout, but using a more standard free-form deformation scheme: uniform cubic B-splines. This generally gives smoother and more predictable behavior than the simple Hermite variant above.</p>
+<div id="demo-warp-bspline-5x5" class="deform-inline-demo"></div>
+<h2 id="cage-deformation-demo">Cage Deformation Demo</h2>
+<p>The best kind of deformation control for animation is to adapt the controls around the object. Effectively, we mold the block of jello to surround the object we want to control. This is called a <strong>cage</strong> because it encloses the object. In 2D, the cage is a polygon around the object. In 3D, it&rsquo;s a polyhedron (or a simple mesh).</p>
+<p>In order to get control of individual pieces (like the limbs), we need to make the cage concave. Notice in this demo how I have tried to keep the arms/legs separate (with the Octopus, I could not, so I paired some of the legs).</p>
+<p>Finding ways for the movement of the cage to correctly influence what is inside (not just what is close) is complicated. This demo uses a simple version of cage math (called <em>Mean Value Coordinates</em>) that doesn&rsquo;t do a good job. The Octopus is a really hard case for cages since it has pieces that have small gaps between them, so it is hard to put a cage around it, and hard to prevent the &ldquo;influence&rdquo; from jumping over the gaps.</p>
+<div id="demo-mvc-cage" class="deform-inline-demo"></div>
+<p>Cages are a popular method for doing &ldquo;high-end&rdquo; animation. They were made popular by Pixar, where they invented a method that vastly improves the ability to avoid having influence &ldquo;jump the gap.&rdquo; More recently, there are newer techniques that map cage changes to movements of the object inside of it.</p>
+<script type="module">
+  import { initTransformDeformDemos } from "./transformDemo.js";
+  import { initMVCCageDemo } from "./cageDeformDemo.js";
+
+  // Build the cage demo markup directly inside the placeholder div.
+  const cageHost = document.getElementById("demo-mvc-cage");
+  if (cageHost) {
+    cageHost.innerHTML = `
+      <p>Drag the green cage vertices to deform the selected character.</p>
+      <div class="controls">
+        <label>
+          Character:
+          <select id="mvc-character-select" aria-label="Choose character">
+            <option value="octopus" selected>Octopus</option>
+            <option value="gingerbreadman">Gingerbreadman</option>
+          </select>
+        </label>
+      </div>
+      <canvas id="mvc-cage-canvas" width="720" height="520"></canvas>
+      <div class="controls">
+        <label>
+          Cage:
+          <select id="mvc-cage-select" aria-label="Choose red cage geometry"></select>
+        </label>
+        <button id="mvc-cage-reset" type="button">Reset Cage</button>
+      </div>
+    `;
+  }
+
+  initTransformDeformDemos();
+  initMVCCageDemo();
+</script>
+<h2 id="summary">Summary</h2>
+<p>Deformation-based approaches are a common technique for animating meshes for &ldquo;high-end&rdquo; (movies). They are less common for interactive graphics, and they are not built into three.js. On the next pages, we&rsquo;ll see some methods that are easier to use within three.js.</p>
+<a href="../../docs/03/" class="Next__Page">Next: Page &nbsp;3&nbsp;-&nbsp;Skinning</a>
+
+		</div>
+	</article>
+</main>
+
+                </div>
+                    <div class="sidebar">
+<h2 class="Side_Title">Workbook 7: Advanced Topics and Graphics Town</h2>
+<p class="Side__Note">Pages:</p>
+<ul class="Side__List">
+    <li class="Side__Item Side__Unselected"><a href="../../">Index (Graphics Town and Advanced Topics)</a></li>
+        <li class="Side__Item Side__Unselected"> <a href="../../docs/01/">1: Animation in the Pipeline </a></li>
+        <li class="Side__Item Side__Selected"> 2: Deformation Approaches </li>
+        <li class="Side__Item Side__Unselected"> <a href="../../docs/03/">3: Skinning </a></li>
+        <li class="Side__Item Side__Unselected"> <a href="../../docs/04/">4: Morphing (Blend Shapes) </a></li>
+        <li class="Side__Item Side__Unselected"> <a href="../../docs/05/">5: Other Geometric Primitives </a></li>
+        <li class="Side__Item Side__Unselected"> <a href="../../docs/06/">6: Graphics Town </a></li>
+        <li class="Side__Item Side__Unselected"> <a href="../../docs/07/">7: Graphics Town Overview </a></li>
+        <li class="Side__Item Side__Unselected"> <a href="../../docs/08/">8: Graphics Town Hints </a></li>
+        <li class="Side__Item Side__Unselected"> <a href="../../docs/09/">9: Graphics Town Rubric </a></li>
+        <li class="Side__Item Side__Unselected"> <a href="../../docs/10/">10: Graphics Town Advanced Things </a></li>
+        <li class="Side__Item Side__Unselected"> <a href="../../docs/11/">11: Graphics Town Documentation </a></li>
+        <li class="Side__Item Side__Unselected"> <a href="../../docs/12/">12: Last Page (rubric) </a></li>
+        <li class="Side__Item Side__Unselected"><a href="../../storepanels/">Local Storage Interface</a></li>
+</ul>
+</div>
+</div>
+<a id="localstore-json-file"href="../../wb_localstore_save.json"></a>
+<script>
+     
+async function checkRootFile() {
+  try {
+    const response = await fetch('/wb_localstore_save.json', { method: 'HEAD' });
+    
+    if (!response.ok) {
+      throw new Error('File not found at root');
+    }
+  } catch (error) {
+    alert('Configuration Error: The file "wb_localstore_save.json" must be located at the root of the domain. Make sure that you are running your server from the Workbook directory.');
+    console.error('Root check failed:', error);
+  }
+}
+checkRootFile();
+     
+        const WORKBOOK_CONFIG = {
+            localstorename: "wbsp26",  
+            workbookId: "wbsp26_07",  
+            pageId:     "p02",            
+            savefilename: "wb_localstore_save.json",
+            savefilepath: "\/wb_localstore_save.json", 
+            sheetsURL: "https:\/\/script.google.com\/a\/macros\/wisc.edu\/s\/AKfycbzHki6o6swxZjbpZ4sYVMT5fqEjsPJtQJG440ouFr-pRy-q9Il4loO3Y9sP4tUsfFxSYg\/exec",
+            bookname2char: "07",
+            pageType: "uint64",
+            solution: false
+        };
+</script><script src="../../js/localstore.js"></script><script src="../../js/check-protocol.js"></script>
+    </body>
+</html>

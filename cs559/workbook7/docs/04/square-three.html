@@ -1,0 +1,129 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Square Blendshape in Three.js (Minimal)</title>
+    <style>
+        body {
+            margin: 0;
+            background: #1f1f1f;
+            color: #e8e8e8;
+            font-family: system-ui, -apple-system, sans-serif;
+        }
+
+        #demo {
+            width: 680px;
+            margin: 0 auto;
+            padding: 10px;
+            box-sizing: border-box;
+        }
+
+        #viewport {
+            width: 660px;
+            height: 420px;
+            border: 1px solid #4a4a4a;
+            background: #2b2b2b;
+        }
+
+        canvas {
+            display: block;
+            width: 660px;
+            height: 420px;
+        }
+
+        .controls {
+            margin-top: 8px;
+            padding: 8px;
+            border: 1px solid #4a4a4a;
+            background: #2a2a2a;
+        }
+
+        .row {
+            margin-bottom: 6px;
+        }
+
+        label {
+            display: block;
+            font-size: 13px;
+            margin-bottom: 3px;
+        }
+
+        .slider-line {
+            display: flex;
+            align-items: center;
+            gap: 8px;
+        }
+
+        .slider-value {
+            width: 44px;
+            text-align: right;
+            font-size: 12px;
+            color: #d9d9d9;
+            font-variant-numeric: tabular-nums;
+        }
+
+        input[type="range"] {
+            width: 100%;
+        }
+
+        button {
+            padding: 5px 8px;
+            border: 1px solid #676767;
+            background: #3d3d3d;
+            color: #fff;
+            border-radius: 4px;
+            cursor: pointer;
+            margin-right: 6px;
+        }
+
+        .note {
+            margin-top: 6px;
+            font-size: 12px;
+            color: #bdbdbd;
+        }
+    </style>
+</head>
+<body>
+    <div id="demo">
+        <div id="viewport"></div>
+        <div class="controls">
+            <div class="row">
+                <label for="w-pinch-tb">Pinch Top/Bottom (blendshape weight)</label>
+                <div class="slider-line">
+                    <span class="slider-value" id="v-w-pinch-tb">0.00</span>
+                    <input id="w-pinch-tb" type="range" min="-1" max="1" step="0.01" value="0">
+                </div>
+            </div>
+            <div class="row">
+                <label for="w-pinch-lr">Pinch Left/Right (blendshape weight)</label>
+                <div class="slider-line">
+                    <span class="slider-value" id="v-w-pinch-lr">0.00</span>
+                    <input id="w-pinch-lr" type="range" min="-1" max="1" step="0.01" value="0">
+                </div>
+            </div>
+            <div class="row">
+                <button id="btn-reset">Reset</button>
+            </div>
+            <div class="note">Minimal three.js blendshape setup (base + 2 targets), implemented by GitHub Copilot using GPT-5.3-Codex, directed by course staff.</div>
+        </div>
+    </div>
+
+    <script type="importmap">
+{
+    "imports": {
+        "three": "https://unpkg.com/three@0.180.0/build/three.module.js",
+        "three/addons/": "https://unpkg.com/three@0.180.0/examples/jsm/",
+        "three/": "https://unpkg.com/three@0.180.0/",
+        "CS559/": "/libs/CS559/",
+        "CS559-Framework/": "/libs/CS559-Framework/",
+        "examples/": "/examples/",
+        "three/webgpu": "https://unpkg.com/three@0.180.0/build/three.webgpu.js",
+        "three/tsl": "https://unpkg.com/three@0.180.0/build/three.tsl.js"
+    }
+}
+    </script>
+
+    <script type="module" src="square-three.js"></script>
+</body>
+</html>
