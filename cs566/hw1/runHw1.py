@@ -33,7 +33,7 @@ def runHw1(*args):
 def honesty():
     # Type your full name and uni (both in string) to state your agreement
     # to the Code of Academic Integrity.
-    sign_academic_honesty_policy("full_name", "stu_id")
+    sign_academic_honesty_policy("YUN-CHEN LEE", "ylee965")
 
 
 def walkthrough1():
