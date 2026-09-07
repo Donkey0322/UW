@@ -20,9 +20,9 @@ def hw1_walkthrough2() -> None:
     iheartny_img = iheartny_img[..., 0:3]
 
     # Display the image
-    plt.figure()
-    plt.imshow(iheartny_img)
-    plt.title("Original I <3 NY")
+    # plt.figure()
+    # plt.imshow(iheartny_img)
+    # plt.title("Original I <3 NY")
 
     # Load the image "nyc.png" into memory
     nyc_img: RgbImage = io.imread("nyc.png")
@@ -44,9 +44,9 @@ def hw1_walkthrough2() -> None:
     gray_iheartny_img: GrayImage = color.rgb2gray(resized_iheartny[..., 0:3])
 
     # Display the image
-    plt.figure()
-    plt.imshow(gray_iheartny_img, cmap="gray")
-    plt.title("Grayscale I <3 NY")
+    # plt.figure()
+    # plt.imshow(gray_iheartny_img, cmap="gray")
+    # plt.title("Grayscale I <3 NY")
 
     # Convert the grayscale image into a binary mask using a threshold value
     threshold = 0.5
@@ -54,13 +54,13 @@ def hw1_walkthrough2() -> None:
     resized_mask: Mask = gray_iheartny_img < threshold
     # Invert the mask
     iresized_mask: Mask = ~resized_mask
-    plt.figure()
-    plt.imshow(iresized_mask, cmap="gray")
-    plt.title("Inverted Mask")
+    # plt.figure()
+    # plt.imshow(iresized_mask, cmap="gray")
+    # plt.title("Inverted Mask")
 
     # Note small_nyc and iresized_mask are of different height and width
-    print("small_nyc shape:", small_nyc.shape)
-    print("iresized_mask shape:", iresized_mask.shape)
+    # print("small_nyc shape:", small_nyc.shape)
+    # print("iresized_mask shape:", iresized_mask.shape)
 
     # No worries. Let's use the collage technique learned in Part 2 to make
     # iresized_mask with the same height and width as small_nyc
@@ -74,9 +74,9 @@ def hw1_walkthrough2() -> None:
         resized_iheartny, ((0, 0), (left_pad, right_pad), (0, 0)), mode="constant")
     iresized_mask = np.pad(
         iresized_mask, ((0, 0), (left_pad, right_pad)), mode="constant")
-    plt.figure()
-    plt.imshow(iresized_mask, cmap="gray")
-    plt.title("Horizontally Padded Mask")
+    # plt.figure()
+    # plt.imshow(iresized_mask, cmap="gray")
+    # plt.title("Horizontally Padded Mask")
 
     # Pad top and bottom
     top_pad = height_diff // 2
@@ -87,9 +87,9 @@ def hw1_walkthrough2() -> None:
         iresized_mask, ((top_pad, bottom_pad), (0, 0)), mode="constant")
 
     iresized_mask = iresized_mask.astype(bool)
-    plt.figure()
-    plt.imshow(iresized_mask, cmap="gray")
-    plt.title("Final Mask")
+    # plt.figure()
+    # plt.imshow(iresized_mask, cmap="gray")
+    # plt.title("Final Mask")
 
     # Burn the I <3 NY logo into the Manhattan scene
     love_small_nyc: RgbImage = small_nyc.copy()
@@ -103,4 +103,4 @@ def hw1_walkthrough2() -> None:
 
     io.imsave("output_nyc.png", love_small_nyc.astype(np.uint8))
 
-    plt.show()
+    # plt.show()
