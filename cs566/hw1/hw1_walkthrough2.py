@@ -2,10 +2,10 @@
 # Part 2 - Create a I <3 NY image
 # -------------------------------------------------------------------------
 
-import numpy as np
 import matplotlib.pyplot as plt
+import numpy as np
 from numpy.typing import NDArray
-from skimage import io, color, transform
+from skimage import color, io, transform
 
 type RgbImage = NDArray[np.uint8]
 type GrayImage = NDArray[np.float64]
@@ -38,7 +38,8 @@ def hw1_walkthrough2() -> None:
     iheartny_height = iheartny_img.shape[0]
     scale = 400 / iheartny_height
     resized_iheartny = transform.rescale(
-        iheartny_img, scale, channel_axis=-1, anti_aliasing=False, preserve_range=True)
+        iheartny_img, scale, channel_axis=-1, anti_aliasing=False, preserve_range=True
+    )
 
     # Convert the color image into a grayscale image
     gray_iheartny_img: GrayImage = color.rgb2gray(resized_iheartny[..., 0:3])
@@ -71,9 +72,11 @@ def hw1_walkthrough2() -> None:
     left_pad = width_diff // 2
     right_pad = width_diff - left_pad
     resized_iheartny = np.pad(
-        resized_iheartny, ((0, 0), (left_pad, right_pad), (0, 0)), mode="constant")
+        resized_iheartny, ((0, 0), (left_pad, right_pad), (0, 0)), mode="constant"
+    )
     iresized_mask = np.pad(
-        iresized_mask, ((0, 0), (left_pad, right_pad)), mode="constant")
+        iresized_mask, ((0, 0), (left_pad, right_pad)), mode="constant"
+    )
     # plt.figure()
     # plt.imshow(iresized_mask, cmap="gray")
     # plt.title("Horizontally Padded Mask")
@@ -82,9 +85,11 @@ def hw1_walkthrough2() -> None:
     top_pad = height_diff // 2
     bottom_pad = height_diff - top_pad
     resized_iheartny = np.pad(
-        resized_iheartny, ((top_pad, bottom_pad), (0, 0), (0, 0)), mode="constant")
+        resized_iheartny, ((top_pad, bottom_pad), (0, 0), (0, 0)), mode="constant"
+    )
     iresized_mask = np.pad(
-        iresized_mask, ((top_pad, bottom_pad), (0, 0)), mode="constant")
+        iresized_mask, ((top_pad, bottom_pad), (0, 0)), mode="constant"
+    )
 
     iresized_mask = iresized_mask.astype(bool)
     # plt.figure()

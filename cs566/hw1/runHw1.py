@@ -16,9 +16,10 @@
 # python runHw1.py all                 : execute all the registered functions
 
 import sys
-from signAcademicPolicy import sign_academic_honesty_policy
+
 from hw1_walkthrough1 import hw1_walkthrough1
 from hw1_walkthrough2 import hw1_walkthrough2
+from signAcademicPolicy import sign_academic_honesty_policy
 
 
 def runHw1(*args):

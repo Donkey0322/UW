@@ -2,8 +2,8 @@
 # Part 1 - Create a Vincent van Gogh collage
 # -------------------------------------------------------------------------
 
-import numpy as np
 import matplotlib.pyplot as plt
+import numpy as np
 from numpy.typing import NDArray
 from skimage import io
 
@@ -46,8 +46,9 @@ def hw1_walkthrough1() -> None:
     # Create a 1 x 4 image collage in the following arrangement
     #
     # original image | red channel | green channel  | blue channel
-    collage_1x4: RgbImage = np.concatenate(
-        (img, red_image, green_image, blue_image), axis=1)
+    collage_1x4: RgbImage = np.concatenate(  # noqa: F841
+        (img, red_image, green_image, blue_image), axis=1
+    )
     # plt.figure()
     # plt.imshow(collage_1x4)
     # plt.title("1 x 4 collage")

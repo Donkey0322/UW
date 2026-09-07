@@ -1,5 +1,17 @@
 {
   "python.defaultInterpreterPath": "${workspaceFolder}/.venv/bin/python",
   "python.terminal.activateEnvironment": true,
-  "python.analysis.extraPaths": []
+  "python.analysis.extraPaths": [],
+  "[python]": {
+    "editor.defaultFormatter": "ms-python.black-formatter",
+    "editor.formatOnSave": true,
+    "editor.codeActionsOnSave": {
+      "source.organizeImports": "explicit"
+    }
+  },
+  "black-formatter.interpreter": ["${workspaceFolder}/.venv/bin/python"],
+  "flake8.interpreter": ["${workspaceFolder}/.venv/bin/python"],
+  "flake8.cwd": "${workspaceFolder}",
+  "isort.interpreter": ["${workspaceFolder}/.venv/bin/python"],
+  "isort.args": ["--profile", "black"]
 }
