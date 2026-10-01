@@ -1,2 +1,11 @@
 .venv/
 HW02/output/
+
+.DS_Store
+__pycache__/
+*.pyc
+HW02/plot_task1.py
+HW02/task1.pdf
+references/
+
+*.tex
