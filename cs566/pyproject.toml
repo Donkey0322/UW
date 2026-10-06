@@ -1,7 +1,9 @@
-[tool.black]
+[tool.ruff]
 line-length = 88
-target-version = ["py313"]
+target-version = "py313"
+# Homework modules live in these folders. Treat them as first-party so
+# organize-imports keeps a blank line between third-party and local imports.
+src = ["hw1", "hw2"]
 
-[tool.isort]
-profile = "black"
-line_length = 88
+[tool.ruff.lint]
+select = ["E", "F", "I", "UP", "B"]

@@ -2,16 +2,14 @@
   "python.defaultInterpreterPath": "${workspaceFolder}/.venv/bin/python",
   "python.terminal.activateEnvironment": true,
   "python.analysis.extraPaths": [],
+  "flake8.enabled": false,
+  "ruff.path": ["${workspaceFolder}/.venv/bin/ruff"],
+  "ruff.nativeServer": "on",
   "[python]": {
-    "editor.defaultFormatter": "ms-python.black-formatter",
+    "editor.defaultFormatter": "charliermarsh.ruff",
     "editor.formatOnSave": true,
     "editor.codeActionsOnSave": {
-      "source.organizeImports": "explicit"
+      "source.organizeImports.ruff": "always"
     }
-  },
-  "black-formatter.interpreter": ["${workspaceFolder}/.venv/bin/python"],
-  "flake8.interpreter": ["${workspaceFolder}/.venv/bin/python"],
-  "flake8.cwd": "${workspaceFolder}",
-  "isort.interpreter": ["${workspaceFolder}/.venv/bin/python"],
-  "isort.args": ["--profile", "black"]
+  }
 }
