@@ -1,7 +1,7 @@
-import numpy as np
 import matplotlib.pyplot as plt
-from skimage import io, color, feature
+import numpy as np
 from matplotlib import cm
+from skimage import color, feature, io
 
 
 def demo_python_tricks_fun():
@@ -24,17 +24,19 @@ def demo_python_tricks_fun():
     # Convert to grayscale for corner detection
     gray_img = color.rgb2gray(rgb_img)
     corners = feature.corner_peaks(
-        feature.corner_harris(gray_img), min_distance=5, threshold_rel=1e-6)
+        feature.corner_harris(gray_img), min_distance=5, threshold_rel=1e-6
+    )
 
     # Annotate corners
-    ax1.plot(corners[:, 1], corners[:, 0], 'ws', markerfacecolor='w')
+    ax1.plot(corners[:, 1], corners[:, 0], "ws", markerfacecolor="w")
     plt.show()
 
     # Draw lines on the image
     loopxy = np.array([[31, 130], [31, 31], [390, 31], [390, 130], [31, 130]])
     for i in range(1, len(loopxy)):
-        ax1.plot(loopxy[i-1:i+1, 0], loopxy[i-1:i+1, 1],
-                 linewidth=4, color='g')
+        ax1.plot(
+            loopxy[i - 1 : i + 1, 0], loopxy[i - 1 : i + 1, 1], linewidth=4, color="g"
+        )
 
     # Save the annotated image using helper
     annotated_img = save_annotated_img(fig1)
@@ -44,7 +46,7 @@ def demo_python_tricks_fun():
     print("RGB img:", rgb_img.shape)
 
     # Display saved annotated image
-    fig3, ax3 = plt.subplots()
+    _, ax3 = plt.subplots()
     ax3.imshow(annotated_img)
     plt.show()
 

@@ -1,14 +1,13 @@
 import sys
-from pathlib import Path
 
 import numpy as np
-from skimage import feature, io
+from skimage import io
 from skimage.util import img_as_ubyte
 
 from generateHoughAccumulator import generate_hough_accumulator
 from hw2_walkthrough1 import hw2_walkthrough1
 from lineFinder import line_finder
-from lineSegmentFinder import line_segment_finder
+from lineSegmentFinder import canny_edges, line_segment_finder
 from signAcademicPolicy import sign_academic_honesty_policy
 
 # -----------------------------------------------------------------------------
@@ -62,7 +61,7 @@ def run_hw2(*args):
 
 def honesty():
     # Replace with your own name and uni
-    sign_academic_honesty_policy("full_name", "stu_id")
+    sign_academic_honesty_policy("YUN-CHEN LEE", "ylee965")
 
 
 # -----------------------------------------------------------------------------
@@ -83,7 +82,7 @@ def challenge1a():
     img_list = ["hough_1", "hough_2", "hough_3"]
     for img_name in img_list:
         img = io.imread(f"{img_name}.png", as_gray=True)
-        edge_img = feature.canny(img, sigma=1.5)
+        edge_img = canny_edges(img)
         io.imsave(f"edge_{img_name}.png", img_as_ubyte(edge_img))
 
 
