@@ -132,15 +132,13 @@ def challenge1c():
 
 def challenge1d():
     img_list = ["hough_1", "hough_2", "hough_3"]
-    print("Todo: challenge1d")
-    # hough_threshold = [??, ??, ??]  # TODO
+    hough_threshold = [0.28, 0.42, 0.48]
 
-    # for i, img_name in enumerate(img_list):
-    #     orig_img = io.imread(f"{img_name}.png")
-    #     hough_img = io.imread(f"accumulator_{img_name}.png", as_gray=True)
-    #     line_img = line_segment_finder(orig_img, hough_img, hough_threshold[i])
-    #     line_img = np.flip(line_img, axis=0)
-    #     io.imsave(f"linedetected_{img_name}.png", img_as_ubyte(line_img))
+    for i, img_name in enumerate(img_list):
+        orig_img = io.imread(f"{img_name}.png")
+        hough_img = io.imread(f"accumulator_{img_name}.png", as_gray=True)
+        line_img = line_segment_finder(orig_img, hough_img, hough_threshold[i])
+        io.imsave(f"linedetected_{img_name}.png", img_as_ubyte(line_img))
 
 
 # -----------------------------------------------------------------------------

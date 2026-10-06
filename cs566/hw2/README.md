@@ -18,9 +18,14 @@ The 22-pixel window is there because Canny fires on both sides of a thick grid l
 
 Each kept peak is drawn as a red line across the original image.
 
+## Challenge 1d: How did you turn the infinite lines into line segments?
+
+For each peak from Challenge 1c, I keep only the edge pixels whose rho is within 3 pixels of that peak. I sort those pixels along the line and split them wherever two neighbors are more than 22 pixels apart. I draw a piece only when it is at least 40 pixels long, contains at least 25 edge pixels, and those pixels cover at least 30% of its length. The drawn segment lies on the detected line, between the first and last kept pixel. Empty gaps, including the part of a box edge hidden by the vase, are not filled in.
+
 ## Parameters not specified in the assignment
 
-- Canny `sigma = 1.5` for the edge images in Challenge 1a, with the default hysteresis thresholds.
+- Canny `sigma = 1.5` for the edge images in Challenge 1a, with the default hysteresis thresholds. Challenge 1d recomputes edges with the same sigma.
 - 360 theta bins and 500 rho bins, as above.
 - Peak thresholds 0.28, 0.42, and 0.48.
 - Suppression window: 4 degrees and 22 pixels. At most 40 peaks. Image-frame peaks within 12 pixels are removed.
+- Segment inlier distance: 3 pixels. Gap that splits a segment: 22 pixels. Minimum length: 40 pixels. Minimum inliers: 25. Minimum density: 30% of the segment length.
