@@ -1,8 +1,7 @@
-import numpy as np
 import matplotlib.pyplot as plt
+import numpy as np
 from skimage import io
 from skimage.color import gray2rgb
-from tqdm import tqdm
 
 
 def line_finder(orig_img, hough_img, hough_threshold):
@@ -52,7 +51,6 @@ def line_finder(orig_img, hough_img, hough_threshold):
     #         	# generate some points for the line
 
     #         	# and draw on the figure
-
 
     # ---------------------------
     # END YOUR CODE HERE

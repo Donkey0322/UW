@@ -1,5 +1,4 @@
 import numpy as np
-from tqdm import tqdm
 
 
 def generate_hough_accumulator(img, theta_num_bins, rho_num_bins):
