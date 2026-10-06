@@ -20,11 +20,11 @@ Each kept peak is drawn as a red line across the original image.
 
 ## Challenge 1d: How did you turn the infinite lines into line segments?
 
-For each peak from Challenge 1c, I walk along that line on the original image. A sample is kept when the original pixels have a brightness gradient of at least 12 gray levels per pixel, the gradient points along the line normal (alignment at least 0.7), and that edge lies within 3 pixels of the line. I split wherever two kept samples are more than 22 pixels apart. I draw a piece only when it is at least 40 pixels long, contains at least 25 samples, and those samples cover at least 30% of its length. The drawn segment lies on the detected line, between the first and last kept sample. Empty gaps, including the part of a box edge hidden by the vase, are not filled in. This step does not call Canny again.
+For each peak from Challenge 1c, I walk along that line on the original image. A sample is kept when the original pixels have a brightness gradient of at least 12 gray levels per pixel, the gradient points along the line normal (alignment at least 0.7), and that edge lies within 3 pixels of the line. I split wherever two kept samples are more than 22 pixels apart. I draw a piece only when it is at least 40 pixels long, contains at least 25 samples, and those samples cover at least 30% of its length. The drawn segment lies on the detected line, between the first and last kept sample. Empty gaps, including the part of a box edge hidden by the vase, are not filled in.
 
 ## Parameters not specified in the assignment
 
-- Canny `sigma = 1.5` for the edge images in Challenge 1a, with the default hysteresis thresholds. Challenge 1d uses the original image gradient instead of calling Canny again.
+- Canny `sigma = 1.5` for the edge images in Challenge 1a, with the default hysteresis thresholds.
 - 360 theta bins and 500 rho bins, as above.
 - Peak thresholds 0.28, 0.42, and 0.48.
 - Suppression window: 4 degrees and 22 pixels. At most 40 peaks. Image-frame peaks within 12 pixels are removed.
