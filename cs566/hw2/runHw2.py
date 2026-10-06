@@ -4,9 +4,9 @@ from collections.abc import Callable
 from generateHoughAccumulator import generate_hough_accumulator
 from hw2_walkthrough1 import hw2_walkthrough1
 from lineFinder import line_finder
-from lineSegmentFinder import canny_edges, line_segment_finder
+from lineSegmentFinder import line_segment_finder
 from signAcademicPolicy import sign_academic_honesty_policy
-from typed_io import read_gray, read_image, save_image
+from typed_io import detect_canny, read_gray, read_image, save_image
 
 # -----------------------------------------------------------------------------
 # Main entry point
@@ -78,9 +78,10 @@ def walkthrough1() -> None:
 
 def challenge1a() -> None:
     img_list = ["hough_1", "hough_2", "hough_3"]
+    canny_sigma = 1.5
     for img_name in img_list:
         img = read_gray(f"{img_name}.png")
-        edge_img = canny_edges(img)
+        edge_img = detect_canny(img, canny_sigma)
         save_image(f"edge_{img_name}.png", edge_img)
 
 
