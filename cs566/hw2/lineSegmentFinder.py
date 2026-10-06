@@ -1,11 +1,15 @@
-import matplotlib.pyplot as plt
 import numpy as np
-from matplotlib.backends.backend_agg import FigureCanvasAgg
-from skimage.color import gray2rgb, rgb2gray
-from skimage.feature import canny
+from numpy.typing import NDArray
 
-from generateHoughAccumulator import hough_rho_max, hough_rhos, hough_thetas
+from generateHoughAccumulator import (
+    FloatArray,
+    Image,
+    hough_rho_max,
+    hough_rhos,
+    hough_thetas,
+)
 from lineFinder import find_hough_peaks
+from typed_io import Endpoints, detect_canny, render_lines, to_gray
 
 # Same Canny settings used to build the accumulator in challenge1a.
 CANNY_SIGMA = 1.5
@@ -19,14 +23,20 @@ MIN_SEGMENT_POINTS = 25
 # Reject a span that is mostly empty even if its endpoints are inliers.
 MIN_POINT_DENSITY = 0.3
 
+type BoolImage = NDArray[np.bool_]
+type Span = tuple[float, float]
 
-def canny_edges(image):
+
+def canny_edges(image: Image) -> BoolImage:
     """Binary edges for the line pipeline. Color images are converted first."""
-    gray = image if image.ndim == 2 else rgb2gray(image)
-    return canny(gray, sigma=CANNY_SIGMA)
+    if image.ndim == 2:
+        return detect_canny(image, CANNY_SIGMA)
+    return detect_canny(to_gray(image), CANNY_SIGMA)
 
 
-def _segments_along_line(x, y, theta, rho):
+def _segments_along_line(
+    x: FloatArray, y: FloatArray, theta: float, rho: float
+) -> list[Span]:
     """Return (t_start, t_end) spans of contiguous inliers along one line.
 
     t is the coordinate along the line direction (cos theta, sin theta),
@@ -43,8 +53,8 @@ def _segments_along_line(x, y, theta, rho):
     starts = np.concatenate(([0], cuts + 1))
     ends = np.concatenate((cuts + 1, [t.size]))
 
-    segments = []
-    for start, end in zip(starts, ends):
+    segments: list[Span] = []
+    for start, end in zip(starts, ends, strict=True):
         span = float(t[end - 1] - t[start])
         count = int(end - start)
         if span < MIN_SEGMENT_LENGTH_PX or count < MIN_SEGMENT_POINTS:
@@ -55,14 +65,18 @@ def _segments_along_line(x, y, theta, rho):
     return segments
 
 
-def _point_at(theta, rho, t, cx, cy):
+def _point_at(
+    theta: float, rho: float, t: float, cx: float, cy: float
+) -> tuple[float, float]:
     # Point = rho * normal + t * direction, then shift back to image coordinates.
     x = -rho * np.sin(theta) + t * np.cos(theta)
     y = rho * np.cos(theta) + t * np.sin(theta)
-    return x + cx, y + cy
+    return float(x + cx), float(y + cy)
 
 
-def line_segment_finder(orig_img, hough_img, hough_threshold):
+def line_segment_finder(
+    orig_img: Image, hough_img: Image, hough_threshold: float
+) -> NDArray[np.uint8]:
     """
     Detect line segments from Hough accumulator and draw them on the original image.
 
@@ -80,18 +94,10 @@ def line_segment_finder(orig_img, hough_img, hough_threshold):
     cropped_line_img : ndarray
         Annotated image with detected line segments.
     """
-    # Ensure image is RGB
-    if orig_img.ndim == 2:
-        img_rgb = gray2rgb(orig_img)
-    else:
-        img_rgb = orig_img.copy()
-
-    fig, ax = plt.subplots()
-    ax.imshow(img_rgb)
-    ax.set_axis_off()
-
-    height, width = orig_img.shape[:2]
-    n_rho, n_theta = hough_img.shape
+    height = float(orig_img.shape[0])
+    width = float(orig_img.shape[1])
+    n_rho = int(hough_img.shape[0])
+    n_theta = int(hough_img.shape[1])
     thetas = hough_thetas(n_theta)
     rhos = hough_rhos(n_rho, hough_rho_max(height, width))
 
@@ -102,24 +108,16 @@ def line_segment_finder(orig_img, hough_img, hough_threshold):
     cx = width / 2.0
     cy = height / 2.0
 
+    segments: list[Endpoints] = []
     for rho_i, theta_i in find_hough_peaks(hough_img, hough_threshold, height, width):
-        theta = thetas[theta_i]
-        rho = rhos[rho_i]
+        theta = float(thetas[theta_i])
+        rho = float(rhos[rho_i])
         for t0, t1 in _segments_along_line(x, y, theta, rho):
-            col0, row0 = _point_at(theta, rho, t0, cx, cy)
-            col1, row1 = _point_at(theta, rho, t1, cx, cy)
-            ax.plot([col0, col1], [row0, row1], color="red", linewidth=2)
+            segments.append(
+                (
+                    _point_at(theta, rho, t0, cx, cy),
+                    _point_at(theta, rho, t1, cx, cy),
+                )
+            )
 
-    ax.set_xlim(-0.5, width - 0.5)
-    ax.set_ylim(height - 0.5, -0.5)
-
-    # Figure.canvas is typed as FigureCanvasBase, which has no buffer_rgba.
-    # The Agg canvas (and the macOS canvas, which subclasses it) does.
-    canvas = fig.canvas
-    if not isinstance(canvas, FigureCanvasAgg):
-        raise TypeError("figure canvas has no RGBA buffer")
-    canvas.draw()
-    line_detected_img = np.array(canvas.buffer_rgba())[..., 0:3]
-    plt.close(fig)
-
-    return line_detected_img
+    return render_lines(orig_img, segments, int(height), int(width))

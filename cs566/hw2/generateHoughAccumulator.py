@@ -1,19 +1,27 @@
 import numpy as np
+from numpy.typing import NDArray
+
+type FloatArray = NDArray[np.float64]
+type Image = NDArray[np.generic]
 
 
-def hough_rho_max(height, width):
+def hough_rho_max(height: float, width: float) -> float:
     return float(np.hypot(height / 2.0, width / 2.0) + 1.0)
 
 
-def hough_thetas(theta_num_bins):
-    return (np.arange(theta_num_bins) + 0.5) * (np.pi / theta_num_bins)
+def hough_thetas(theta_num_bins: int) -> FloatArray:
+    bins = np.arange(theta_num_bins, dtype=np.float64)
+    return (bins + 0.5) * (np.pi / theta_num_bins)
 
 
-def hough_rhos(rho_num_bins, rho_max):
-    return -rho_max + (np.arange(rho_num_bins) + 0.5) * (2.0 * rho_max / rho_num_bins)
+def hough_rhos(rho_num_bins: int, rho_max: float) -> FloatArray:
+    bins = np.arange(rho_num_bins, dtype=np.float64)
+    return -rho_max + (bins + 0.5) * (2.0 * rho_max / rho_num_bins)
 
 
-def generate_hough_accumulator(img, theta_num_bins, rho_num_bins):
+def generate_hough_accumulator(
+    img: Image, theta_num_bins: int, rho_num_bins: int
+) -> FloatArray:
     """
     Generate a Hough accumulator array for an edge image.
 
@@ -31,7 +39,8 @@ def generate_hough_accumulator(img, theta_num_bins, rho_num_bins):
     hough_img : ndarray (rho_num_bins, theta_num_bins)
         Hough accumulator normalized to 0-255.
     """
-    height, width = img.shape[:2]
+    height = float(img.shape[0])
+    width = float(img.shape[1])
     rho_max = hough_rho_max(height, width)
     thetas = hough_thetas(theta_num_bins)
     accumulator = np.zeros((rho_num_bins, theta_num_bins), dtype=np.float64)
@@ -63,7 +72,7 @@ def generate_hough_accumulator(img, theta_num_bins, rho_num_bins):
         valid = (idx >= 0) & (idx < rho_num_bins)
         np.add.at(accumulator, (idx[valid], theta_idx[valid]), weight)
 
-    peak = accumulator.max()
+    peak = float(accumulator.max())
     if peak > 0:
         accumulator *= 255.0 / peak
     return accumulator

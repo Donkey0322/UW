@@ -1,41 +1,47 @@
-import matplotlib.pyplot as plt
 import numpy as np
-from matplotlib import cm
-from skimage import color, feature, io
+from numpy.typing import NDArray
+
+from typed_io import (
+    LiveFigure,
+    harris_corners,
+    jet_colors,
+    labels_to_rgb,
+    read_image,
+    to_gray,
+)
 
 
-def demo_python_tricks_fun():
+def demo_python_tricks_fun() -> None:
     # Load labeled image
-    threeboxes = io.imread("labeled_three_boxes.png")
+    threeboxes = read_image("labeled_three_boxes.png")
 
     # Generate colors from the jet colormap
-    n_labels = threeboxes.max() + 1
-    jet_colors = cm.jet(np.linspace(0, 1, n_labels))
+    n_labels = int(threeboxes.max()) + 1
+    colors = jet_colors(n_labels)
 
     # 'color' the labeled image
-    rgb_img = color.label2rgb(
-        threeboxes, colors=jet_colors, bg_label=0, bg_color=(0, 0, 0)
-    )
+    rgb_img = labels_to_rgb(threeboxes, colors)
 
     # Show the labeled image
-    fig1, ax1 = plt.subplots()
-    ax1.imshow(rgb_img)
+    fig1 = LiveFigure()
+    fig1.imshow(rgb_img)
 
     # Convert to grayscale for corner detection
-    gray_img = color.rgb2gray(rgb_img)
-    corners = feature.corner_peaks(
-        feature.corner_harris(gray_img), min_distance=5, threshold_rel=1e-6
-    )
+    gray_img = to_gray(rgb_img)
+    corners = harris_corners(gray_img)
 
     # Annotate corners
-    ax1.plot(corners[:, 1], corners[:, 0], "ws", markerfacecolor="w")
-    plt.show()
+    fig1.plot(corners[:, 1], corners[:, 0], "ws", markerfacecolor="w")
+    fig1.show()
 
     # Draw lines on the image
     loopxy = np.array([[31, 130], [31, 31], [390, 31], [390, 130], [31, 130]])
     for i in range(1, len(loopxy)):
-        ax1.plot(
-            loopxy[i - 1 : i + 1, 0], loopxy[i - 1 : i + 1, 1], linewidth=4, color="g"
+        fig1.plot(
+            loopxy[i - 1 : i + 1, 0],
+            loopxy[i - 1 : i + 1, 1],
+            linewidth=4,
+            color="g",
         )
 
     # Save the annotated image using helper
@@ -46,19 +52,16 @@ def demo_python_tricks_fun():
     print("RGB img:", rgb_img.shape)
 
     # Display saved annotated image
-    _, ax3 = plt.subplots()
-    ax3.imshow(annotated_img)
-    plt.show()
+    saved = LiveFigure()
+    saved.imshow(annotated_img)
+    saved.show()
 
 
-def save_annotated_img(fig):
+def save_annotated_img(fig: LiveFigure) -> NDArray[np.uint8]:
     """
     Save a matplotlib figure with annotations as an image.
     """
-    # Convert figure to image array
-    fig.canvas.draw()
-    buf = np.array(fig.canvas.buffer_rgba())[..., 0:3]
-    return buf
+    return fig.to_array()
 
 
 if __name__ == "__main__":

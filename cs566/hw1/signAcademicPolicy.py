@@ -1,4 +1,4 @@
-def sign_academic_honesty_policy(name: str, uni: str):
+def sign_academic_honesty_policy(name: str, uni: str) -> None:
     """
     Prints an academic honesty statement or prints an error if not properly signed.
     """

@@ -1,23 +1,25 @@
-import matplotlib.pyplot as plt
 import numpy as np
-from skimage import color, io
-from skimage.feature import canny
-from skimage.filters import gaussian, sobel
+
+from typed_io import (
+    PanelGrid,
+    detect_canny,
+    gaussian_blur,
+    read_image,
+    sobel_magnitude,
+    to_gray,
+)
 
 
-def hw2_walkthrough1():
+def hw2_walkthrough1() -> None:
     # -----------------------
     # Image processing: convolution, Gaussian smoothing
     # -----------------------
 
     # Read image
-    img = io.imread("flower.png")
+    img = read_image("flower.png")
 
-    fig, axes = plt.subplots(2, 2, figsize=(10, 10))
-    axes = axes.ravel()
-    axes[0].imshow(img)
-    axes[0].set_title("Original")
-    axes[0].axis("off")
+    grid = PanelGrid(2, 2, (10.0, 10.0))
+    grid.show(0, img, "Original")
 
     # Apply Gaussian blur with three different sigmas
     sigma_list = [6, 12, 24]
@@ -26,50 +28,34 @@ def hw2_walkthrough1():
         k = int(np.ceil(2 * np.pi * sigma))
 
         # Apply Gaussian filter
-        blur_img = gaussian(
-            img, sigma=sigma, truncate=(k / (2 * sigma)), channel_axis=2
+        blur_img = gaussian_blur(
+            img, sigma=float(sigma), truncate=(k / (2 * sigma)), channel_axis=2
         )
+        grid.show(i + 1, blur_img, f"σ = {sigma}")
 
-        axes[i + 1].imshow(blur_img)
-        axes[i + 1].set_title(f"σ = {sigma}")
-        axes[i + 1].axis("off")
-
-    plt.tight_layout()
-    plt.savefig("blur_flowers.png")
-    plt.close(fig)
+    grid.save("blur_flowers.png")
 
     # -----------------------
     # Edge detection
     # -----------------------
 
     # Read color image
-    img = io.imread("hello.png")
+    img = read_image("hello.png")
 
-    fig, axes = plt.subplots(2, 2, figsize=(10, 10))
-    axes = axes.ravel()
-    axes[0].imshow(img)
-    axes[0].set_title("Color Image")
-    axes[0].axis("off")
+    grid = PanelGrid(2, 2, (10.0, 10.0))
+    grid.show(0, img, "Color Image")
 
     # Convert to grayscale
-    gray_img = color.rgb2gray(img)
-    axes[1].imshow(gray_img, cmap="gray")
-    axes[1].set_title("Grayscale Image")
-    axes[1].axis("off")
+    gray_img = to_gray(img)
+    grid.show(1, gray_img, "Grayscale Image", cmap="gray")
 
     # Sobel edge detection
     thresh_sobel = 0.1
-    edge_sobel = sobel(gray_img) > thresh_sobel
-    axes[2].imshow(edge_sobel, cmap="gray")
-    axes[2].set_title("Sobel Edge Detection")
-    axes[2].axis("off")
+    edge_sobel = sobel_magnitude(gray_img) > thresh_sobel
+    grid.show(2, edge_sobel, "Sobel Edge Detection", cmap="gray")
 
     # Canny edge detection
-    edge_canny = canny(gray_img, sigma=1)
-    axes[3].imshow(edge_canny, cmap="gray")
-    axes[3].set_title("Canny Edge Detection")
-    axes[3].axis("off")
+    edge_canny = detect_canny(gray_img, sigma=1.0)
+    grid.show(3, edge_canny, "Canny Edge Detection", cmap="gray")
 
-    plt.tight_layout()
-    plt.savefig("hello_edges.png")
-    plt.close(fig)
+    grid.save("hello_edges.png")

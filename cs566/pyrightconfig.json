@@ -1,4 +1,7 @@
 {
+  "include": ["hw1", "hw2"],
+  "pythonVersion": "3.13",
+  "typeCheckingMode": "strict",
   "venvPath": ".",
   "venv": ".venv"
 }

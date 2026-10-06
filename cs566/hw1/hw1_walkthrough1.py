@@ -2,10 +2,10 @@
 # Part 1 - Create a Vincent van Gogh collage
 # -------------------------------------------------------------------------
 
-import matplotlib.pyplot as plt
 import numpy as np
 from numpy.typing import NDArray
-from skimage import io
+
+from typed_io import read_rgb, save_image, show_image
 
 # RGB image: shape (H, W, 3), pixel values in [0, 255]
 type RgbImage = NDArray[np.uint8]
@@ -15,7 +15,7 @@ type Channel = NDArray[np.uint8]
 
 def hw1_walkthrough1() -> None:
     # Load the image "Vincent_van_Gogh.png" into memory
-    img: RgbImage = io.imread("Vincent_van_Gogh.png")
+    img: RgbImage = read_rgb("Vincent_van_Gogh.png")
 
     # Note the image type, shape, and range of values
     # print(type(img))   # <class 'numpy.ndarray'>
@@ -46,12 +46,9 @@ def hw1_walkthrough1() -> None:
     # Create a 1 x 4 image collage in the following arrangement
     #
     # original image | red channel | green channel  | blue channel
-    collage_1x4: RgbImage = np.concatenate(  # noqa: F841
+    _collage_1x4: RgbImage = np.concatenate(
         (img, red_image, green_image, blue_image), axis=1
     )
-    # plt.figure()
-    # plt.imshow(collage_1x4)
-    # plt.title("1 x 4 collage")
 
     # Create a 2 x 2 image collage in the following arrangement
     #
@@ -61,11 +58,7 @@ def hw1_walkthrough1() -> None:
     bottom_row: RgbImage = np.concatenate((green_image, blue_image), axis=1)
     collage_2x2: RgbImage = np.concatenate((top_row, bottom_row), axis=0)
 
-    plt.figure()
-    plt.imshow(collage_2x2)
-    plt.title("2 x 2 collage")
+    show_image(collage_2x2, "2 x 2 collage")
 
     # Save the collage as collage.png
-    io.imsave("collage.png", collage_2x2)
-
-    # plt.show()
+    save_image("collage.png", collage_2x2)

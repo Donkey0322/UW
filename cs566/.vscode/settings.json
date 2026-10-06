@@ -1,7 +1,8 @@
 {
   "python.defaultInterpreterPath": "${workspaceFolder}/.venv/bin/python",
   "python.terminal.activateEnvironment": true,
-  "python.analysis.extraPaths": [],
+  "cursorpyright.analysis.typeCheckingMode": "strict",
+  "python.analysis.typeCheckingMode": "strict",
   "flake8.enabled": false,
   "ruff.path": ["${workspaceFolder}/.venv/bin/ruff"],
   "ruff.nativeServer": "on",

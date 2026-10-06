@@ -2,22 +2,23 @@
 # Part 2 - Create a I <3 NY image
 # -------------------------------------------------------------------------
 
-import matplotlib.pyplot as plt
 import numpy as np
 from numpy.typing import NDArray
-from skimage import color, io, transform
+
+from typed_io import read_rgb, rescale_image, save_image, show_image, to_gray
 
 type RgbImage = NDArray[np.uint8]
 type GrayImage = NDArray[np.float64]
 type Mask = NDArray[np.bool_]
+type FloatImage = NDArray[np.float64]
 
 
 def hw1_walkthrough2() -> None:
     # Load the image "I_Love_New_York.png" into memory
-    iheartny_img: NDArray[np.uint8] = io.imread("I_Love_New_York.png")
+    iheartny_img: RgbImage = read_rgb("I_Love_New_York.png")
 
     # we only care about the RGB channels (ignore alpha channel for this walkthrough):
-    iheartny_img = iheartny_img[..., 0:3]
+    iheartny_rgb: RgbImage = iheartny_img[..., 0:3]
 
     # Display the image
     # plt.figure()
@@ -25,24 +26,24 @@ def hw1_walkthrough2() -> None:
     # plt.title("Original I <3 NY")
 
     # Load the image "nyc.png" into memory
-    nyc_img: RgbImage = io.imread("nyc.png")
+    nyc_img: RgbImage = read_rgb("nyc.png")
 
     # Resize nyc_img so the image height is 500 pixels
     height = nyc_img.shape[0]
     scale = 500 / height
-    small_nyc: RgbImage = transform.rescale(
-        nyc_img, scale, channel_axis=-1, anti_aliasing=True, preserve_range=True
-    ).astype(np.uint8)
+    small_nyc: RgbImage = rescale_image(nyc_img, scale, anti_aliasing=True).astype(
+        np.uint8
+    )
 
     # Resize ILoveNY so that its height is 400 pixels
-    iheartny_height = iheartny_img.shape[0]
+    iheartny_height = iheartny_rgb.shape[0]
     scale = 400 / iheartny_height
-    resized_iheartny = transform.rescale(
-        iheartny_img, scale, channel_axis=-1, anti_aliasing=False, preserve_range=True
+    resized_iheartny: FloatImage = rescale_image(
+        iheartny_rgb, scale, anti_aliasing=False
     )
 
     # Convert the color image into a grayscale image
-    gray_iheartny_img: GrayImage = color.rgb2gray(resized_iheartny[..., 0:3])
+    gray_iheartny_img: GrayImage = to_gray(resized_iheartny[..., 0:3])
 
     # Display the image
     # plt.figure()
@@ -100,12 +101,8 @@ def hw1_walkthrough2() -> None:
     love_small_nyc: RgbImage = small_nyc.copy()
     # Apply where mask = True
     # if you just want the red channel:
-    love_small_nyc[iresized_mask] = np.array([255, 0, 0])
+    love_small_nyc[iresized_mask] = np.array([255, 0, 0], dtype=np.uint8)
 
-    plt.figure()
-    plt.imshow(love_small_nyc)
-    plt.title("I <3 NY on Manhattan")
+    show_image(love_small_nyc, "I <3 NY on Manhattan")
 
-    io.imsave("output_nyc.png", love_small_nyc.astype(np.uint8))
-
-    # plt.show()
+    save_image("output_nyc.png", love_small_nyc.astype(np.uint8))
