@@ -94,17 +94,19 @@ def challenge1a():
 
 def challenge1b():
     img_list = ["hough_1", "hough_2", "hough_3"]
-    print("Todo: challenge1b")
-    # rho_num_bins = ??  # TODO
-    # theta_num_bins = ??  # TODO
+    # Half-degree theta bins, and about 1.6 px per rho bin on these images.
+    rho_num_bins = 500
+    theta_num_bins = 360
 
-    # for img_name in img_list:
-    #     img = io.imread(f"edge_{img_name}.png", as_gray=True)
-    #     hough_accumulator = generate_hough_accumulator(img,
-    #                                                  theta_num_bins,
-    #                                                  rho_num_bins)
-    #     io.imsave(f"accumulator_{img_name}.png",
-    #               img_as_ubyte(hough_accumulator / np.max(hough_accumulator)))
+    for img_name in img_list:
+        img = io.imread(f"edge_{img_name}.png", as_gray=True)
+        hough_accumulator = generate_hough_accumulator(
+            img, theta_num_bins, rho_num_bins
+        )
+        io.imsave(
+            f"accumulator_{img_name}.png",
+            img_as_ubyte(hough_accumulator / np.max(hough_accumulator)),
+        )
 
 
 # -----------------------------------------------------------------------------
