@@ -1,5 +1,6 @@
 .venv/
 HW02/output/
+HW03/output/
 
 .DS_Store
 __pycache__/
