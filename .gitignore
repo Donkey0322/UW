@@ -1,12 +1,16 @@
-.venv/
-HW02/output/
-HW03/output/
-
+# macOS
 .DS_Store
+
+# Python
+.venv/
 __pycache__/
 *.pyc
-HW02/plot_task1.py
-HW02/task1.pdf
+
+# Local course resources
 references/
 
+# Per-assignment artifacts (Euler output, plots, writeups)
+**/output/
+**/pdf/
 *.tex
+**/plot_*.py
