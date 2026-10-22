@@ -14,12 +14,14 @@ def backward_warp_img(src_img, resultToSrc_H, dest_canvas_width_height):
     mask = np.zeros((dest_height, dest_width), dtype=bool)
 
     # this is the overall region covered by result_img
-    dest_X, dest_Y = np.meshgrid(np.arange(1, dest_width + 1),
-                                 np.arange(1, dest_height + 1))
+    dest_X, dest_Y = np.meshgrid(
+        np.arange(1, dest_width + 1), np.arange(1, dest_height + 1)
+    )
 
     # map result_img region to src_img coordinate system using the given homography
-    src_pts = apply_homography(resultToSrc_H, np.column_stack(
-        [dest_X.ravel(), dest_Y.ravel()]))
+    src_pts = apply_homography(
+        resultToSrc_H, np.column_stack([dest_X.ravel(), dest_Y.ravel()])
+    )
     src_X = src_pts[:, 0].reshape(dest_height, dest_width)
     src_Y = src_pts[:, 1].reshape(dest_height, dest_width)
 
@@ -27,9 +29,20 @@ def backward_warp_img(src_img, resultToSrc_H, dest_canvas_width_height):
     # START ADDING YOUR CODE HERE
     # ---------------------------
 
-    # Set 'mask' to the correct values based on src_pts.
+    # dest_X/dest_Y are 1-based, so source coordinates are 1-based as well.
+    mask = (src_X >= 1) & (src_X <= src_width) & (src_Y >= 1) & (src_Y <= src_height)
 
-    # fill the right region in 'result_img' with the src_img
+    # map_coordinates is 0-based and takes (row, col) = (y, x).
+    sample_coords = np.stack([src_Y - 1, src_X - 1], axis=0)
+    for channel in range(src_channels):
+        result_img[:, :, channel] = map_coordinates(
+            src_img[:, :, channel],
+            sample_coords,
+            order=1,
+            mode="constant",
+            cval=0.0,
+        )
+    result_img[~mask] = 0
 
     # ---------------------------
     # END YOUR CODE HERE

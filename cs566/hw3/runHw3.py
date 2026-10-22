@@ -1,18 +1,20 @@
 import sys
-import numpy as np
-import matplotlib.pyplot as plt
-import cv2
 from pathlib import Path
-from signAcademicPolicy import sign_academic_honesty_policy
-from computeHomography import compute_homography
+
+import cv2
+import matplotlib.pyplot as plt
+import numpy as np
 from applyHomography import apply_homography
-from showCorrespondence import show_correspondence
 from backwardWarpImg import backward_warp_img
-from genSIFTMatches import gen_sift_matches
 from blendImagePair import blend_image_pair
-from stitchImg import stitch_img
-from runRANSAC import run_ransac
+from computeHomography import compute_homography
+from genSIFTMatches import gen_sift_matches
 from getPointsFromUser import get_points_from_user
+from runRANSAC import run_ransac
+from showCorrespondence import show_correspondence
+from stitchImg import stitch_img
+
+from signAcademicPolicy import sign_academic_honesty_policy
 
 # --------------------------------------------------------------------------
 # Main entry point
@@ -28,11 +30,11 @@ def run_hw3(*args):
     run_hw3('function_name')    : execute a specific test
     run_hw3('all')              : execute all registered functions
 
-    Note that this file also serves as the specifications for the functions 
-    you are asked to implement. In some cases, your submissions will be autograded. 
+    Note that this file also serves as the specifications for the functions
+    you are asked to implement. In some cases, your submissions will be autograded.
     Thus, it is critical that you adhere to all the specified function signatures.
 
-    Before your submssion, make sure you can run runHw3('all') 
+    Before your submssion, make sure you can run runHw3('all')
     without any error.
     """
 
@@ -82,8 +84,7 @@ def debug1():
     warped_img = cv2.imread("portrait_transformed.png")
 
     src_pts = get_points_from_user(orig_img, 4, "Click any 4 points")
-    dst_pts = get_points_from_user(
-        warped_img, 4, "Click corresponding 4 points")
+    dst_pts = get_points_from_user(warped_img, 4, "Click corresponding 4 points")
 
     # Compute homography
     H_3x3 = compute_homography(src_pts, dst_pts)
@@ -100,7 +101,8 @@ def debug1():
     # first column contains the x coordinates and the second column contains
     # the y coordinates.
     test_pts = get_points_from_user(
-        orig_img, 5, "Click 5 test points to visualize the homography")
+        orig_img, 5, "Click 5 test points to visualize the homography"
+    )
 
     # Apply homography
     dest_pts = apply_homography(H_3x3, test_pts)
@@ -121,21 +123,35 @@ def challenge1a():
     # select their corresponding locations in the bg_img.
     # You might find the getPointsFromUser function used in debug1 useful.
     # -------------------
-    portrait_pts = np.zeros((4, 2))  # replace this
-    bg_pts = np.zeros((4, 2))  # replace this
-
-    H = np.eye(3)
-
-    # TODO: fill points and compute homography
-    # portrait_pts = np.array([[xp1, yp1], [xp2, yp2], [xp3, yp3], [xp4, yp4]])
-    # bg_pts = np.array([[xb1, yb1], [xb2, yb2], [xb3, yb3], [xb4, yb4]])
-    # H = compute_homography(portrait_pts, bg_pts)
+    # Corners are 1-based so they match the meshgrid in backward_warp_img.
+    # Order is top-left, top-right, bottom-right, bottom-left.
+    portrait_h, portrait_w = portrait_img.shape[:2]
+    portrait_pts = np.array(
+        [
+            [1, 1],
+            [portrait_w, 1],
+            [portrait_w, portrait_h],
+            [1, portrait_h],
+        ],
+        dtype=np.float64,
+    )
+    bg_pts = np.array(
+        [
+            [101, 19],
+            [275, 71],
+            [283, 423],
+            [85, 438],
+        ],
+        dtype=np.float64,
+    )
+    H = compute_homography(portrait_pts, bg_pts)
 
     dest_w, dest_h = bg_img.shape[1], bg_img.shape[0]
 
     # warp the portrait image
     (mask, dest_img) = backward_warp_img(
-        portrait_img, np.linalg.inv(H), (dest_w, dest_h))
+        portrait_img, np.linalg.inv(H), (dest_w, dest_h)
+    )
 
     # mask should be of the type logical
     # it represents where the portrait is present in the canvas
@@ -168,15 +184,15 @@ def challenge1b():
     # ransac_n = ??  # TODO - Max number of iterations
     # ransac_eps = ?  # TODO - Acceptable alignment error
 
-    (inliers_id, H_3x3) = run_ransac(xs, xd, ransac_n,
-                                     ransac_eps)  # TODO - Modify runRANSAC.py code
+    (inliers_id, H_3x3) = run_ransac(
+        xs, xd, ransac_n, ransac_eps
+    )  # TODO - Modify runRANSAC.py code
 
     if len(inliers_id) > 0:
-        after_img = show_correspondence(
-            imgs, imgd, xs[inliers_id], xd[inliers_id])
+        after_img = show_correspondence(imgs, imgd, xs[inliers_id], xd[inliers_id])
         cv2.imwrite("after_ransac.png", after_img)
     else:
-        print('no correspondence points found.')
+        print("no correspondence points found.")
 
 
 def challenge1c():
@@ -185,17 +201,25 @@ def challenge1c():
     horse = cv2.imread("escher_horsemen.png")
 
     # Assume masks precomputed or alpha channel
-    fish_mask = (fish[..., 2] > 0).astype(
-        np.uint8) if fish.shape[2] == 3 else np.ones(fish.shape[:2], np.uint8)
-    horse_mask = (horse[..., 2] > 0).astype(
-        np.uint8) if horse.shape[2] == 3 else np.ones(horse.shape[:2], np.uint8)
+    fish_mask = (
+        (fish[..., 2] > 0).astype(np.uint8)
+        if fish.shape[2] == 3
+        else np.ones(fish.shape[:2], np.uint8)
+    )
+    horse_mask = (
+        (horse[..., 2] > 0).astype(np.uint8)
+        if horse.shape[2] == 3
+        else np.ones(horse.shape[:2], np.uint8)
+    )
 
     blended_result = blend_image_pair(  # TODO: Modify BlendImagPair.py code
-        fish, fish_mask, horse, horse_mask, mode="blend")
+        fish, fish_mask, horse, horse_mask, mode="blend"
+    )
     cv2.imwrite("blended_result.png", blended_result)
 
     overlay_result = blend_image_pair(  # TODO: Modify BlendImagPair.py code
-        fish, fish_mask, horse, horse_mask, mode="overlay")
+        fish, fish_mask, horse, horse_mask, mode="overlay"
+    )
     cv2.imwrite("overlay_result.png", overlay_result)
 
 

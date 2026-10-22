@@ -29,13 +29,14 @@ def compute_homography(src_pts_nx2, dest_pts_nx2):
     for i in range(n):
         xs, ys = src_pts_nx2[i, 0], src_pts_nx2[i, 1]
         xd, yd = dest_pts_nx2[i, 0], dest_pts_nx2[i, 1]
-        A[2*i, :] = [xs, ys, 1, 0, 0, 0, -xd*xs, -xd*ys, -xd]
-        A[2*i+1, :] = [0, 0, 0, xs, ys, 1, -yd*xs, -yd*ys, -yd]
+        A[2 * i, :] = [xs, ys, 1, 0, 0, 0, -xd * xs, -xd * ys, -xd]
+        A[2 * i + 1, :] = [0, 0, 0, xs, ys, 1, -yd * xs, -yd * ys, -yd]
 
     # Eigen decomposition of A^T A
     eigvals, eigvecs = np.linalg.eig(A.T @ A)
     idx = np.argmin(eigvals)
     h = eigvecs[:, idx]
 
-    H_3x3 = h.reshape((3, 3))
+    # eig returns a complex dtype even when the imaginary part is zero.
+    H_3x3 = np.real(h).reshape((3, 3))
     return H_3x3
