@@ -1,9 +1,11 @@
 import sys
+from collections.abc import Callable
 from pathlib import Path
 
 import cv2
-import matplotlib.pyplot as plt
 import numpy as np
+from numpy.typing import NDArray
+
 from applyHomography import apply_homography
 from backwardWarpImg import backward_warp_img
 from blendImagePair import blend_image_pair
@@ -12,16 +14,16 @@ from genSIFTMatches import gen_sift_matches
 from getPointsFromUser import get_points_from_user
 from runRANSAC import run_ransac
 from showCorrespondence import show_correspondence
-from stitchImg import stitch_img
-
 from signAcademicPolicy import sign_academic_honesty_policy
+from stitchImg import stitch_img
+from typed_io import read_bgr
 
 # --------------------------------------------------------------------------
 # Main entry point
 # --------------------------------------------------------------------------
 
 
-def run_hw3(*args):
+def run_hw3(*args: str) -> None:
     """
     run_hw3 is the 'main' interface that lists and runs the registered functions.
 
@@ -38,7 +40,7 @@ def run_hw3(*args):
     without any error.
     """
 
-    fun_handles = {
+    fun_handles: dict[str, Callable[[], None]] = {
         "honesty": honesty,
         "debug1": debug1,
         "challenge1a": challenge1a,
@@ -70,7 +72,7 @@ def run_hw3(*args):
 # --------------------------------------------------------------------------
 # Academic Honesty Policy
 # --------------------------------------------------------------------------
-def honesty():
+def honesty() -> None:
     # Replace with your name and uni
     sign_academic_honesty_policy("YUN-CHEN LEE", "ylee965")
 
@@ -78,10 +80,10 @@ def honesty():
 # --------------------------------------------------------------------------
 # Debugging and Challenge Functions
 # --------------------------------------------------------------------------
-def debug1():
+def debug1() -> None:
     # Load images
-    orig_img = cv2.imread("portrait.png")
-    warped_img = cv2.imread("portrait_transformed.png")
+    orig_img = read_bgr("portrait.png")
+    warped_img = read_bgr("portrait_transformed.png")
 
     src_pts = get_points_from_user(orig_img, 4, "Click any 4 points")
     dst_pts = get_points_from_user(warped_img, 4, "Click corresponding 4 points")
@@ -113,9 +115,9 @@ def debug1():
     cv2.imwrite("homography_result.png", result_img)
 
 
-def challenge1a():
-    bg_img = cv2.imread("Osaka.png").astype(np.float32) / 255.0
-    portrait_img = cv2.imread("portrait_small.png").astype(np.float32) / 255.0
+def challenge1a() -> None:
+    bg_img = read_bgr("Osaka.png").astype(np.float32) / 255.0
+    portrait_img = read_bgr("portrait_small.png").astype(np.float32) / 255.0
 
     # -------------------
     # Estimate homography
@@ -125,7 +127,8 @@ def challenge1a():
     # -------------------
     # Corners are 1-based so they match the meshgrid in backward_warp_img.
     # Order is top-left, top-right, bottom-right, bottom-left.
-    portrait_h, portrait_w = portrait_img.shape[:2]
+    portrait_h = int(portrait_img.shape[0])
+    portrait_w = int(portrait_img.shape[1])
     portrait_pts = np.array(
         [
             [1, 1],
@@ -146,7 +149,8 @@ def challenge1a():
     )
     H = compute_homography(portrait_pts, bg_pts)
 
-    dest_w, dest_h = bg_img.shape[1], bg_img.shape[0]
+    dest_w = int(bg_img.shape[1])
+    dest_h = int(bg_img.shape[0])
 
     # warp the portrait image
     (mask, dest_img) = backward_warp_img(
@@ -162,37 +166,46 @@ def challenge1a():
     cv2.imwrite("Van_Gogh_in_Osaka.png", (result * 255).astype(np.uint8))
 
 
-def challenge1b():
+def challenge1b() -> None:
     # Test RANSAC -- outlier rejection
 
-    imgs = cv2.imread("mountain_left.png")
-    imgd = cv2.imread("mountain_center.png")
+    imgs = read_bgr("mountain_left.png")
+    imgd = read_bgr("mountain_center.png")
 
     xs, xd = gen_sift_matches(imgs, imgd)
     # xs and xd are the centers of matched frames
     # xs and xd are nx2 matrices, where the first column contains the x
     # coordinates and the second column contains the y coordinates
 
-    before_img = show_correspondence(imgs, imgd, xs, xd)
+    before_img = show_correspondence(
+        imgs, imgd, xs.astype(np.float64), xd.astype(np.float64)
+    )
     cv2.imwrite("before_ransac.png", before_img)
 
     # Use RANSAC to reject outliers. Error is Euclidean distance in pixels.
     ransac_n = 100
     ransac_eps = 3
 
-    (inliers_id, H_3x3) = run_ransac(xs, xd, ransac_n, ransac_eps)
+    inliers_id, _homography = run_ransac(
+        xs.astype(np.float64), xd.astype(np.float64), ransac_n, ransac_eps
+    )
 
     if len(inliers_id) > 0:
-        after_img = show_correspondence(imgs, imgd, xs[inliers_id], xd[inliers_id])
+        after_img = show_correspondence(
+            imgs,
+            imgd,
+            xs[inliers_id].astype(np.float64),
+            xd[inliers_id].astype(np.float64),
+        )
         cv2.imwrite("after_ransac.png", after_img)
     else:
         print("no correspondence points found.")
 
 
-def challenge1c():
+def challenge1c() -> None:
     # Test image blending
-    fish = cv2.imread("escher_fish.png")
-    horse = cv2.imread("escher_horsemen.png")
+    fish = read_bgr("escher_fish.png")
+    horse = read_bgr("escher_horsemen.png")
 
     # Assume masks precomputed or alpha channel
     fish_mask = (
@@ -215,21 +228,20 @@ def challenge1c():
     cv2.imwrite("overlay_result.png", overlay_result)
 
 
-def challenge1d():
+def challenge1d() -> None:
     # Test image stitching
-    imgc = cv2.imread("mountain_center.png").astype(np.float32) / 255.0
-    imgl = cv2.imread("mountain_left.png").astype(np.float32) / 255.0
-    imgr = cv2.imread("mountain_right.png").astype(np.float32) / 255.0
+    imgc = read_bgr("mountain_center.png").astype(np.float32) / 255.0
+    imgl = read_bgr("mountain_left.png").astype(np.float32) / 255.0
+    imgr = read_bgr("mountain_right.png").astype(np.float32) / 255.0
 
     stitched_img = stitch_img(imgl, imgc, imgr)
     cv2.imwrite("mountain_panorama.png", (stitched_img * 255).astype(np.uint8))
 
 
-def _load_photo(path, max_side=1000):
-    img = cv2.imread(str(path))
-    if img is None:
-        raise FileNotFoundError(path)
-    height, width = img.shape[:2]
+def _load_photo(path: Path, max_side: int = 1000) -> NDArray[np.float32]:
+    img = read_bgr(str(path))
+    height = int(img.shape[0])
+    width = int(img.shape[1])
     scale = max_side / max(height, width)
     if scale < 1:
         img = cv2.resize(
@@ -240,15 +252,13 @@ def _load_photo(path, max_side=1000):
     return img.astype(np.float32) / 255.0
 
 
-def challenge1e():
+def challenge1e() -> None:
     # Photos in my_photos/ must be ordered left to right, so name them
     # 01.jpg, 02.jpg, 03.jpg. The middle file is the reference image.
     photo_dir = Path("my_photos")
     photo_dir.mkdir(exist_ok=True)
     paths = sorted(
-        p
-        for p in photo_dir.iterdir()
-        if p.suffix.lower() in {".jpg", ".jpeg", ".png"}
+        p for p in photo_dir.iterdir() if p.suffix.lower() in {".jpg", ".jpeg", ".png"}
     )
     if len(paths) < 2:
         print(
@@ -259,9 +269,7 @@ def challenge1e():
 
     images = [_load_photo(path) for path in paths]
     stitched_img = stitch_img(*images)
-    cv2.imwrite(
-        "my_panorama.png", (np.clip(stitched_img, 0, 1) * 255).astype(np.uint8)
-    )
+    cv2.imwrite("my_panorama.png", (np.clip(stitched_img, 0, 1) * 255).astype(np.uint8))
     print(
         "Wrote my_panorama.png from",
         ", ".join(path.name for path in paths),

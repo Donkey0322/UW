@@ -1,7 +1,9 @@
 import numpy as np
 
+from typed_io import Homography, Points
 
-def compute_homography(src_pts_nx2, dest_pts_nx2):
+
+def compute_homography(src_pts_nx2: Points, dest_pts_nx2: Points) -> Homography:
     # H * [xs; ys; 1] = [xd; yd; 1] (up to scale)
     # This is equivalent to:
     #   h11 * xs + h12 * ys + h13 = xd
@@ -34,9 +36,9 @@ def compute_homography(src_pts_nx2, dest_pts_nx2):
 
     # Eigen decomposition of A^T A
     eigvals, eigvecs = np.linalg.eig(A.T @ A)
-    idx = np.argmin(eigvals)
-    h = eigvecs[:, idx]
+    idx = int(np.argmin(np.real(eigvals)))
+    vector = np.real(eigvecs[:, idx])
 
     # eig returns a complex dtype even when the imaginary part is zero.
-    H_3x3 = np.real(h).reshape((3, 3))
-    return H_3x3
+    homography = vector.reshape((3, 3))
+    return homography

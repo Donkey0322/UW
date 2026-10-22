@@ -1,14 +1,19 @@
-import matplotlib.pyplot as plt
+from typing import cast
+
 import numpy as np
+
 from applyHomography import apply_homography
 from backwardWarpImg import backward_warp_img
 from bboxCrop import bbox_crop
 from blendImagePair import blend_image_pair
 from genSIFTMatches import gen_sift_matches
 from runRANSAC import run_ransac
+from typed_io import BoolMask, ColorImage, Homography
 
 
-def _homography_is_plausible(canvas_to_img_H, src_shape, stitch_mask):
+def _homography_is_plausible(
+    canvas_to_img_H: Homography, src_shape: tuple[int, ...], stitch_mask: BoolMask
+) -> bool:
     """Reject homographies that blow the source image up across the canvas."""
     src_h, src_w = src_shape[:2]
     corners = np.array(
@@ -38,7 +43,7 @@ def _homography_is_plausible(canvas_to_img_H, src_shape, stitch_mask):
     return bool(stitch_mask[y0:y1, x0:x1].any())
 
 
-def stitch_img(*args):
+def stitch_img(*args: ColorImage) -> ColorImage:
     # GENERAL NOTE: Feel free to change all of this file, not just the
     #               "ADD YOUR CODE HERE" sections. We're just trying to help
     #               get you started.
@@ -56,7 +61,13 @@ def stitch_img(*args):
     assert max([img.shape[2] for img in args]) == min([img.shape[2] for img in args])
     C_stitched = args[0].shape[2]
 
-    stitched_img = np.zeros((H_stitched, W_stitched, C_stitched), dtype=args[0].dtype)
+    stitched_img = cast(
+        ColorImage,
+        np.zeros(
+            (int(H_stitched), int(W_stitched), int(C_stitched)),
+            dtype=args[0].dtype,
+        ),
+    )
 
     # NOTE: The scaffolding code given below assumes that the reference
     # image is the "middle" image in the image sequence passed in through
@@ -114,7 +125,10 @@ def stitch_img(*args):
         canvas_to_img_H = None
         for _ in range(4):
             inliers_id, H_try = run_ransac(
-                kp_stitched + 1, kp_n + 1, ransac_n, ransac_eps
+                (kp_stitched + 1).astype(np.float64),
+                (kp_n + 1).astype(np.float64),
+                ransac_n,
+                ransac_eps,
             )
             if inliers_id.size < 4 or not np.all(np.isfinite(H_try)):
                 continue
@@ -128,12 +142,16 @@ def stitch_img(*args):
             img_n, canvas_to_img_H, (W_stitched, H_stitched)
         )
         if np.issubdtype(stitched_img.dtype, np.integer):
-            warped_n = np.clip(np.round(warped_n), 0, 255).astype(stitched_img.dtype)
+            warped_aligned = cast(
+                ColorImage, np.clip(np.round(warped_n), 0, 255).astype(np.uint8)
+            )
+        elif stitched_img.dtype == np.float32:
+            warped_aligned = cast(ColorImage, warped_n.astype(np.float32))
         else:
-            warped_n = warped_n.astype(stitched_img.dtype)
+            warped_aligned = cast(ColorImage, warped_n.astype(np.float64))
 
         stitched_img = blend_image_pair(
-            stitched_img, stitch_mask, warped_n, mask_n, mode="blend"
+            stitched_img, stitch_mask, warped_aligned, mask_n, mode="blend"
         )
         stitch_mask = stitch_mask | mask_n
 
@@ -142,6 +160,4 @@ def stitch_img(*args):
         # ---------------------------------------
 
     # Remove the blank border around the panorama.
-    stitched_img = bbox_crop(stitched_img)
-
-    return stitched_img
+    return cast(ColorImage, bbox_crop(stitched_img))

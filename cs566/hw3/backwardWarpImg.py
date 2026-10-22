@@ -1,12 +1,18 @@
 import numpy as np
-from applyHomography import apply_homography
 from scipy.ndimage import map_coordinates
 
+from applyHomography import apply_homography
+from typed_io import BoolMask, ColorImage, FloatImage, Homography
 
-def backward_warp_img(src_img, resultToSrc_H, dest_canvas_width_height):
-    src_height = src_img.shape[0]
-    src_width = src_img.shape[1]
-    src_channels = src_img.shape[2]
+
+def backward_warp_img(
+    src_img: ColorImage,
+    resultToSrc_H: Homography,
+    dest_canvas_width_height: tuple[int, int],
+) -> tuple[BoolMask, FloatImage]:
+    src_height = int(src_img.shape[0])
+    src_width = int(src_img.shape[1])
+    src_channels = int(src_img.shape[2])
     dest_width = dest_canvas_width_height[0]
     dest_height = dest_canvas_width_height[1]
 
@@ -20,7 +26,8 @@ def backward_warp_img(src_img, resultToSrc_H, dest_canvas_width_height):
 
     # map result_img region to src_img coordinate system using the given homography
     src_pts = apply_homography(
-        resultToSrc_H, np.column_stack([dest_X.ravel(), dest_Y.ravel()])
+        resultToSrc_H,
+        np.column_stack([dest_X.ravel(), dest_Y.ravel()]).astype(np.float64),
     )
     src_X = src_pts[:, 0].reshape(dest_height, dest_width)
     src_Y = src_pts[:, 1].reshape(dest_height, dest_width)
