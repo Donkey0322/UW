@@ -22,6 +22,13 @@ def blend_image_pair(wrapped_imgs, masks, wrapped_imgd, maskd, mode):
     binary_mask_s = masks > 0
     binary_mask_d = maskd > 0
 
+    # Distance to the mask edge. Interior pixels weigh more than boundary pixels.
+    # bwdist here is SciPy's distance transform, so pass the foreground mask directly.
+    if mode == "blend":
+        weight_s = bwdist(binary_mask_s)
+        weight_d = bwdist(binary_mask_d)
+        weight_sum = weight_s + weight_d
+
     for c in range(Cs):
         channel_out = np.zeros((Hs, Ws), dtype=np.float64)
         S = wrapped_imgs[:, :, c]
@@ -34,11 +41,13 @@ def blend_image_pair(wrapped_imgs, masks, wrapped_imgd, maskd, mode):
             # ---------------------------
             # ADD YOUR CODE HERE
             # ---------------------------
-            #
-            # you need to compute the weighted masks (for src and dest) using
-            # bwdist, and use them to form the output image.
-            #
-            pass
+            valid = weight_sum > 0
+            channel_out[valid] = (
+                S[valid] * weight_s[valid] + D[valid] * weight_d[valid]
+            ) / weight_sum[valid]
+            # ---------------------------
+            # END YOUR CODE HERE
+            # ---------------------------
         out_img[:, :, c] = channel_out
 
     # convert out_img to right type

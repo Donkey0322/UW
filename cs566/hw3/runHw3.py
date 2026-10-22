@@ -206,12 +206,10 @@ def challenge1c():
         else np.ones(horse.shape[:2], np.uint8)
     )
 
-    blended_result = blend_image_pair(  # TODO: Modify BlendImagPair.py code
-        fish, fish_mask, horse, horse_mask, mode="blend"
-    )
+    blended_result = blend_image_pair(fish, fish_mask, horse, horse_mask, mode="blend")
     cv2.imwrite("blended_result.png", blended_result)
 
-    overlay_result = blend_image_pair(  # TODO: Modify BlendImagPair.py code
+    overlay_result = blend_image_pair(
         fish, fish_mask, horse, horse_mask, mode="overlay"
     )
     cv2.imwrite("overlay_result.png", overlay_result)
