@@ -221,14 +221,51 @@ def challenge1d():
     imgl = cv2.imread("mountain_left.png").astype(np.float32) / 255.0
     imgr = cv2.imread("mountain_right.png").astype(np.float32) / 255.0
 
-    # TODO: Modify stitchImg.py code
     stitched_img = stitch_img(imgl, imgc, imgr)
     cv2.imwrite("mountain_panorama.png", (stitched_img * 255).astype(np.uint8))
 
 
+def _load_photo(path, max_side=1000):
+    img = cv2.imread(str(path))
+    if img is None:
+        raise FileNotFoundError(path)
+    height, width = img.shape[:2]
+    scale = max_side / max(height, width)
+    if scale < 1:
+        img = cv2.resize(
+            img,
+            (int(round(width * scale)), int(round(height * scale))),
+            interpolation=cv2.INTER_AREA,
+        )
+    return img.astype(np.float32) / 255.0
+
+
 def challenge1e():
-    # User can adapt with their own images
-    print("Implement your own panorama with stitch_img()")
+    # Photos in my_photos/ must be ordered left to right, so name them
+    # 01.jpg, 02.jpg, 03.jpg. The middle file is the reference image.
+    photo_dir = Path("my_photos")
+    photo_dir.mkdir(exist_ok=True)
+    paths = sorted(
+        p
+        for p in photo_dir.iterdir()
+        if p.suffix.lower() in {".jpg", ".jpeg", ".png"}
+    )
+    if len(paths) < 2:
+        print(
+            "Add at least 2 photos to my_photos/, named left to right "
+            "(01.jpg, 02.jpg, 03.jpg), then run challenge1e again."
+        )
+        return
+
+    images = [_load_photo(path) for path in paths]
+    stitched_img = stitch_img(*images)
+    cv2.imwrite(
+        "my_panorama.png", (np.clip(stitched_img, 0, 1) * 255).astype(np.uint8)
+    )
+    print(
+        "Wrote my_panorama.png from",
+        ", ".join(path.name for path in paths),
+    )
 
 
 # -----------------------------------------------------------------------------
