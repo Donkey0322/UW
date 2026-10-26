@@ -19,7 +19,8 @@ const double board_size = 4.0; // Size of the board
 
 // Function to calculate acceleration due to gravity
 void getAcc(const double pos[][3], const double mass[], double acc[][3], int N) {
-#pragma omp parallel for
+    // OMP_SCHEDULE selects static, dynamic, or guided.
+#pragma omp parallel for schedule(runtime)
     for (int i = 0; i < N; i++) {
         acc[i][0] = 0.0;
         acc[i][1] = 0.0;
