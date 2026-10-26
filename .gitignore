@@ -14,3 +14,10 @@ references/
 **/pdf/
 *.tex
 **/plot_*.py
+
+# Compiled binaries and object files (task1, task2, … next to the .cpp sources)
+*.o
+*.out
+a.out
+task[0-9]
+task[0-9][0-9]
