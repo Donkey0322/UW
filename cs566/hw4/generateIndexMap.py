@@ -1,9 +1,10 @@
 import numpy as np
-from scipy.signal import convolve2d
-from skimage import img_as_float
+from numpy.typing import NDArray
+
+from typed_io import FloatImage, GrayStack, IndexMap, as_float, convolve_same
 
 
-def _moving_sum(volume, half_window):
+def _moving_sum(volume: NDArray[np.float64], half_window: int) -> NDArray[np.float64]:
     """Sum each slice over a centered (2 * half_window + 1) square."""
     if half_window <= 0:
         return volume
@@ -24,35 +25,37 @@ def _moving_sum(volume, half_window):
     )
 
 
-def generate_index_map(gray_stack, w_size):
-    H, W, N = gray_stack.shape
+def generate_index_map(gray_stack: GrayStack, w_size: int) -> IndexMap:
+    height = int(gray_stack.shape[0])
+    width = int(gray_stack.shape[1])
+    n_layers = int(gray_stack.shape[2])
 
     # Compute the focus measure -- the sum-modified laplacian
     #
     # horizontal Laplacian kernel
-    Kx = np.array([[0.25, 0, 0.25],
-                   [1,   -3,  1],
-                   [0.25, 0, 0.25]])
-    Ky = Kx.T   # vertical version
+    kx: NDArray[np.float64] = np.array(
+        [[0.25, 0.0, 0.25], [1.0, -3.0, 1.0], [0.25, 0.0, 0.25]],
+        dtype=np.float64,
+    )
+    ky = kx.T  # vertical version
 
     # horizontal and vertical Laplacian responses
-    Lx = np.zeros((H, W, N))
-    Ly = np.zeros((H, W, N))
-    for n in range(N):
-        I = img_as_float(gray_stack[:, :, n])
-        Lx[:, :, n] = convolve2d(I, Kx, mode="same", boundary="symm")
-        Ly[:, :, n] = convolve2d(I, Ky, mode="same", boundary="symm")
+    lx: FloatImage = np.zeros((height, width, n_layers), dtype=np.float64)
+    ly: FloatImage = np.zeros((height, width, n_layers), dtype=np.float64)
+    for layer in range(n_layers):
+        gray = as_float(gray_stack[:, :, layer])
+        lx[:, :, layer] = convolve_same(gray, kx)
+        ly[:, :, layer] = convolve_same(gray, ky)
 
     # sum-modified Laplacian
-    SML = (np.abs(Lx) ** 2) + (np.abs(Ly) ** 2)
+    sml = (np.abs(lx) ** 2) + (np.abs(ly) ** 2)
     # can also use the absolute value itself
     # this is probably more well-known
-    # SML = np.abs(Lx) + np.abs(Ly)
+    # sml = np.abs(lx) + np.abs(ly)
 
     # The per-pixel focus measure is noisy. Average it over a local window
     # before picking a layer. A sum has the same argmax as a mean.
-    smoothed = _moving_sum(SML, int(w_size))
+    smoothed = _moving_sum(sml, w_size)
     # 0-based index of the sharpest layer. Do not rescale: challenge1b
     # uses these values to address the stack.
-    index_map = np.argmax(smoothed, axis=2).astype(np.int32)
-    return index_map
+    return np.argmax(smoothed, axis=2).astype(np.int32)

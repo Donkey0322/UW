@@ -3,13 +3,13 @@ line-length = 88
 target-version = "py313"
 # Homework modules live in these folders. Treat them as first-party so
 # organize-imports keeps a blank line between third-party and local imports.
-src = ["hw1", "hw2", "hw3"]
+src = ["hw1", "hw2", "hw3", "hw4"]
 
 [tool.ruff.lint]
 select = ["E", "F", "I", "UP", "B"]
 
 [tool.pyright]
-include = ["hw1", "hw2", "hw3"]
+include = ["hw1", "hw2", "hw3", "hw4"]
 pythonVersion = "3.13"
 typeCheckingMode = "strict"
 venvPath = "."

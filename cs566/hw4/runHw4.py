@@ -17,14 +17,16 @@
 # runHw4('all')                : execute all the registered functions
 
 import sys
-from skimage import io
-from loadFocalStack import load_focal_stack
+from collections.abc import Callable
+
 from generateIndexMap import generate_index_map
+from loadFocalStack import load_focal_stack
 from refocusApp import refocus_app
 from signAcademicPolicy import sign_academic_honesty_policy
+from typed_io import read_index_map, save_image
 
 
-def runHw4(*args):
+def runHw4(*args: str) -> None:
     fun_handles = {
         "honesty": honesty,
         "challenge1a": challenge1a,
@@ -36,7 +38,7 @@ def runHw4(*args):
 # --------------------------------------------------------------------------
 # Academic Honesty Policy
 # --------------------------------------------------------------------------
-def honesty():
+def honesty() -> None:
     # Type your full name and uni (both in string) to state your agreement
     # to the Code of Academic Integrity.
     sign_academic_honesty_policy("YUN-CHEN LEE", "ylee965")
@@ -46,10 +48,12 @@ def honesty():
 # Tests for Challenge 1: Refocusing Application
 # --------------------------------------------------------------------------
 
-def challenge1a():
+
+def challenge1a() -> None:
     # Load the focal stack into memory
     focal_stack_dir = "stack"
-    rgb_stack, gray_stack = load_focal_stack(focal_stack_dir)  # TODO: Modify loadFocalStack.py
+    # TODO: Modify loadFocalStack.py
+    _rgb_stack, gray_stack = load_focal_stack(focal_stack_dir)
     # rgb_stack is an mxnx3k matrix, where m and n are the height and width of
     # the image, respectively, and 3k is the number of images in a focal stack
     # multiplied by 3 (each image contains RGB channels).
@@ -65,22 +69,23 @@ def challenge1a():
     half_window_size = 16
 
     # Generate an index map, here we will only use the gray-scale images
-    index_map = generate_index_map(gray_stack, half_window_size) # TODO: Modify generateIndexMap.py
-    io.imsave("index_map.png", index_map.astype("uint8"))
+    # TODO: Modify generateIndexMap.py
+    index_map = generate_index_map(gray_stack, half_window_size)
+    save_image("index_map.png", index_map.astype("uint8"))
 
 
-def challenge1b():
+def challenge1b() -> None:
     focal_stack_dir = "stack"
-    rgb_stack, gray_stack = load_focal_stack(focal_stack_dir)
+    rgb_stack, _gray_stack = load_focal_stack(focal_stack_dir)
 
-    index_map = io.imread("index_map.png")
-    refocus_app(rgb_stack, index_map) # TODO: Modify refocusApp.py
+    index_map = read_index_map("index_map.png")
+    refocus_app(rgb_stack, index_map)  # TODO: Modify refocusApp.py
 
 
 # --------------------------------------------------------------------------
 # Stub definitions for external functions (to be implemented elsewhere)
 # --------------------------------------------------------------------------
-def runTests(args, fun_handles):
+def runTests(args: tuple[str, ...], fun_handles: dict[str, Callable[[], None]]) -> None:
     if not args:
         print("Registered functions:")
         for f in fun_handles:
@@ -98,7 +103,7 @@ def runTests(args, fun_handles):
         print("Unknown function name:", arg)
 
 
-def signAcademicHonestyPolicy(name, uni):
+def signAcademicHonestyPolicy(name: str, uni: str) -> None:
     print(f"Signed Academic Honesty Policy: {name} ({uni})")
 
 
