@@ -3,8 +3,31 @@
 #include <stddef.h>
 #include <stdint.h>
 #include <cstdio>
+#include <exception>
 
 typedef uint8_t byte;
+
+// Carries an I/O or test failure to main. The text is copied so the throw
+// site can use a temporary buffer. Destructors must not throw this.
+// It is a std::exception so a caller that only loops on next (), such as
+// the public test runner, can catch a flush failure.
+class PlanError : public std::exception
+{
+public:
+	explicit PlanError (char const * const message)
+	{
+		char const * text = (message != NULL) ? message : "failure";
+		size_t i = 0;
+		for (;  text [i] != '\0'  &&  i + 1 < sizeof _message;  ++ i)
+			_message [i] = text [i];
+		_message [i] = '\0';
+	}
+	virtual ~PlanError () noexcept {}
+	virtual char const * what () const noexcept { return _message; }
+	char const * message () const { return _message; }
+private:
+	char _message [768];
+};
 
 #define slotsof(a)	(sizeof (a) / sizeof (a[0]))
 

@@ -1,50 +1,47 @@
+#include <stdio.h>
+
 #include "Filter.h"
 
-FilterPlan::FilterPlan (Plan * const input) : _input (input)
+FilterPlan::FilterPlan (Plan * const input, int const column, Op const op,
+		char const * const value)
+	: _input (input), _column (column), _op (op),
+	  _value (value == NULL ? "" : value)
 {
-	TRACE (true);
+	TRACE (false);
 } // FilterPlan::FilterPlan
 
 FilterPlan::~FilterPlan ()
 {
-	TRACE (true);
+	TRACE (false);
 	delete _input;
 } // FilterPlan::~FilterPlan
 
 Iterator * FilterPlan::init () const
 {
-	TRACE (true);
-	return new FilterIterator (this);
+	TRACE (false);
+	char message [192];
+	snprintf (message, sizeof message, "FilterPlan is not implemented (column %d op %d value %s)",
+			_column, (int) _op, _value.c_str ());
+	throw PlanError (message);
 } // FilterPlan::init
 
-FilterIterator::FilterIterator (FilterPlan const * const plan) :
-	_plan (plan), _input (plan->_input->init ()),
-	_consumed (0), _produced (0)
+FilterIterator::FilterIterator (FilterPlan const * const plan)
+	: _plan (plan), _input (plan->_input->init ())
 {
-	TRACE (true);
+	TRACE (false);
 } // FilterIterator::FilterIterator
 
 FilterIterator::~FilterIterator ()
 {
-	TRACE (true);
-
+	TRACE (false);
 	delete _input;
-
-	traceprintf ("produced %lu of %lu rows\n",
-			(unsigned long) (_produced),
-			(unsigned long) (_consumed));
 } // FilterIterator::~FilterIterator
 
-bool FilterIterator::next ()
+Record * FilterIterator::next ()
 {
-	TRACE (true);
-
-	do
-	{
-		if ( ! _input->next ())  return false;
-		++ _consumed;
-	} while (_consumed % 2 == 0);
-
-	++ _produced;
-	return true;
+	TRACE (false);
+	// init () already refuses to build this iterator. next () must not
+	// report an empty result if it is ever reached.
+	(void) _plan;
+	throw PlanError ("FilterPlan is not implemented");
 } // FilterIterator::next

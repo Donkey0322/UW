@@ -1,3 +1,5 @@
+#pragma once
+
 #include "Iterator.h"
 
 // Pass-through operator that writes every row it sees to a file,
@@ -10,6 +12,7 @@ public:
 	WritePlan (Plan * const input, char const * const outputPath);
 	~WritePlan ();
 	Iterator * init () const;
+	int columnCount () const;
 private:
 	Plan * const _input;
 	char const * const _outputPath;
@@ -21,9 +24,13 @@ public:
 	WriteIterator (WritePlan const * const plan);
 	~WriteIterator ();
 	Record * next ();
+	void commit ();
 private:
+	void finishOutput ();  // flush once; safe to call again
+
 	WritePlan const * const _plan;
 	Iterator * const _input;
-	FILE * const _output;
+	FILE * _output;
 	RowCount _count;
+	bool _failed;
 }; // class WriteIterator

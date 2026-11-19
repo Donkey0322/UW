@@ -1,6 +1,29 @@
-#include "Witness.h"
+#include <string.h>
 
-WitnessPlan::WitnessPlan (Plan * const input) : _input (input)
+#include "Witness.h"
+#include "Sort.h"
+
+static void mixRow (Record const & row, uint64_t & sum1, uint64_t & sum2)
+{
+	std::string bytes;
+	row.encode (bytes);
+
+	uint64_t first = 14695981039346656037ull;
+	uint64_t second = 0x6c62272e07bb0142ull;
+	for (size_t i = 0;  i < bytes.size ();  ++ i)
+	{
+		unsigned char const byte = (unsigned char) bytes [i];
+		first ^= (uint64_t) byte;
+		first *= 1099511628211ull;
+		second ^= (uint64_t) byte;
+		second *= 0x100000001b3ull;
+	}
+	sum1 += first;
+	sum2 += second;
+} // mixRow
+
+WitnessPlan::WitnessPlan (Plan * const input)
+	: _input (input), _epoch (0), _sortVerified (false)
 {
 	TRACE (false);
 } // WitnessPlan::WitnessPlan
@@ -11,26 +34,142 @@ WitnessPlan::~WitnessPlan ()
 	delete _input;
 } // WitnessPlan::~WitnessPlan
 
+int WitnessPlan::columnCount () const
+{
+	return _input->columnCount ();
+} // WitnessPlan::columnCount
+
 Iterator * WitnessPlan::init () const
 {
 	TRACE (false);
-	return new WitnessIterator (this);
+	// A new execution starts unverified. This does not clear any iterator's
+	// own WitnessRun; each iterator owns the summary the sort captured.
+	++ _epoch;
+	_sortVerified = false;
+	return new WitnessIterator (this, _epoch);
 } // WitnessPlan::init
 
-WitnessIterator::WitnessIterator (WitnessPlan const * const plan) :
-	_plan (plan), _input (plan->_input->init ())
+WitnessIterator::WitnessIterator (WitnessPlan const * const plan, int const epoch)
+	: _plan (plan), _epoch (epoch), _input (plan->_input->init ()),
+	  _inputRun (NULL), _checking (false), _wholeRecord (false),
+	  _previous (NULL), _verified (false), _failed (false)
 {
 	TRACE (false);
+
+	WitnessedOperator const * const op =
+			dynamic_cast <WitnessedOperator const *> (plan->_input);
+	if (op == NULL  ||  ! op->checksSortedOutput ())
+		return;
+
+	_checking = true;
+	_wholeRecord = op->sortsWholeRecord ();
+	_keys = op->sortedKeys ();
+	// The child sort already drained its input witness and kept that run.
+	SortIterator const * const sort = dynamic_cast <SortIterator const *> (_input);
+	if (sort != NULL)
+		_inputRun = sort->inputSummary ();
 } // WitnessIterator::WitnessIterator
 
 WitnessIterator::~WitnessIterator ()
 {
 	TRACE (false);
+	delete _previous;
+	_previous = NULL;
 	delete _input;
 } // WitnessIterator::~WitnessIterator
+
+WitnessRun * WitnessIterator::releaseRun ()
+{
+	return new WitnessRun (_run);
+} // WitnessIterator::releaseRun
+
+void WitnessIterator::addEmitted (Record const & row)
+{
+	mixRow (row, _run.sum1, _run.sum2);
+	++ _run.count;
+} // WitnessIterator::addEmitted
+
+void WitnessIterator::verify ()
+{
+	if (_verified)
+		return;
+	if (_failed)
+		throw PlanError ("witness: sort check failed");
+	// Incomplete covers a nested witness that threw before EOF, and a sort
+	// whose input was not a witness at all.
+	if (_inputRun == NULL  ||  ! _inputRun->complete  ||  _inputRun->failed)
+		throw PlanError ("witness: input summary is incomplete");
+	if (_inputRun->count != _run.count)
+		throw PlanError ("witness: row count changed");
+	if (_inputRun->sum1 != _run.sum1  ||  _inputRun->sum2 != _run.sum2)
+		throw PlanError ("witness: row contents changed");
+
+	_verified = true;
+	// Only the newest init of this plan. An older iterator must not mark
+	// a newer one that has not finished.
+	if (_epoch == _plan->_epoch)
+		_plan->_sortVerified = true;
+} // WitnessIterator::verify
 
 Record * WitnessIterator::next ()
 {
 	TRACE (false);
-	return NULL;
+
+	if (_failed)
+		throw PlanError ("witness: sort check failed");
+
+	Record * const row = _input->next ();
+	if (row == NULL)
+	{
+		delete _previous;
+		_previous = NULL;
+		// next () at EOF is the verification point. commit () is not required.
+		// A witness that checks a sort still publishes every row it emitted,
+		// so the same object can be the input summary of a sort above it.
+		if ( ! _checking)
+		{
+			_run.complete = true;
+			return NULL;
+		}
+		try
+		{
+			verify ();
+			_run.complete = true;
+		}
+		catch (...)
+		{
+			_failed = true;
+			_run.failed = true;
+			_run.complete = false;
+			throw;
+		}
+		return NULL;
+	}
+
+	try
+	{
+		if (_checking  &&  _previous != NULL)
+		{
+			std::vector<int> const * const keys = _wholeRecord ? NULL : & _keys;
+			// compareKeys does not touch SortIterator's counters.
+			if (_previous->compareKeys (* row, keys, NULL) > 0)
+				throw PlanError ("witness: rows out of order");
+		}
+		addEmitted (* row);
+		if (_checking)
+		{
+			Record * const kept = row->clone ();
+			delete _previous;
+			_previous = kept;
+		}
+	}
+	catch (...)
+	{
+		_failed = true;
+		_run.failed = true;
+		_run.complete = false;
+		delete row;
+		throw;
+	}
+	return row;
 } // WitnessIterator::next

@@ -12,6 +12,9 @@ public:
 	Plan ();
 	virtual ~Plan ();
 	virtual class Iterator * init () const = 0;
+	// TSV tables report their header width. Fixed-length input reports 1.
+	// Plans that do not know a width report -1.
+	virtual int columnCount () const;
 private:
 }; // class Plan
 
@@ -22,6 +25,7 @@ public:
 	virtual ~Iterator ();
 	void run ();
 	virtual Record * next () = 0;  // NULL when exhausted; caller owns the record
+	virtual void commit ();  // after a full run; may throw PlanError, never from a destructor
 private:
 	RowCount _count;
 }; // class Iterator

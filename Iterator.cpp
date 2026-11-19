@@ -10,6 +10,11 @@ Plan::~Plan ()
 	TRACE (false);
 } // Plan::~Plan
 
+int Plan::columnCount () const
+{
+	return -1;
+} // Plan::columnCount
+
 Iterator::Iterator () : _count (0)
 {
 	TRACE (false);
@@ -20,12 +25,21 @@ Iterator::~Iterator ()
 	TRACE (false);
 } // Iterator::~Iterator
 
+void Iterator::commit ()
+{
+} // Iterator::commit
+
 void Iterator::run ()
 {
 	TRACE (false);
 
 	for (Record * row;  (row = next ()) != NULL;  ++ _count)
 		delete row;  // the final consumer releases every record
+
+	// next () already flushed when it returned NULL. commit () repeats that
+	// check and is a no-op after a successful close. Destructors only release
+	// resources.
+	commit ();
 
 	traceprintf ("entire plan produced %lu rows\n",
 			(unsigned long) _count);
