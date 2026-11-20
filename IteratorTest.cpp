@@ -1,3 +1,4 @@
+#include <new>
 #include <signal.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -5,6 +6,7 @@
 #include <sys/resource.h>
 #include <sys/stat.h>
 
+#include "InStream.h"
 #include "Scan.h"
 #include "Sort.h"
 #include "Write.h"
@@ -1201,6 +1203,9 @@ static bool nestedSortOk (char const * const text, int const rows,
 			delete outer;
 			return false;
 		}
+		// The last merge compares inside next (). Drain before sampling so
+		// this count includes that pass, the same point as the witnessed sort.
+		drain (plain);
 		plainOuter = plainOuterIt->comparisonCount ();
 		plainInner = inner->finishedComparisonCount ();
 		delete plain;
@@ -1335,6 +1340,565 @@ static void testSchemaSurvivesSort ()
 			ok && Record::liveCount () == liveBefore);
 } // testSchemaSurvivesSort
 
+static int drainDelete (Iterator * const it)
+{
+	int count = 0;
+	for (;;)
+	{
+		Record * const row = it->next ();
+		if (row == NULL)
+			break;
+		delete row;
+		++ count;
+	}
+	return count;
+} // drainDelete
+
+static bool messageHas (PlanError const & error, char const * const needle)
+{
+	return error.message () != NULL  &&  strstr (error.message (), needle) != NULL;
+} // messageHas
+
+static void testDistinctRowsAndKeys ()
+{
+	TempFile input ("/tmp/cs764-distinct-rows.txt");
+	bool ok = writeRaw (input.path,
+			"a\tb\n"
+			"01\tx\n"
+			"1\tx\n"
+			"01\tx\n"
+			"\\N\t\\N\n"
+			"\\N\t\\N\n"
+			"m\tshared-prefix-tail\n"
+			"m\tshared-prefix-head\n");
+	int const liveBefore = Record::liveCount ();
+	if (ok)
+	{
+		std::vector<int> const keys = keyList (0, 1);
+		WitnessPlan * const out = new WitnessPlan (new SortPlan (
+				new WitnessPlan (new ScanPlan (input.path)), keys, DISTINCT));
+		Iterator * it = NULL;
+		SortIterator * sort = NULL;
+		try
+		{
+			it = out->init ();
+			WitnessIterator * const top = dynamic_cast <WitnessIterator *> (it);
+			sort = top == NULL ? NULL
+					: dynamic_cast <SortIterator *> (top->input ());
+			uint64_t const sortComparisons = sort == NULL ? 0 : sort->comparisonCount ();
+			int const got = drainDelete (it);
+			Record * const extra = it->next ();
+			delete extra;
+			ok = got == 5  &&  extra == NULL  &&  out->sortVerified ()
+					&&  top != NULL  &&  top->sortVerified ()
+					&&  sort != NULL
+					&&  sort->inputCount () == 7
+					&&  sort->outputCount () == 5
+					&&  sort->removedCount () == 2
+					&&  sort->comparisonCount () == sortComparisons
+					&&  sort->distinctComparisonCount () > 0;
+			printf ("distinct-rows out=%d removed=%lu distinct_cmp=%lu sort_cmp=%lu verified=%d\n",
+					got,
+					sort == NULL ? 0ul : (unsigned long) sort->removedCount (),
+					sort == NULL ? 0ul : (unsigned long) sort->distinctComparisonCount (),
+					sort == NULL ? 0ul : (unsigned long) sort->comparisonCount (),
+					out->sortVerified () ? 1 : 0);
+		}
+		catch (PlanError const & error)
+		{
+			ok = false;
+			printf ("distinct-rows error=%s\n", error.message ());
+		}
+		delete it;
+		delete out;
+
+		bool partial = false;
+		bool counted = false;
+		bool emptyKey = false;
+		try
+		{
+			delete new SortPlan (new ScanPlan (input.path), keyList (0), DISTINCT);
+		}
+		catch (PlanError const & error)
+		{
+			partial = messageHas (error, "every column");
+		}
+		try
+		{
+			delete new SortPlan (new ScanPlan (input.path), keyList (0, 1), COUNT);
+		}
+		catch (PlanError const & error)
+		{
+			counted = messageHas (error, "not implemented");
+		}
+		TempFile headerOnly ("/tmp/cs764-distinct-empty.txt");
+		if (writeRaw (headerOnly.path, "a\tb\n"))
+		{
+			try
+			{
+				delete new SortPlan (new ScanPlan (headerOnly.path), keyList (4), DISTINCT);
+			}
+			catch (PlanError const & error)
+			{
+				emptyKey = messageHas (error, "invalid sort key");
+			}
+			WitnessPlan * const emptyOut = new WitnessPlan (new SortPlan (
+					new WitnessPlan (new ScanPlan (headerOnly.path)), keyList (0, 1), DISTINCT));
+			Iterator * emptyIt = NULL;
+			try
+			{
+				emptyIt = emptyOut->init ();
+				ok = ok && drainDelete (emptyIt) == 0 && emptyOut->sortVerified ();
+			}
+			catch (PlanError const &)
+			{
+				ok = false;
+			}
+			delete emptyIt;
+			delete emptyOut;
+		}
+		ok = ok && partial && counted && emptyKey;
+	}
+	fflush (stdout);
+	finish ("distinct_full_row_null_and_rejected_keys",
+			ok && Record::liveCount () == liveBefore);
+} // testDistinctRowsAndKeys
+
+static bool distinctDefect (char const * const text, SortDefect const defect,
+		char const * const needle)
+{
+	TempFile input ("/tmp/cs764-distinct-defect.txt");
+	if ( ! writeRaw (input.path, text))
+		return false;
+	int const liveBefore = Record::liveCount ();
+	SortPlan * sort = new SortPlan (new WitnessPlan (new ScanPlan (input.path)),
+			keyList (0, 1), DISTINCT);
+	sort->setDefect (defect);
+	WitnessPlan * const out = new WitnessPlan (sort);
+	Iterator * it = NULL;
+	bool threw = false;
+	try
+	{
+		it = out->init ();
+		drainDelete (it);
+	}
+	catch (PlanError const & error)
+	{
+		threw = messageHas (error, needle);
+	}
+	bool const verified = out->sortVerified ();
+	delete it;
+	delete out;
+	printf ("distinct-defect %d threw=%d verified=%d live=%d\n",
+			(int) defect, threw ? 1 : 0, verified ? 1 : 0, Record::liveCount ());
+	return threw && ! verified && Record::liveCount () == liveBefore;
+} // distinctDefect
+
+static void testDistinctWitnessNegatives ()
+{
+	bool const omit = distinctDefect ("k\tv\na\tb\n", SortDistinctOmit, "distinct row count");
+	bool const repeat = distinctDefect ("k\tv\na\tb\n", SortDistinctRepeat, "duplicate row");
+	bool const mutated = distinctDefect ("k\tv\na\tb\n", SortDistinctMutate, "distinct contents");
+	bool const disorder = distinctDefect ("k\tv\na\tb\nm\tb\n", SortDistinctDisorder, "out of order");
+	finish ("distinct_witness_rejects_omit_repeat_edit_and_disorder",
+			omit && repeat && mutated && disorder);
+} // testDistinctWitnessNegatives
+
+class SeqPlan : public Plan
+{
+public:
+	SeqPlan (int const n, bool const unsorted, int const throwAt)
+		: _reads (0), _n (n), _unsorted (unsorted), _throwAt (throwAt) {}
+	Iterator * init () const;
+	int columnCount () const { return 2; }
+	int reads () const { return _reads; }
+	void resetReads () const { _reads = 0; }
+	int n () const { return _n; }
+	bool unsorted () const { return _unsorted; }
+	int throwAt () const { return _throwAt; }
+	mutable int _reads;
+private:
+	int const _n;
+	bool const _unsorted;
+	int const _throwAt;
+}; // class SeqPlan
+
+class SeqIterator : public Iterator
+{
+public:
+	explicit SeqIterator (SeqPlan const * const plan) : _plan (plan), _i (0) {}
+	Record * next ()
+	{
+		if (_plan->throwAt () >= 0  &&  _i == _plan->throwAt ())
+			throw PlanError ("sequence failed");
+		if (_i >= _plan->n ())
+			return NULL;
+		++ _plan->_reads;
+		int const value = _plan->unsorted () ? (_plan->n () - _i) : _i;
+		char buf [32];
+		snprintf (buf, sizeof buf, "r%04d", value);
+		std::vector<TsvField> fields;
+		TsvField left;
+		left.null = false;
+		left.text = buf;
+		TsvField right;
+		right.null = false;
+		right.text = "v";
+		fields.push_back (left);
+		fields.push_back (right);
+		++ _i;
+		return new Record (std::move (fields));
+	}
+private:
+	SeqPlan const * const _plan;
+	int _i;
+}; // class SeqIterator
+
+Iterator * SeqPlan::init () const
+{
+	return new SeqIterator (this);
+} // SeqPlan::init
+
+static void testInStreamDoesNotBuffer ()
+{
+	int const liveBefore = Record::liveCount ();
+	bool ok = true;
+	SeqPlan * const gen = new SeqPlan (1000, false, -1);
+	InStreamPlan * const stream = new InStreamPlan (gen, keyList (0, 1), DISTINCT);
+	InStreamIterator * it = NULL;
+	try
+	{
+		it = dynamic_cast <InStreamIterator *> (stream->init ());
+		ok = it != NULL;
+		for (int i = 0;  ok && i < 5;  ++ i)
+		{
+			Record * const row = it->next ();
+			ok = row != NULL;
+			delete row;
+			ok = ok && gen->reads () == i + 1 && it->bufferedRows () == 1;
+		}
+		int const got = 5 + drainDelete (it);
+		Record * const extra = it->next ();
+		delete extra;
+		ok = ok && extra == NULL && got == 1000 && gen->reads () == 1000
+				&& it->bufferedRows () == 0
+				&& it->inputCount () == 1000 && it->outputCount () == 1000;
+		printf ("instream-bound reads_after_5=%d final_reads=%d buffered_end=%d\n",
+				5, gen->reads (), (int) it->bufferedRows ());
+	}
+	catch (PlanError const & error)
+	{
+		ok = false;
+		printf ("instream-bound error=%s\n", error.message ());
+	}
+	delete it;
+	delete stream;
+
+	bool unsorted = false;
+	SeqPlan * const backwards = new SeqPlan (4, true, -1);
+	InStreamPlan * const bad = new InStreamPlan (backwards, keyList (0, 1), DISTINCT);
+	Iterator * badIt = NULL;
+	try
+	{
+		badIt = bad->init ();
+		drainDelete (badIt);
+	}
+	catch (PlanError const & error)
+	{
+		unsorted = messageHas (error, "not sorted");
+	}
+	delete badIt;
+	delete bad;
+
+	bool cleaned = false;
+	SeqPlan * const boomGen = new SeqPlan (10, false, 2);
+	InStreamPlan * const boom = new InStreamPlan (boomGen, keyList (0, 1), DISTINCT);
+	Iterator * boomIt = NULL;
+	try
+	{
+		boomIt = boom->init ();
+		drainDelete (boomIt);
+	}
+	catch (PlanError const & error)
+	{
+		cleaned = messageHas (error, "sequence failed");
+	}
+	delete boomIt;
+	delete boom;
+
+	finish ("instream_reads_one_row_at_a_time_and_rejects_unsorted",
+			ok && unsorted && cleaned && Record::liveCount () == liveBefore);
+} // testInStreamDoesNotBuffer
+
+static void testDistinctThenPlainSort ()
+{
+	TempFile input ("/tmp/cs764-distinct-chain.txt");
+	bool ok = writeRaw (input.path,
+			"a\tb\n"
+			"b\t1\n"
+			"a\tb\n"
+			"c\t9\n"
+			"b\t1\n");
+	int const liveBefore = Record::liveCount ();
+	if (ok)
+	{
+		std::vector<int> const keys = keyList (0, 1);
+		WitnessPlan * const distinct = new WitnessPlan (new SortPlan (
+				new WitnessPlan (new ScanPlan (input.path)), keys, DISTINCT));
+		SortPlan * const plain = new SortPlan (distinct, keys);
+		WitnessPlan * const top = new WitnessPlan (plain);
+		Iterator * it = NULL;
+		try
+		{
+			it = top->init ();
+			int const got = drainDelete (it);
+			SortIterator * const outer = dynamic_cast <SortIterator *> (
+					dynamic_cast <WitnessIterator *> (it)->input ());
+			ok = got == 3 && distinct->sortVerified () && top->sortVerified ()
+					&& outer != NULL && outer->inputCount () == 3
+					&& outer->comparisonCount () > 0;
+			printf ("distinct-chain out=%d inner_verified=%d outer_verified=%d outer_cmp=%lu\n",
+					got, distinct->sortVerified () ? 1 : 0, top->sortVerified () ? 1 : 0,
+					outer == NULL ? 0ul : (unsigned long) outer->comparisonCount ());
+		}
+		catch (PlanError const & error)
+		{
+			ok = false;
+			printf ("distinct-chain error=%s\n", error.message ());
+		}
+		delete it;
+		delete top;
+
+		WitnessPlan * const early = new WitnessPlan (new InStreamPlan (
+				new WitnessPlan (new SortPlan (new WitnessPlan (new ScanPlan (input.path)), keys)),
+				keys, DISTINCT));
+		Iterator * partial = NULL;
+		try
+		{
+			partial = early->init ();
+			Record * const row = partial->next ();
+			delete row;
+			ok = ok && row != NULL && ! early->sortVerified ();
+		}
+		catch (PlanError const &)
+		{
+			ok = false;
+		}
+		delete partial;
+		delete early;
+	}
+	fflush (stdout);
+	finish ("distinct_witness_feeds_plain_sort",
+			ok && Record::liveCount () == liveBefore);
+} // testDistinctThenPlainSort
+
+static bool inStreamDefect (char const * const text, InStreamDefect const defect,
+		char const * const needle)
+{
+	TempFile input ("/tmp/cs764-instream-defect.txt");
+	if ( ! writeRaw (input.path, text))
+		return false;
+	int const liveBefore = Record::liveCount ();
+	std::vector<int> const keys = keyList (0, 1);
+	InStreamPlan * const stream = new InStreamPlan (
+			new WitnessPlan (new SortPlan (new WitnessPlan (new ScanPlan (input.path)), keys)),
+			keys, DISTINCT);
+	stream->setDefect (defect);
+	WitnessPlan * const out = new WitnessPlan (stream);
+	Iterator * it = NULL;
+	bool threw = false;
+	try
+	{
+		it = out->init ();
+		drainDelete (it);
+	}
+	catch (PlanError const & error)
+	{
+		threw = messageHas (error, needle);
+	}
+	bool const verified = out->sortVerified ();
+	delete it;
+	delete out;
+	return threw && ! verified && Record::liveCount () == liveBefore;
+} // inStreamDefect
+
+static void testDistinctFirstColumnFault ()
+{
+	char const * const text = "k\tv\nsame\t001\nsame\t002\nsame\t003\n";
+	bool const sort = distinctDefect (text, SortDistinctFirstColumn, "distinct row count");
+	bool const stream = inStreamDefect (text, InStreamFirstColumn, "distinct row count");
+	finish ("distinct_first_column_reducer_is_rejected", sort && stream);
+} // testDistinctFirstColumnFault
+
+struct AllocFailGuard
+{
+	explicit AllocFailGuard (int const site) { Record::armAllocFail (site); }
+	~AllocFailGuard () { Record::armAllocFail (Record::AllocFailNone); }
+}; // struct AllocFailGuard
+
+static bool writeRepeatedRow (char const * const path, int const width)
+{
+	FILE * const file = fopen (path, "w");
+	if (file == NULL)
+		return false;
+	if (fputs ("a\tb\n", file) == EOF)
+	{
+		fclose (file);
+		return false;
+	}
+	for (int i = 0;  i < width;  ++ i)
+		if (fputc ('a', file) == EOF)
+		{
+			fclose (file);
+			return false;
+		}
+	if (fputc ('\t', file) == EOF)
+	{
+		fclose (file);
+		return false;
+	}
+	for (int i = 0;  i < width;  ++ i)
+		if (fputc ('b', file) == EOF)
+		{
+			fclose (file);
+			return false;
+		}
+	bool const ok = fputc ('\n', file) != EOF  &&  ! ferror (file);
+	fclose (file);
+	return ok;
+} // writeRepeatedRow
+
+static void testDistinctAllocFailReleasesRow ()
+{
+	TempFile fixed ("/tmp/cs764-distinct-fixed.txt");
+	TempFile wide ("/tmp/cs764-distinct-wide.txt");
+	bool ok = writeRaw (fixed.path, "abcdefgh")
+			&& writeRepeatedRow (wide.path, 600);
+	int const liveBefore = Record::liveCount ();
+
+	if (ok)
+	{
+		InStreamPlan * const stream = new InStreamPlan (
+				new ScanPlan (1, 8, fixed.path), keyList (0), DISTINCT);
+		WitnessPlan * const wrapped = new WitnessPlan (stream);
+		Iterator * it = NULL;
+		bool threw = false;
+		try
+		{
+			it = wrapped->init ();
+			AllocFailGuard const armed (Record::AllocFailClone);
+			it->next ();
+		}
+		catch (std::bad_alloc const &)
+		{
+			threw = true;
+		}
+		catch (PlanError const &)
+		{
+			threw = false;
+		}
+		WitnessIterator * const witness = dynamic_cast <WitnessIterator *> (it);
+		InStreamIterator * const inner = (witness == NULL) ? NULL
+				: dynamic_cast <InStreamIterator *> (witness->input ());
+		bool const unfinished = inner != NULL
+				&& inner->sortedSummary () != NULL
+				&& ! inner->sortedSummary ()->complete
+				&& inner->distinctSummary () != NULL
+				&& ! inner->distinctSummary ()->complete;
+		ok = threw && unfinished && ! wrapped->sortVerified ();
+		delete it;
+		delete wrapped;
+	}
+
+	if (ok)
+	{
+		SortPlan * const sort = new SortPlan (
+				new ScanPlan (wide.path), keyList (0, 1), DISTINCT);
+		WitnessPlan * const wrapped = new WitnessPlan (sort);
+		Iterator * it = NULL;
+		bool threw = false;
+		try
+		{
+			it = wrapped->init ();
+			AllocFailGuard const armed (Record::AllocFailSummary);
+			it->next ();
+		}
+		catch (std::bad_alloc const &)
+		{
+			threw = true;
+		}
+		catch (PlanError const &)
+		{
+			threw = false;
+		}
+		WitnessIterator * const witness = dynamic_cast <WitnessIterator *> (it);
+		SortIterator * const inner = (witness == NULL) ? NULL
+				: dynamic_cast <SortIterator *> (witness->input ());
+		bool const unfinished = inner != NULL
+				&& inner->sortedSummary () != NULL
+				&& ! inner->sortedSummary ()->complete
+				&& inner->distinctSummary () != NULL
+				&& ! inner->distinctSummary ()->complete;
+		ok = threw && unfinished && ! wrapped->sortVerified ();
+		delete it;
+		delete wrapped;
+	}
+
+	printf ("distinct-alloc-fail live_before=%d live_after=%d\n",
+			liveBefore, Record::liveCount ());
+	fflush (stdout);
+	finish ("distinct_alloc_failure_releases_the_row",
+			ok && Record::liveCount () == liveBefore);
+} // testDistinctAllocFailReleasesRow
+
+static void testInStreamWitnessAndReuse ()
+{
+	TempFile input ("/tmp/cs764-instream-reuse.txt");
+	bool ok = writeRaw (input.path, "a\tb\nb\tc\na\tb\n");
+	int const liveBefore = Record::liveCount ();
+	if (ok)
+	{
+		std::vector<int> const keys = keyList (0, 1);
+		InStreamPlan * const stream = new InStreamPlan (
+				new WitnessPlan (new SortPlan (new WitnessPlan (new ScanPlan (input.path)), keys)),
+				keys, DISTINCT);
+		WitnessPlan * const out = new WitnessPlan (stream);
+		Iterator * first = NULL;
+		Iterator * second = NULL;
+		try
+		{
+			first = out->init ();
+			second = out->init ();
+			ok = ! out->sortVerified ();
+			int const older = drainDelete (first);
+			WitnessIterator * const olderWitness = dynamic_cast <WitnessIterator *> (first);
+			ok = ok && older == 2 && olderWitness != NULL && olderWitness->sortVerified ()
+					&& ! out->sortVerified ();
+			int const newer = drainDelete (second);
+			ok = ok && newer == 2 && out->sortVerified ();
+			ok = ok && second->next () == NULL;
+			printf ("instream-reuse older=%d newer=%d verified=%d\n",
+					older, newer, out->sortVerified () ? 1 : 0);
+		}
+		catch (PlanError const & error)
+		{
+			ok = false;
+			printf ("instream-reuse error=%s\n", error.message ());
+		}
+		delete first;
+		delete second;
+		delete out;
+	}
+	bool const omit = inStreamDefect ("k\tv\na\tb\n", InStreamOmit, "distinct row count");
+	bool const repeat = inStreamDefect ("k\tv\na\tb\n", InStreamRepeat, "duplicate row");
+	bool const mutated = inStreamDefect ("k\tv\na\tb\n", InStreamMutate, "distinct contents");
+	bool const disorder = inStreamDefect ("k\tv\na\tb\nm\tz\n", InStreamDisorder, "out of order");
+	fflush (stdout);
+	finish ("instream_reuse_and_witness_negatives",
+			ok && omit && repeat && mutated && disorder
+			&& Record::liveCount () == liveBefore);
+} // testInStreamWitnessAndReuse
+
 static void testWrappedWriteNextFlushFails ()
 {
 	TempFile output ("/tmp/cs764-ims-next-wrap.txt");
@@ -1400,6 +1964,13 @@ int main ()
 	testWriteOpenCleansChild ();
 	testWriteLimitReleasesRecords ();
 	testDirectoryAndReadStatus ();
+	testDistinctRowsAndKeys ();
+	testDistinctWitnessNegatives ();
+	testInStreamDoesNotBuffer ();
+	testDistinctThenPlainSort ();
+	testDistinctFirstColumnFault ();
+	testDistinctAllocFailReleasesRow ();
+	testInStreamWitnessAndReuse ();
 
 	printf ("iterator-tests cases=%d failed=%d\n", g_cases, g_failed);
 	return g_failed == 0 ? 0 : 1;

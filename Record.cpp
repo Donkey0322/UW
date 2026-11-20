@@ -1,6 +1,20 @@
+#include <new>
 #include <string.h>
 
 #include "Record.h"
+
+static int g_allocFail = Record::AllocFailNone;
+
+void Record::armAllocFail (int const site)
+{
+	g_allocFail = site;
+} // Record::armAllocFail
+
+void Record::failArmedAlloc (int const site)
+{
+	if (g_allocFail == site)
+		throw std::bad_alloc ();
+} // Record::failArmedAlloc
 
 static int g_liveRecords = 0;
 static size_t g_payloadAllocations = 0;
@@ -14,12 +28,6 @@ static size_t textBytes (std::vector<TsvField> const & fields)
 	return bytes;
 } // textBytes
 
-static void appendU32 (std::string & out, uint32_t const value)
-{
-	for (int shift = 0;  shift < 32;  shift += 8)
-		out.push_back ((char) ((value >> shift) & 0xff));
-} // appendU32
-
 Record::Record (RowSize const size)
 	: _size (size), _data (new byte [size]), _tsv (false)
 {
@@ -32,6 +40,14 @@ Record::Record (RowSize const size)
 
 Record::Record (std::vector<TsvField> const & fields)
 	: _size ((RowSize) textBytes (fields)), _data (NULL), _tsv (true), _fields (fields)
+{
+	TRACE (false);
+	++ g_liveRecords;
+} // Record::Record
+
+Record::Record (std::vector<TsvField> && fields)
+	: _size ((RowSize) textBytes (fields)), _data (NULL), _tsv (true),
+	  _fields (std::move (fields))
 {
 	TRACE (false);
 	++ g_liveRecords;
@@ -59,8 +75,77 @@ int Record::columns () const
 	return _tsv ? (int) _fields.size () : 1;
 } // Record::columns
 
+static size_t stringHeapBytes (std::string const & text)
+{
+	// A short string keeps its bytes inside the string object. A long string
+	// is one heap block of capacity()+1, the extra byte being the terminator
+	// libc++ allocates.
+	char const * const data = text.data ();
+	char const * const object = reinterpret_cast <char const *> (& text);
+	if (data >= object  &&  data < object + sizeof text)
+		return 0;
+	return text.capacity () + 1;
+} // stringHeapBytes
+
+// libc++ alternate little-endian layout. A string constructed from exactly n
+// characters (not assign() onto a short string, which grows) uses this heap
+// size. n < 23 stays inside the string object. Scan builds fields the same way.
+static uint64_t stringHeapForLength (size_t const n)
+{
+	size_t const minCap = 23;
+	if (n < minCap)
+		return 0;
+	if (n > ~(size_t) 0 - 8)
+		return ~(uint64_t) 0;
+	size_t const boundary = 8;
+	size_t guess = (n + 1 + (boundary - 1)) & ~(size_t) (boundary - 1);
+	if (guess == 0)
+		return ~(uint64_t) 0;
+	guess -= 1;
+	if (guess == minCap)
+		guess += 1;
+	if (guess == ~(size_t) 0)
+		return ~(uint64_t) 0;
+	return (uint64_t) guess + 1;
+} // stringHeapForLength
+
+uint64_t Record::plannedTsvBytes (size_t const columns, size_t const * const lengths,
+		unsigned char const * const nulls)
+{
+	uint64_t bytes = (uint64_t) sizeof (Record);
+	if (columns > (~(uint64_t) 0) / (uint64_t) sizeof (TsvField))
+		return ~(uint64_t) 0;
+	bytes += (uint64_t) columns * (uint64_t) sizeof (TsvField);
+	if (lengths == NULL)
+		return bytes;
+	for (size_t i = 0;  i < columns;  ++ i)
+	{
+		if (nulls != NULL  &&  nulls [i] != 0)
+			continue;
+		uint64_t const heap = stringHeapForLength (lengths [i]);
+		if (heap > ~(uint64_t) 0 - bytes)
+			return ~(uint64_t) 0;
+		bytes += heap;
+	}
+	return bytes;
+} // Record::plannedTsvBytes
+
+size_t Record::accountedBytes () const
+{
+	size_t bytes = sizeof (Record);
+	if ( ! _tsv)
+		return bytes + (size_t) _size;
+
+	// The vector object sits inside Record. Its heap buffer does not.
+	bytes += _fields.capacity () * sizeof (TsvField);
+	for (size_t i = 0;  i < _fields.size ();  ++ i)
+		bytes += stringHeapBytes (_fields [i].text);
+	return bytes;
+} // Record::accountedBytes
+
 Record * Record::clone () const
 {
+	failArmedAlloc (AllocFailClone);
 	if ( ! _tsv)
 	{
 		Record * const copy = new Record (_size);
@@ -179,35 +264,101 @@ void Record::setFieldText (int const column, char const * const text)
 	_size = (RowSize) textBytes (_fields);
 } // Record::setFieldText
 
-void Record::encode (std::string & out) const
+// Kind, column count, then each column's tag, length and bytes.
+// NULL is a tag of its own, so it is not the empty string. A length
+// before the bytes keeps "ab|c" distinct from "a|bc". The same sequence
+// is what encode() stores and what fingerprint() hashes.
+template <typename Sink>
+void Record::feedEncoded (Sink & sink) const
 {
-	out.clear ();
 	if ( ! _tsv)
 	{
-		out.push_back ('F');
-		appendU32 (out, _size);
+		sink.byte ('F');
+		sink.u32 (_size);
 		if (_size > 0)
-			out.append ((char const *) _data, _size);
+			sink.bytes (_data, (size_t) _size);
 		return;
 	}
 
-	// Kind, column count, then each column's tag, length and bytes.
-	// NULL is a tag of its own, so it is not the empty string. A length
-	// before the bytes keeps "ab|c" distinct from "a|bc".
-	out.push_back ('T');
-	appendU32 (out, (uint32_t) _fields.size ());
+	sink.byte ('T');
+	sink.u32 ((uint32_t) _fields.size ());
 	for (size_t i = 0;  i < _fields.size ();  ++ i)
 	{
 		if (_fields [i].null)
 		{
-			out.push_back ('N');
+			sink.byte ('N');
 			continue;
 		}
-		out.push_back ('S');
-		appendU32 (out, (uint32_t) _fields [i].text.size ());
-		out.append (_fields [i].text);
+		sink.byte ('S');
+		sink.u32 ((uint32_t) _fields [i].text.size ());
+		if ( ! _fields [i].text.empty ())
+			sink.bytes (_fields [i].text.data (), _fields [i].text.size ());
 	}
+} // Record::feedEncoded
+
+namespace
+{
+
+struct EncodeString
+{
+	std::string & out;
+	void byte (unsigned char const value)
+	{
+		out.push_back ((char) value);
+	}
+	void bytes (void const * const data, size_t const size)
+	{
+		out.append ((char const *) data, size);
+	}
+	void u32 (uint32_t const value)
+	{
+		for (int shift = 0;  shift < 32;  shift += 8)
+			byte ((unsigned char) ((value >> shift) & 0xff));
+	}
+}; // struct EncodeString
+
+struct EncodeHash
+{
+	uint64_t first;
+	uint64_t second;
+	EncodeHash ()
+		: first (14695981039346656037ull), second (0x6c62272e07bb0142ull) {}
+	void byte (unsigned char const value)
+	{
+		first ^= (uint64_t) value;
+		first *= 1099511628211ull;
+		second ^= (uint64_t) value;
+		second *= 0x100000001b3ull;
+	}
+	void bytes (void const * const data, size_t const size)
+	{
+		unsigned char const * const raw = (unsigned char const *) data;
+		for (size_t i = 0;  i < size;  ++ i)
+			byte (raw [i]);
+	}
+	void u32 (uint32_t const value)
+	{
+		for (int shift = 0;  shift < 32;  shift += 8)
+			byte ((unsigned char) ((value >> shift) & 0xff));
+	}
+}; // struct EncodeHash
+
+} // namespace
+
+void Record::encode (std::string & out) const
+{
+	out.clear ();
+	EncodeString sink = { out };
+	feedEncoded (sink);
 } // Record::encode
+
+void Record::fingerprint (uint64_t & hash1, uint64_t & hash2) const
+{
+	EncodeHash sink;
+	feedEncoded (sink);
+	hash1 = sink.first;
+	hash2 = sink.second;
+} // Record::fingerprint
 
 static bool writeAll (FILE * const file, void const * const data, size_t const size)
 {

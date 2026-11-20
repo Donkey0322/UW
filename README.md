@@ -57,7 +57,7 @@ The paragraph above is the instructor's description of the starter code. The in-
 - The driver accepts `--count`, `--size`, `--input`, `--output`, `--seed`, and `--help`.
 - The fixed-length execution plan is still Scan → Sort → Write. TSV runs are Scan → Witness → Sort → Witness → Write.
 - `ScanPlan(path)` reads a TSV table. `SortPlan(input, keys)` sorts those columns in memory. `WitnessPlan` checks a plain sort. `WritePlan` writes TSV without a header.
-- `make test` runs the fixed-length tests and `tests/test_tsv_sort.py`. `make test-sanitizer` rebuilds both with AddressSanitizer and UndefinedBehaviorSanitizer.
+- `make test` runs the fixed-length tests, `tests/test_tsv_sort.py`, `tests/test_external_sort.py`, and `tests/test_distinct.py`. `make test-sanitizer` rebuilds both with AddressSanitizer and UndefinedBehaviorSanitizer.
 
 ### Not done
 
@@ -144,27 +144,42 @@ The algorithm is a bottom-up stable merge sort:
 
 Time is O(N log N). Loading the pointer vector is O(N) appends and O(log N) buffer growths, not one reallocation per record. Each record still has its own payload allocation (`new byte[size]`); that cost is separate from growth of the pointer vector. Extra space during the sort is Θ(N) pointers: the input vector plus one auxiliary vector, about `2N * sizeof(Record *)` bytes of pointer storage on top of the records themselves (the auxiliary vector is freed when the sort returns). On this 64-bit platform a pointer is 8 bytes, so the auxiliary array is `8N` bytes for N >= 2.
 
-### What `MEMORY_SIZE` does and does not cover
+### What `MEMORY_SIZE` covers
 
-`MEMORY_SIZE` in `MemHierarchy.h` is 100000000 bytes. The sort refuses an input when the sum of `Record::size()` payloads exceeds that value, prints an `error:` line, and exits non-zero.
+`MEMORY_SIZE` in `MemHierarchy.h` is the accounted working memory of **one `SortIterator`**. It is not shared with other operators in the pipeline, and it is not a cap on allocator overhead or on the process RSS.
 
-That sum is only the payload. It does not include:
+A record is charged as `sizeof(Record)`, plus the fixed byte array, or for TSV the field-vector buffer and each string that is actually on the heap (`capacity() + 1`). Bytes kept inside a short string are already inside the field object and are not added again. An all-NULL row still costs the record object and its field objects. The sort also charges the live capacity of the pointer vector until that buffer is freed (`clear()` does not free it), the new and old pointer buffers together while the vector grows, the in-memory auxiliary array while a batch is sorted, each open run's reader or writer object and its `HDD_PAGE_SIZE` buffer, the records those runs are holding, the cursor and heap capacities, one manifest window of at most fan-in entries, and the temporary directory path's heap block from the moment that directory is created. Releasing a charge before the matching `delete` is an error.
 
-- the `Record` object or the `new byte[size]` allocator overhead
-- the `std::vector<Record *>` that owns the run
-- the auxiliary pointer array (`N * sizeof(Record *)` during the sort)
-- file buffers, plan objects, or other process memory
+The batch size is chosen while reading. Before a row is accepted, the input reports one of three results: the next row's accounted size, end of input, or that the size cannot be known. A known size is accepted when that record, the pointer growth, and the auxiliary array fit. A spill buffer is reserved as well while a later row might still force a run. The first spill also reserves the directory path's heap block, which is allocated after the auxiliary array is released and stays live beside the writer. Once that string has been created and charged, later spills do not reserve it again. The writer reservation is dropped only when nothing has been spilled and the unread input fits without it. If a further row does not fit, the batch is written while the writer still fits beside it; dropping the reservation does not by itself make that spill fail. End of input does not spill a batch that is still in memory.
 
-Crossing `MEMORY_SIZE` is fatal for this phase. There is no spill. The records read so far are deleted before the process exits. The surrounding `Plan` objects are not destroyed on that path, because `FinalAssert` calls `exit`. This phase does not claim that `MEMORY_SIZE` bounds the process.
+A TSV scan learns the size by counting the next line and rewinding. It does not use the largest row seen so far. It retains at most that one row, and only when the size fits in the room the sort can charge. The rest of the file stays on disk, so the scan is not a second copy of the batch. The retained row is charged when `next()` hands it to the sort. A witness forwards the same answer and does not copy the row while peeking. Fixed-length input reports `sizeof(Record)` plus the record width. A source that cannot report a size still spills a non-empty batch before the next read. That fallback is not the TSV path.
 
-For this implementation, each pass performs at most N-1 key comparisons and there are `ceil(log2(N))` passes, so
+A row that does not fit even by itself — the record plus one pointer exceeds `MEMORY_SIZE` — throws `PlanError` (`a record does not fit in MEMORY_SIZE`). A batch that is only temporarily full is spilled. If that spill cannot be done, the error is `minimum spill working set does not fit in MEMORY_SIZE`, not the single-record error. The minimum set of two merge inputs uses the merge error. Those paths delete the records and temporary files they own. They do not call `exit`.
+
+The ledger is this sort's `operator new` / `new[]` requests. It does not include `malloc` inside `FILE`, allocator headers, other operators, or the process RSS. The record returned by `next()` is dropped from the ledger as it is handed to the caller; while the replacement record is being read, both are charged.
+
+For an in-memory batch, each pass performs at most N-1 key comparisons and there are `ceil(log2(N))` passes, so
 
 ```text
 comparisons <= (N - 1) * ceil(log2(N))    for N >= 2
 comparisons == 0                          for N < 2
 ```
 
-A sort that fell back to quadratic behavior exceeds that bound on the tested sizes. The automated tests use the bound for that purpose.
+A sort that fell back to quadratic behavior exceeds that bound on the tested sizes. The automated tests use the bound for inputs that stay in one memory batch. A spilled sort adds the merge comparisons on top of that.
+
+## External merge
+
+Input that fits in the budget stays in memory and creates no run file, including a TSV table whose later rows are longer than the earlier ones. The next row's own size is what decides. Each spilled batch is a sorted run of the rows that filled it, under `/tmp/cs764-exsort-<pid>-XXXXXX/`, created with `mkdtemp` for that iterator only. The directory is removed on success, on an early `delete`, and when `init` or `next` throws. Cleanup reads that directory and unlinks the names it finds, then removes the directory. It does not keep a list of deleted runs, and it does not touch any other directory.
+
+Run names, input order, and row counts are appended to `manifest.bin` in that directory. A merge pass reads a window of at most fan-in entries, writes the survivors to a new manifest, and deletes the runs it consumed. The number of runs can grow with the input. The resident metadata cannot: it stays within one fan-in window, and fan-in is the number of open runs whose buffers, records, and that window fit in the budget. One extra record is reserved because the record being emitted stays allocated until its replacement has been read.
+
+Runs are contiguous slices of the input, in input order. The in-memory sort is stable, so equal keys inside a run stay in input order. A later merge prefers the earlier run when the keys compare equal, because every record in an earlier run precedes every record in a later run. An intermediate run keeps the earliest order of the runs it merged. The same `compareKeys` rule is used for batch sorts and for merges. The run order is not an extra key comparison.
+
+`HDD_PAGE_SIZE` is `HDD_LATENCY * HDD_BANDWIDTH`, about 500 KB. That is the transfer that takes as long as one seek. Each open run has one buffer of that size. Fan-in is however many of those buffers, plus one record, a cursor, a heap slot, and a manifest entry, fit beside the output writer and one extra record for the handoff. When more runs exist than that, they are merged in groups. A **merge round** is one pass that merges at least one group of two or more runs. The last round streams through `next()` and does not load the merged result back into a vector. Reading a single run is not a round.
+
+The run file starts with the magic `CS764RUN`, a version, the record kind, the fixed width, the column count, and the row count. Each fixed record is exactly its bytes. Each TSV column is a NULL tag or a length plus its bytes. A short read, a bad magic, or a trailing extra byte throws `truncated run` or `corrupt run`. A short fixed-length *input* file can still end early; a damaged run cannot.
+
+`write_bytes` and `read_bytes` count bytes passed to `fwrite` and `fread`. They are not physical disk transfers. There is no SSD tier and no asynchronous I/O.
 
 ## Comparison statistics
 
@@ -175,7 +190,12 @@ Statistics belong to one `SortIterator`. There is no process-wide comparison cou
 | `input` | Records pulled from the child iterator. |
 | `output` | Records in the sorted result. Duplicates are kept, so this equals `input`. |
 | `produced` | How many of those `next()` had returned when the iterator was destroyed. |
-| `comparisons` | Calls this sort made to `Record::compare`. |
+| `comparisons` | Run-generation comparisons plus merge comparisons. Witness checks are not included. |
+| `runs` | Sorted runs written before any merge. Zero when nothing spilled. |
+| `merge_rounds` | Passes that merged two or more runs, including a final streamed merge. |
+| `fan_in` | The most runs opened together. `fan_in_limit` is what the budget allowed. |
+| `write_bytes`, `read_bytes` | Bytes this sort wrote and read. Not physical disk I/O. |
+| `peak_accounted` | High-water mark of this iterator's accounted working memory. |
 
 A comparison made by a test, by `Iterator::run`, or by another `SortIterator` is not added. Two live sort iterators keep separate counts. The counts are available from `inputCount()`, `outputCount()`, `producedCount()`, and `comparisonCount()`.
 
@@ -203,7 +223,11 @@ A TSV table starts with a header line of column names. That line is not a row an
 
 `WritePlan` writes each record with `Record::write`. A TSV record is tabs, `\N` for NULL, and a newline. There is no header. Fixed-length records are still the raw bytes plus a newline. Zero TSV rows still create the output file.
 
-`SortPlan(input, keys, mode, counted)` sorts in memory with the same bottom-up merge sort. Only `PLAIN` is implemented. Any other mode throws `PlanError` and does not return an empty table. `keys` is most-significant column first: `{0}` or `{2, 1}`. The whole `Record` moves, so columns that are not keys stay with the row. Equal keys keep their earlier order, and duplicate rows are kept. A negative key, or a key past the header width, throws `invalid sort key`.
+`SortPlan(input, keys, mode, counted)` sorts in memory with the same bottom-up merge sort. `PLAIN` keeps duplicate rows. `DISTINCT` removes duplicate rows after the rows are in order, including duplicates that came from different runs or different merge groups. It does not rewrite run files, and it does not drop duplicates during an intermediate merge. `COUNT` and `COUNT_DISTINCT` still throw `PlanError` and do not return an empty table. `keys` is most-significant column first: `{0}` or `{2, 1}`. The whole `Record` moves, so columns that are not keys stay with the row. Equal keys keep their earlier order.
+
+`DISTINCT` compares the whole row. The key list has to name every column exactly once; a list that skips a column throws `DISTINCT requires every column as a key` and does not keep one arbitrary copy of the unnamed fields. A negative key, or a key past the header width, throws `invalid sort key`, including on an empty table whose width is known. NULL equals NULL. NULL does not equal any string. `"01"` and `"1"` stay different. The output has the same columns, in the same order. An empty table, a single row, and a header-only TSV are ordinary inputs.
+
+The final output keeps one clone of the previous row so the next row can be compared with it. That clone is charged to the same `SortIterator` ledger as the rest of the sort, and it is released at the end of the output or when the iterator is destroyed. `distinct_comparisons` counts those equality checks. They are not included in `comparisons`. `input` is the number of rows that were sorted. `output` is the number of rows returned after duplicate removal. `log2(N!)` still uses the sort input `N`.
 
 NULL sorts before every non-NULL string, in every key column. Non-NULL values compare as raw strings (`memcmp` of the common prefix, then the shorter string). They are not compared as numbers. This is the same rule for every column.
 
@@ -215,23 +239,29 @@ NULL sorts before every non-NULL string, in every key column. Non-NULL values co
 
 ## Witness
 
-`WitnessPlan(input)` passes every row through unchanged. When its child is a plain `SortPlan`, that execution both checks the sort and publishes a summary of the rows it actually emitted. A sort above it reads that summary, so one witness can sit between two sorts:
+`WitnessPlan(input)` passes every row through unchanged. When its child is a `SortPlan` or an `InStreamPlan`, that execution checks the operator and publishes a summary of the rows it actually emitted. A sort above it reads that summary, so one witness can sit between two operators:
+
+```text
+Witness(Sort(Witness(Sort(Witness(Scan), keys, DISTINCT)), keys))
+```
+
+For `PLAIN`, the check is unchanged: the output multiset matches the input witness, and adjacent rows are in order. `DISTINCT` has two checks. The ordered stream, including rows that are about to be dropped, must still match the input multiset. Separately, every ordered row is fingerprinted before the reducer decides to keep or drop it. A row enters the expected unique summary when that fingerprint differs from the previous ordered row. The reducer is not consulted, so a test hook that keeps only one row per first column does not change the expected summary. The witness then rejects the smaller output. The expected summary is not a copy of the output fingerprint. The output witness also rejects an out-of-order row and a repeated row. An `InStreamPlan` above a sort uses the same two summaries.
 
 ```text
 Witness(Sort(Witness(Sort(Witness(Scan), {0})), {1}))
 ```
 
-The summary is a row count and two 64-bit fingerprint sums. It does not keep the rows. Each `init()` builds a new summary inside that iterator. The sort copies the input witness's summary when it finishes draining that iterator, and the output witness reads the copy stored on that same sort iterator. A second `init()`, or a second iterator on the same plan, does not add to the first summary. The fingerprint encodes the whole record: a tag for fixed-length versus TSV, the column count, and for each column a NULL tag or the length plus the bytes. NULL, column boundaries, and string length are all inside that encoding.
+The summary is a row count and two 64-bit fingerprint sums. It does not keep the rows, and hashing a row does not allocate a string of the encoded bytes. Each byte of that encoding is folded as it is produced. Each `init()` builds a new summary inside that iterator. The sort copies the input witness's summary when it finishes draining that iterator, and the output witness reads the copy stored on that same sort iterator. A second `init()`, or a second iterator on the same plan, does not add to the first summary. The fingerprint encodes the whole record: a tag for fixed-length versus TSV, the column count, and for each column a NULL tag or the length plus the bytes. NULL, column boundaries, and string length are all inside that encoding. An exception while `next()` still owns a row marks the summary failed and leaves it incomplete, so it is not a verified result.
 
 The check runs when `next()` receives end of input. It does not wait for `commit()`, and the destructor does not throw. If the inner check throws, that summary stays incomplete, so the outer sort does not treat it as a finished correct input. `WitnessIterator::sortVerified()` is that iterator's own result. `WitnessPlan::sortVerified()` is only the newest iterator: `init()` clears it, and an older iterator finishing does not set it again.
 
 `SortPlan`, `WitnessPlan`, and `WritePlan` pass `columnCount()` through. A key is checked against that width when the sort is constructed, including an empty table or a single row that never compares.
 
-- Adjacent output rows are in order on the sort keys. This walk is not a second sort of the input.
-- The output row count matches the input witness.
-- The two fingerprint sums match. A lost row, an extra row, a changed field, or a changed duplicate count changes the count or a sum.
+- Adjacent output rows are in order on the sort keys. This walk is not a second sort of the input. `DISTINCT` also rejects two adjacent equal rows.
+- For `PLAIN`, the output row count and the two fingerprint sums match the input witness. A lost row, an extra row, a changed field, or a changed duplicate count changes the count or a sum.
+- For `DISTINCT`, the pre-dedup ordered stream matches that input witness, and the output matches the unique summary computed from the pre-dedup stream.
 
-The sums are 64-bit wrapping additions of two independent hashes. Different multisets can still collide. This is not a mathematical proof of equal contents. `tests/test_tsv_sort.py` compares the full rows with a Python `Counter`. The negative iterator tests ask `SortPlan::setDefect` to disorder the sorted rows, drop the last row, or change a non-key field, and require `WitnessPlan` to throw `rows out of order`, `row count changed`, or `row contents changed` without setting `sortVerified()`.
+The sums are 64-bit wrapping additions of two independent hashes. Different multisets can still collide. This is not a mathematical proof of equal contents. `tests/test_tsv_sort.py` compares the full rows with a Python `Counter`. `tests/test_distinct.py` compares DISTINCT output with a Python sort of the full rows followed by adjacent unique rows. The negative iterator tests ask `SortPlan::setDefect` to disorder the sorted rows, drop the last row, or change a non-key field, and require `WitnessPlan` to throw `rows out of order`, `row count changed`, or `row contents changed` without setting `sortVerified()`. DISTINCT defects omit a unique row, emit a row twice, change a field, or swap the first two unique rows. Those throw `distinct row count changed`, `duplicate row`, `distinct contents changed`, or `rows out of order`, and they do not set `sortVerified()`. The same four failures are checked on `InStreamPlan`. A separate hook keeps only the first row of each first-column value. Sort and InStream both refuse to verify that output, because the expected unique summary still saw every full row.
 
 ## Tests
 
@@ -263,13 +293,24 @@ The sums are 64-bit wrapping additions of two independent hashes. Different mult
 
 `tests/test_tsv_sort.py` builds its own expected rows with the Python standard library. It checks one key, a compound key, stable ties, NULL, duplicate rows, a long shared prefix, a value that contains a space, an empty table, a single row, CRLF, a bad column count, and an invalid key.
 
+`tests/test_external_sort.py` recompiles the engine against replacement `MEMORY_SIZE` and `HDD_PAGE_SIZE` values. It checks a sort that does not spill, one merge round, and fixed inputs that must succeed as they grow: 80, 300, 500, 1000, and 5000 records at 4096/128, and 100, 140, and 200 records at 4096/800. The 200-record case has to take more than one merge round. It also checks an empty input, a single row, a short last run, equal keys in different runs, NULL rows, long strings, a compound key, the same 80 records with no spill in the default budget and a real spill in the small budget, a repeated and interleaved plan, early deletion, a truncated or corrupt run, a run-write failure, and a record or merge set that does not fit. The same TSV rows are sorted with a long field of 300 and of 600 characters at the start, the middle, and the end, after 25, 28, 29, 30, 31, or 35 short rows. A row is kept in memory when it fits and spilled in a multi-row run when the batch does not. A single field of 5000 characters has to fail with the single-record error and remove its temporaries. Eight-row sorts in the shape of the official t02 and t03 queries stay in memory. Twenty short rows plus one 1000-character field stay in memory at 4096/128, with the long row at the start, the middle, or the end. At 4096/800, 27 to 32 short rows stay in memory and 33 or 80 spill. Thirty-two short rows plus one field of 23, 31, 47, 63, 71, 72, 79, or 80 characters, placed at the start, middle, or end, spill and finish inside the budget. A larger TSV forms initial runs that hold more than one row, including one merge round and more than one round. The same TSV rows match under the default budget, which does not spill, and under 4096/128, which does. The oracle is a stable Python sort of the full rows.
+
+The driver counts `operator new` / `new[]` requested bytes while the sort runs and subtracts the `SortIterator` and `ScanIterator` objects. That measured peak and the engine's ledger both have to stay within the budget, and the ledger cannot sit more than a small slack below the measurement. The same counter covers the variable-length cases. A peek does not adopt. Scan may hold only the next row, and only inside the room the sort offered; the line buffer is freed before the peek returns and is not part of the sort's peak. `next()` adopts the record it hands over, including a record the sort has not committed yet. That measurement sorts the scan directly, so a witness's saved rows are not mixed into the peak. AddressSanitizer replaces `operator new`, so the sanitized run reports the counter as off and checks the ledger only. `FILE` buffers from `malloc` are in neither number.
+
+## InStream DISTINCT
+
+`InStreamPlan(input, keys, DISTINCT)` reads an input that is already sorted on `keys` and removes adjacent duplicate rows. It does not sort. `PLAIN` is not accepted. `COUNT` and `COUNT_DISTINCT` throw `PlanError`. The key rule is the same as sort `DISTINCT`: every column is required, and a partial key is rejected.
+
+The operator keeps one clone of the last row the reducer compared. That clone is replaced when the full row changes and freed at EOF, on destruction, and when `next()` throws. A row obtained from the child and not yet returned is owned by a guard, so a `bad_alloc` from the summary or from `clone()` deletes it. A repeat defect may hold one extra row for the next `next()`. The number of retained rows does not grow with the input or with the number of distinct values. This state is not part of a `SortIterator`'s `MEMORY_SIZE` ledger. The expected unique summary is two integers of fingerprint state, updated from every input row before the reducer runs. `next()` pulls the next child row only when it needs one; it does not read the rest of the input before returning the first row. `peekNext` returns `Unknown` unless the row already being held for a defect is the next output, because the child's next row may be a duplicate. An input row that compares greater than the previous row throws `InStream input is not sorted`. Those comparisons are `InStreamIterator::comparisonCount` and are not sort comparisons or witness comparisons.
+
 ## Known limitations
 
-- The sort is in-memory only. Above `MEMORY_SIZE` payloads it exits. It does not merge from disk.
-- `MEMORY_SIZE` is not a cap on total allocations. Pointer vectors and `Record` overhead sit outside it.
-- The memory-limit failure path uses `exit`, so the `Plan` objects for that failed run are not destroyed.
-- The witness fingerprint can collide. It is not a proof that two multisets are equal. The Python oracle compares the full rows.
-- `DISTINCT`, `COUNT`, `COUNT_DISTINCT`, `InStreamPlan`, `MergeJoinPlan`, and `FilterPlan` throw `PlanError` from `init()`. They do not produce an empty result.
+- `MEMORY_SIZE` bounds one sort's accounted working memory. It does not bound allocator overhead, other operators, or the process RSS. TSV input that fits is sorted in memory. A source that cannot report the next row's size still spills a non-empty batch before reading another row.
+- Run read and write byte counts are `fread` and `fwrite` totals, not physical disk transfers.
+- This phase does not tune graceful degradation. It does not add read-ahead, cache-sized runs, or offset-value coding.
+- The witness fingerprint can collide. It is not a proof that two multisets are equal. The expected DISTINCT summary also treats two adjacent rows with the same fingerprint as one unique row, so a collision fails a correct result instead of accepting a wrong one. The Python oracle compares the full rows.
+- `COUNT`, `COUNT_DISTINCT`, `MergeJoinPlan`, and `FilterPlan` throw `PlanError`. They do not produce an empty result. `DISTINCT` on a key list that does not cover every column also throws, rather than deduplicating on the named columns only.
+- DISTINCT removes duplicates while producing the final ordered output. Intermediate runs still contain duplicates, so a run can be larger than the distinct result. The final pass keeps one extra row charged in the sort's ledger.
 - Fixed-length records are still one byte string compared with `memcmp`. TSV keys are the selected columns, NULL first, then raw string order.
 - Random generation is C `rand` after `srand`. Only the `unsigned int` seed is significant.
 - The Python oracle compares record bytes. It does not rebuild `rand()`, so generated runs are checked by repeating the same seed and by checking the statistics bound, while file runs are checked against `sorted()`.

@@ -1,0 +1,839 @@
+#include <dirent.h>
+#include <signal.h>
+#include <unistd.h>
+#include <new>
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+#include <sys/resource.h>
+
+#include <string>
+#include <vector>
+
+#include <MemHierarchy.h>
+#include "Record.h"
+#include "RunStore.h"
+#include "InStream.h"
+#include "Scan.h"
+#include "Sort.h"
+#include "Witness.h"
+
+// Independent new/new[] counter. AddressSanitizer replaces operator new, so
+// the counter is compiled out of sanitized builds and those runs report
+// alloc_tracked=0. The peak subtracts the SortIterator and ScanIterator
+// objects themselves. A peek leaves phase 0 and does not adopt: Scan may
+// hold only the next row, and only when that row's accounted size fits in
+// the room Sort offered. next() leaves phase 2 and adopts that row, including
+// one the sort has not committed yet. Bytes freed before the call returns
+// (the TSV line) stay with Scan. A witness clone is phase 3 and is not
+// adopted. malloc inside FILE is not an operator-new request.
+#if defined(__has_feature)
+#  if __has_feature(address_sanitizer)
+#    define CS764_NO_ALLOC_TRACK 1
+#  endif
+#endif
+#ifdef __SANITIZE_ADDRESS__
+#  define CS764_NO_ALLOC_TRACK 1
+#endif
+
+#ifndef CS764_NO_ALLOC_TRACK
+struct AllocSlot
+{
+	void * pointer;
+	size_t bytes;
+	int phase;
+};
+
+static AllocSlot * g_slots = NULL;
+static size_t g_slotCount = 0;
+static size_t g_slotCap = 0;
+static size_t g_sortLive = 0;
+static size_t g_sortPeak = 0;
+static int g_phase = 0;
+static bool g_tracking = false;
+
+extern "C" void (* cs764_alloc_phase_hook) (int);
+
+static void adoptChildAllocations ()
+{
+	for (size_t i = 0;  i < g_slotCount;  ++ i)
+	{
+		if (g_slots [i].phase != 1)
+			continue;
+		g_slots [i].phase = 0;
+		g_sortLive += g_slots [i].bytes;
+	}
+	if (g_sortLive > g_sortPeak)
+		g_sortPeak = g_sortLive;
+} // adoptChildAllocations
+
+extern "C" void cs764_note_alloc_phase (int const phase)
+{
+	if ( ! g_tracking)
+		return;
+	// 2 is next() returning the record Sort now owns. 0 is a peek: the
+	// child keeps any prefetch. 3 is a witness copy and is never adopted.
+	if (g_phase == 1  &&  phase == 2)
+		adoptChildAllocations ();
+	if (phase == 2)
+		g_phase = 0;
+	else
+		g_phase = phase;
+} // cs764_note_alloc_phase
+
+static void trackAdd (void * const pointer, size_t const bytes)
+{
+	if ( ! g_tracking  ||  pointer == NULL)
+		return;
+	if (g_slotCount == g_slotCap)
+	{
+		size_t const cap = (g_slotCap == 0) ? 1024 : g_slotCap * 2;
+		AllocSlot * const grown = (AllocSlot *) realloc (g_slots, cap * sizeof (AllocSlot));
+		if (grown == NULL)
+			return;
+		g_slots = grown;
+		g_slotCap = cap;
+	}
+	g_slots [g_slotCount].pointer = pointer;
+	g_slots [g_slotCount].bytes = bytes;
+	g_slots [g_slotCount].phase = g_phase;
+	++ g_slotCount;
+	if (g_phase != 0)
+		return;
+	g_sortLive += bytes;
+	if (g_sortLive > g_sortPeak)
+		g_sortPeak = g_sortLive;
+} // trackAdd
+
+static void trackRemove (void * const pointer)
+{
+	if ( ! g_tracking  ||  pointer == NULL)
+		return;
+	for (size_t i = 0;  i < g_slotCount;  ++ i)
+	{
+		if (g_slots [i].pointer != pointer)
+			continue;
+		if (g_slots [i].phase == 0)
+			g_sortLive -= g_slots [i].bytes;
+		g_slots [i] = g_slots [g_slotCount - 1];
+		-- g_slotCount;
+		return;
+	}
+} // trackRemove
+
+void * operator new (std::size_t bytes)
+{
+	if (bytes == 0)
+		bytes = 1;
+	void * const pointer = malloc (bytes);
+	if (pointer == NULL)
+		throw std::bad_alloc ();
+	trackAdd (pointer, bytes);
+	return pointer;
+} // operator new
+
+void * operator new [] (std::size_t bytes)
+{
+	return operator new (bytes);
+} // operator new[]
+
+void operator delete (void * const pointer) noexcept
+{
+	trackRemove (pointer);
+	free (pointer);
+} // operator delete
+
+void operator delete [] (void * const pointer) noexcept
+{
+	operator delete (pointer);
+} // operator delete[]
+
+void operator delete (void * const pointer, std::size_t) noexcept
+{
+	operator delete (pointer);
+} // operator delete
+
+void operator delete [] (void * const pointer, std::size_t) noexcept
+{
+	operator delete (pointer);
+} // operator delete[]
+
+static void allocStart ()
+{
+	g_tracking = true;
+	g_sortLive = 0;
+	g_sortPeak = 0;
+	g_slotCount = 0;
+	g_phase = 0;
+	cs764_alloc_phase_hook = cs764_note_alloc_phase;
+} // allocStart
+
+static int allocTracked ()
+{
+	return 1;
+} // allocTracked
+
+static unsigned long long allocWorkingPeak ()
+{
+	unsigned long long peak = (unsigned long long) g_sortPeak;
+	unsigned long long const iterators =
+			(unsigned long long) sizeof (SortIterator)
+			+ (unsigned long long) sizeof (ScanIterator);
+	g_tracking = false;
+	g_phase = 0;
+	cs764_alloc_phase_hook = NULL;
+	if (peak > iterators)
+		return peak - iterators;
+	return 0;
+} // allocWorkingPeak
+#else
+static void allocStart () {}
+static int allocTracked () { return 0; }
+static unsigned long long allocWorkingPeak () { return 0; }
+#endif
+
+static int tempDirs ()
+{
+	DIR * const dir = opendir ("/tmp");
+	if (dir == NULL)
+		return -1;
+	int count = 0;
+	while (dirent * ent = readdir (dir))
+	{
+		if (ent->d_type == DT_DIR
+				&& strncmp (ent->d_name, "cs764-exsort-", 13) == 0)
+			++ count;
+	}
+	closedir (dir);
+	return count;
+} // tempDirs
+
+static int fail (char const * const message)
+{
+	printf ("ERROR %s\n", message != NULL ? message : "failure");
+	printf ("TEMPS %d\n", tempDirs ());
+	fflush (stdout);
+	return 1;
+} // fail
+
+static std::vector<int> parseKeys (char const * const text)
+{
+	std::vector<int> keys;
+	if (text == NULL  ||  text [0] == '\0')
+		throw PlanError ("missing keys");
+	size_t start = 0;
+	for (size_t i = 0;  ;  ++ i)
+	{
+		bool const end = text [i] == '\0';
+		if ( ! end  &&  text [i] != ',')
+			continue;
+		if (i == start)
+			throw PlanError ("empty key");
+		int value = 0;
+		for (size_t j = start;  j < i;  ++ j)
+		{
+			if (text [j] < '0'  ||  text [j] > '9')
+				throw PlanError ("bad key");
+			value = value * 10 + (text [j] - '0');
+		}
+		keys.push_back (value);
+		if (end)
+			break;
+		start = i + 1;
+	}
+	return keys;
+} // parseKeys
+
+static void drainFixed (Iterator & it, char const * const outputPath)
+{
+	FILE * const out = fopen (outputPath, "wb");
+	if (out == NULL)
+		throw PlanError ("cannot write output file");
+	try
+	{
+		for (;;)
+		{
+			Record * const row = it.next ();
+			if (row == NULL)
+				break;
+			bool const ok = row->write (out);
+			delete row;
+			if ( ! ok)
+			{
+				fclose (out);
+				throw PlanError ("cannot write output file");
+			}
+		}
+		if (fclose (out) != 0)
+			throw PlanError ("cannot write output file");
+	}
+	catch (...)
+	{
+		throw;
+	}
+} // drainFixed
+
+static int sortFixed (char const * const input, char const * const output,
+		unsigned long const count, unsigned const size, bool const witness)
+{
+	int const liveBefore = Record::liveCount ();
+	int const tempsBefore = tempDirs ();
+	Plan * plan = NULL;
+	Iterator * it = NULL;
+	try
+	{
+		Plan * const scan = new ScanPlan ((RowCount) count, (RowSize) size, input);
+		if (witness)
+		{
+			plan = new WitnessPlan (new SortPlan (new WitnessPlan (scan)));
+			it = plan->init ();
+			drainFixed (* it, output);
+			WitnessPlan * const top = dynamic_cast <WitnessPlan *> (plan);
+			WitnessIterator * const topIt = dynamic_cast <WitnessIterator *> (it);
+			bool const verified = top != NULL  &&  top->sortVerified ()
+					&& topIt != NULL  &&  topIt->sortVerified ();
+			delete it;
+			it = NULL;
+			delete plan;
+			plan = NULL;
+			if ( ! verified)
+				return fail ("witness did not verify");
+			if (Record::liveCount () != liveBefore  ||  tempDirs () != tempsBefore)
+				return fail ("cleanup failed");
+			printf ("RESULT verified=1 temps=%d live=%d\n", tempDirs (),
+					Record::liveCount ());
+			fflush (stdout);
+			return 0;
+		}
+
+		plan = new SortPlan (scan);
+		allocStart ();
+		it = plan->init ();
+		SortIterator * const sort = dynamic_cast <SortIterator *> (it);
+		if (sort == NULL)
+			throw PlanError ("sort iterator missing");
+		drainFixed (* it, output);
+		unsigned long long runs = sort->initialRunCount ();
+		unsigned long long rounds = sort->mergeRoundCount ();
+		unsigned long long fan = sort->fanIn ();
+		unsigned long long fanLimit = sort->fanInLimit ();
+		unsigned long long wrote = sort->tempBytesWritten ();
+		unsigned long long read = sort->tempBytesRead ();
+		unsigned long long peak = sort->peakAccountedBytes ();
+		unsigned long long budget = sort->memoryBudget ();
+		unsigned long long runCmp = sort->runGenerationComparisons ();
+		unsigned long long mergeCmp = sort->mergeComparisons ();
+		unsigned long long inCount = sort->inputCount ();
+		unsigned long long outCount = sort->outputCount ();
+		int const tracked = allocTracked ();
+		unsigned long long const allocPeak = allocWorkingPeak ();
+		delete it;
+		it = NULL;
+		delete plan;
+		plan = NULL;
+		if (Record::liveCount () != liveBefore  ||  tempDirs () != tempsBefore)
+			return fail ("cleanup failed");
+		printf ("RESULT runs=%llu rounds=%llu fan_in=%llu fan_in_limit=%llu "
+				"write_bytes=%llu read_bytes=%llu peak=%llu budget=%llu "
+				"run_comparisons=%llu merge_comparisons=%llu input=%llu output=%llu "
+				"verified=0 temps=%d alloc_tracked=%d alloc_peak=%llu\n",
+				runs, rounds, fan, fanLimit, wrote, read, peak, budget,
+				runCmp, mergeCmp, inCount, outCount, tempDirs (),
+				tracked, allocPeak);
+		fflush (stdout);
+		return 0;
+	}
+	catch (PlanError const & error)
+	{
+		delete it;
+		delete plan;
+		if (Record::liveCount () != liveBefore)
+			return fail ("cleanup failed");
+		return fail (error.message ());
+	}
+} // sortFixed
+
+enum TsvQuery { TsvSort, TsvDistinct, TsvInStream };
+
+static int sortTsv (char const * const input, char const * const output,
+		char const * const keysText, TsvQuery const query,
+		bool const witness, bool const measure)
+{
+	int const liveBefore = Record::liveCount ();
+	int const tempsBefore = tempDirs ();
+	Plan * plan = NULL;
+	Iterator * it = NULL;
+	try
+	{
+		std::vector<int> const keys = parseKeys (keysText);
+		Plan * const scan = new ScanPlan (input);
+		if (query == TsvInStream)
+		{
+			Plan * const sorted = new WitnessPlan (new SortPlan (
+					new WitnessPlan (scan), keys));
+			Plan * const stream = new InStreamPlan (sorted, keys, DISTINCT);
+			plan = witness ? new WitnessPlan (stream) : stream;
+		}
+		else if (query == TsvDistinct)
+		{
+			if (witness)
+				plan = new WitnessPlan (new SortPlan (new WitnessPlan (scan), keys, DISTINCT));
+			else if (measure)
+				plan = new SortPlan (scan, keys, DISTINCT);
+			else
+				plan = new SortPlan (new WitnessPlan (scan), keys, DISTINCT);
+		}
+		else if (witness)
+			plan = new WitnessPlan (new SortPlan (new WitnessPlan (scan), keys));
+		else if (measure)
+			plan = new SortPlan (scan, keys);
+		else
+			plan = new SortPlan (new WitnessPlan (scan), keys);
+		// Plans exist before tracking starts, so their allocations are not
+		// part of the sort's working set. The measurement path has no
+		// witness: a witness keeps rows of its own after next() returns.
+		if (measure)
+			allocStart ();
+		it = plan->init ();
+		drainFixed (* it, output);
+		int verified = 0;
+		if (witness)
+		{
+			WitnessPlan * const top = dynamic_cast <WitnessPlan *> (plan);
+			WitnessIterator * const topIt = dynamic_cast <WitnessIterator *> (it);
+			verified = top != NULL  &&  top->sortVerified ()
+					&& topIt != NULL  &&  topIt->sortVerified ();
+			if ( ! verified)
+			{
+				delete it;
+				delete plan;
+				return fail ("witness did not verify");
+			}
+		}
+		SortIterator * sort = dynamic_cast <SortIterator *> (it);
+		InStreamIterator * stream = dynamic_cast <InStreamIterator *> (it);
+		if (witness)
+		{
+			WitnessIterator * const top = dynamic_cast <WitnessIterator *> (it);
+			if (top != NULL)
+			{
+				sort = dynamic_cast <SortIterator *> (top->input ());
+				stream = dynamic_cast <InStreamIterator *> (top->input ());
+			}
+		}
+		if (stream != NULL)
+		{
+			WitnessIterator * const mid = dynamic_cast <WitnessIterator *> (stream->input ());
+			if (mid != NULL)
+				sort = dynamic_cast <SortIterator *> (mid->input ());
+		}
+		if (sort == NULL)
+			throw PlanError ("sort iterator missing");
+		unsigned long long runs = 0, rounds = 0, fan = 0, fanLimit = 0;
+		unsigned long long wrote = 0, read = 0, peak = 0, budget = 0;
+		unsigned long long runCmp = 0, mergeCmp = 0, inCount = 0, outCount = 0;
+		if (sort != NULL)
+		{
+			runs = sort->initialRunCount ();
+			rounds = sort->mergeRoundCount ();
+			fan = sort->fanIn ();
+			fanLimit = sort->fanInLimit ();
+			wrote = sort->tempBytesWritten ();
+			read = sort->tempBytesRead ();
+			peak = sort->peakAccountedBytes ();
+			budget = sort->memoryBudget ();
+			runCmp = sort->runGenerationComparisons ();
+			mergeCmp = sort->mergeComparisons ();
+			inCount = sort->inputCount ();
+			outCount = sort->outputCount ();
+			if (stream != NULL)
+				outCount = stream->outputCount ();
+		}
+		int const tracked = measure ? allocTracked () : 0;
+		unsigned long long const allocPeak = measure ? allocWorkingPeak () : 0;
+		delete it;
+		it = NULL;
+		delete plan;
+		plan = NULL;
+		if (Record::liveCount () != liveBefore  ||  tempDirs () != tempsBefore)
+			return fail ("cleanup failed");
+		if (sort != NULL  &&  measure)
+			printf ("RESULT runs=%llu rounds=%llu fan_in=%llu fan_in_limit=%llu "
+					"write_bytes=%llu read_bytes=%llu peak=%llu budget=%llu "
+					"run_comparisons=%llu merge_comparisons=%llu input=%llu output=%llu "
+					"verified=%d temps=%d alloc_tracked=%d alloc_peak=%llu\n",
+					runs, rounds, fan, fanLimit, wrote, read, peak, budget,
+					runCmp, mergeCmp, inCount, outCount, verified, tempDirs (),
+					tracked, allocPeak);
+		else if (sort != NULL)
+			printf ("RESULT runs=%llu rounds=%llu fan_in=%llu fan_in_limit=%llu "
+					"write_bytes=%llu read_bytes=%llu peak=%llu budget=%llu "
+					"run_comparisons=%llu merge_comparisons=%llu input=%llu output=%llu "
+					"verified=%d temps=%d\n",
+					runs, rounds, fan, fanLimit, wrote, read, peak, budget,
+					runCmp, mergeCmp, inCount, outCount, verified, tempDirs ());
+		else
+			printf ("RESULT verified=%d temps=%d\n", verified, tempDirs ());
+		fflush (stdout);
+		return 0;
+	}
+	catch (PlanError const & error)
+	{
+		delete it;
+		delete plan;
+		if (Record::liveCount () != liveBefore)
+			return fail ("cleanup failed");
+		return fail (error.message ());
+	}
+} // sortTsv
+
+static int roundTrip ()
+{
+	char path [] = "/tmp/cs764-exsort-roundtrip-XXXXXX";
+	int const fd = mkstemp (path);
+	if (fd < 0)
+		return fail ("cannot create sort temporary directory");
+	close (fd);
+	try
+	{
+		{
+			RunWriter writer (path, false, 4, 1);
+			Record fixed (4);
+			memcpy (fixed.fixedData (), "abcd", 4);
+			writer.write (fixed);
+			Record fixed2 (4);
+			memcpy (fixed2.fixedData (), "wxyz", 4);
+			writer.write (fixed2);
+			writer.finish ();
+		}
+		{
+			RunReader reader (path);
+			Record * first = reader.next ();
+			Record * second = reader.next ();
+			Record * end = reader.next ();
+			bool ok = first != NULL  &&  second != NULL  &&  end == NULL
+					&& memcmp (first->fixedBytes (), "abcd", 4) == 0
+					&& memcmp (second->fixedBytes (), "wxyz", 4) == 0;
+			delete first;
+			delete second;
+			if ( ! ok)
+			{
+				unlink (path);
+				return fail ("fixed round trip mismatch");
+			}
+		}
+		unlink (path);
+
+		std::vector<TsvField> fields (3);
+		fields [0].null = true;
+		fields [1].null = false;
+		fields [1].text = "hi";
+		fields [2].null = false;
+		fields [2].text = std::string (40, 'Q');
+		{
+			RunWriter writer (path, true, 0, 3);
+			Record row (fields);
+			std::vector<TsvField> other (3);
+			other [0].null = false;
+			other [0].text = "a";
+			other [1].null = true;
+			other [2].null = false;
+			other [2].text = "z";
+			Record row2 (other);
+			writer.write (row);
+			writer.write (row2);
+			writer.finish ();
+		}
+		{
+			RunReader reader (path);
+			Record * first = reader.next ();
+			Record * second = reader.next ();
+			Record * end = reader.next ();
+			std::string encoded;
+			std::string expect;
+			Record original (fields);
+			original.encode (expect);
+			bool ok = first != NULL  &&  second != NULL  &&  end == NULL;
+			if (ok)
+			{
+				first->encode (encoded);
+				ok = encoded == expect  &&  second->tsvFields () [1].null
+						&& second->tsvFields () [0].text == "a";
+			}
+			delete first;
+			delete second;
+			unlink (path);
+			if ( ! ok)
+				return fail ("tsv round trip mismatch");
+		}
+		printf ("RESULT roundtrip=1 temps=%d\n", tempDirs ());
+		fflush (stdout);
+		return 0;
+	}
+	catch (PlanError const & error)
+	{
+		unlink (path);
+		return fail (error.message ());
+	}
+} // roundTrip
+
+static int corrupt ()
+{
+	char path [] = "/tmp/cs764-exsort-corrupt-XXXXXX";
+	int const fd = mkstemp (path);
+	if (fd < 0)
+		return fail ("cannot create sort temporary directory");
+	close (fd);
+	try
+	{
+		{
+			RunWriter writer (path, false, 3, 1);
+			Record row (3);
+			memcpy (row.fixedData (), "abc", 3);
+			writer.write (row);
+			writer.finish ();
+		}
+		FILE * const file = fopen (path, "ab");
+		if (file == NULL)
+			throw PlanError ("cannot write run");
+		if (ftruncate (fileno (file), 20) != 0)
+		{
+			fclose (file);
+			throw PlanError ("cannot write run");
+		}
+		fclose (file);
+		bool truncated = false;
+		try
+		{
+			RunReader reader (path);
+			Record * row = reader.next ();
+			delete row;
+		}
+		catch (PlanError const & error)
+		{
+			truncated = error.message () != NULL
+					&& (strstr (error.message (), "truncated") != NULL
+						|| strstr (error.message (), "corrupt") != NULL);
+		}
+		FILE * const magic = fopen (path, "r+b");
+		if (magic == NULL)
+			throw PlanError ("cannot write run");
+		if (fputc ('X', magic) == EOF)
+		{
+			fclose (magic);
+			throw PlanError ("cannot write run");
+		}
+		fclose (magic);
+		bool badMagic = false;
+		try
+		{
+			RunReader reader (path);
+			delete reader.next ();
+		}
+		catch (PlanError const & error)
+		{
+			badMagic = error.message () != NULL
+					&& strstr (error.message (), "corrupt") != NULL;
+		}
+		unlink (path);
+		if ( ! truncated  ||  ! badMagic)
+			return fail ("corrupt run was accepted");
+		printf ("RESULT corrupt=1 temps=%d\n", tempDirs ());
+		fflush (stdout);
+		return 0;
+	}
+	catch (PlanError const & error)
+	{
+		unlink (path);
+		return fail (error.message ());
+	}
+} // corrupt
+
+static int earlyStop (char const * const input, unsigned long const count,
+		unsigned const size)
+{
+	int const liveBefore = Record::liveCount ();
+	int const tempsBefore = tempDirs ();
+	Plan * plan = new SortPlan (new ScanPlan ((RowCount) count, (RowSize) size, input));
+	Iterator * it = NULL;
+	try
+	{
+		it = plan->init ();
+		int const during = tempDirs ();
+		Record * const row = it->next ();
+		delete row;
+		delete it;
+		it = NULL;
+		delete plan;
+		plan = NULL;
+		if (during <= tempsBefore)
+			return fail ("temporary run was not created");
+		if (tempDirs () != tempsBefore  ||  Record::liveCount () != liveBefore)
+			return fail ("cleanup failed");
+		printf ("RESULT early=1 temps=%d\n", tempDirs ());
+		fflush (stdout);
+		return 0;
+	}
+	catch (PlanError const & error)
+	{
+		delete it;
+		delete plan;
+		return fail (error.message ());
+	}
+} // earlyStop
+
+static int repeatAndInterleave (char const * const input, unsigned long const count,
+		unsigned const size)
+{
+	int const liveBefore = Record::liveCount ();
+	int const tempsBefore = tempDirs ();
+	Plan * const plan = new SortPlan (new ScanPlan ((RowCount) count,
+			(RowSize) size, input));
+	Iterator * first = NULL;
+	Iterator * second = NULL;
+	try
+	{
+		first = plan->init ();
+		delete first;
+		first = NULL;
+		first = plan->init ();
+		second = plan->init ();
+		for (;;)
+		{
+			Record * const left = first->next ();
+			Record * const right = second->next ();
+			if (left == NULL  &&  right == NULL)
+				break;
+			delete left;
+			delete right;
+		}
+		SortIterator * const older = dynamic_cast <SortIterator *> (first);
+		SortIterator * const newer = dynamic_cast <SortIterator *> (second);
+		bool const ok = older != NULL  &&  newer != NULL
+				&& older->inputCount () == count
+				&& newer->inputCount () == count
+				&& older->producedCount () == count
+				&& newer->producedCount () == count;
+		delete second;
+		delete first;
+		delete plan;
+		if ( ! ok  ||  tempDirs () != tempsBefore
+				||  Record::liveCount () != liveBefore)
+			return fail ("interleaved runs failed");
+		printf ("RESULT repeat=1 temps=%d\n", tempDirs ());
+		fflush (stdout);
+		return 0;
+	}
+	catch (PlanError const & error)
+	{
+		delete second;
+		delete first;
+		delete plan;
+		return fail (error.message ());
+	}
+} // repeatAndInterleave
+
+static int writeFail (char const * const input, unsigned long const count,
+		unsigned const size)
+{
+	signal (SIGXFSZ, SIG_IGN);
+	struct rlimit limit;
+	limit.rlim_cur = 0;
+	limit.rlim_max = 0;
+	if (setrlimit (RLIMIT_FSIZE, & limit) != 0)
+		return fail ("cannot set file size limit");
+	char const * const output = "/tmp/cs764-write-fail-out.txt";
+	int const status = sortFixed (input, output, count, size, false);
+	unlink (output);
+	return status;
+} // writeFail
+
+static int probe ()
+{
+	Record fixed (8);
+	std::vector<TsvField> fields (2);
+	fields [0].null = true;
+	fields [1].null = true;
+	Record nulls (fields);
+	printf ("PROBE budget=%llu page=%llu fixed8=%llu nulls=%llu record=%llu\n",
+			(unsigned long long) MEMORY_SIZE,
+			(unsigned long long) HDD_PAGE_SIZE,
+			(unsigned long long) fixed.accountedBytes (),
+			(unsigned long long) nulls.accountedBytes (),
+			(unsigned long long) sizeof (Record));
+	fflush (stdout);
+	return 0;
+} // probe
+
+int main (int argc, char * argv [])
+{
+	try
+	{
+		if (argc < 2)
+			return fail ("missing mode");
+		if (strcmp (argv [1], "probe") == 0)
+			return probe ();
+		if (strcmp (argv [1], "roundtrip") == 0)
+			return roundTrip ();
+		if (strcmp (argv [1], "corrupt") == 0)
+			return corrupt ();
+		if (strcmp (argv [1], "sort-fixed") == 0  &&  argc == 6)
+			return sortFixed (argv [2], argv [3],
+					strtoul (argv [4], NULL, 10),
+					(unsigned) strtoul (argv [5], NULL, 10), false);
+		if (strcmp (argv [1], "witness-fixed") == 0  &&  argc == 6)
+			return sortFixed (argv [2], argv [3],
+					strtoul (argv [4], NULL, 10),
+					(unsigned) strtoul (argv [5], NULL, 10), true);
+		if (strcmp (argv [1], "sort-tsv") == 0  &&  argc == 5)
+			return sortTsv (argv [2], argv [3], argv [4], TsvSort, false, false);
+		if (strcmp (argv [1], "sort-tsv-alloc") == 0  &&  argc == 5)
+			return sortTsv (argv [2], argv [3], argv [4], TsvSort, false, true);
+		if (strcmp (argv [1], "witness-tsv") == 0  &&  argc == 5)
+			return sortTsv (argv [2], argv [3], argv [4], TsvSort, true, false);
+		if (strcmp (argv [1], "sort-distinct") == 0  &&  argc == 5)
+			return sortTsv (argv [2], argv [3], argv [4], TsvDistinct, true, false);
+		if (strcmp (argv [1], "sort-distinct-alloc") == 0  &&  argc == 5)
+			return sortTsv (argv [2], argv [3], argv [4], TsvDistinct, false, true);
+		if (strcmp (argv [1], "instream-distinct") == 0  &&  argc == 5)
+			return sortTsv (argv [2], argv [3], argv [4], TsvInStream, true, false);
+		if (strcmp (argv [1], "early") == 0  &&  argc == 5)
+			return earlyStop (argv [2], strtoul (argv [3], NULL, 10),
+					(unsigned) strtoul (argv [4], NULL, 10));
+		if (strcmp (argv [1], "repeat") == 0  &&  argc == 5)
+			return repeatAndInterleave (argv [2], strtoul (argv [3], NULL, 10),
+					(unsigned) strtoul (argv [4], NULL, 10));
+		if (strcmp (argv [1], "write-fail") == 0  &&  argc == 5)
+			return writeFail (argv [2], strtoul (argv [3], NULL, 10),
+					(unsigned) strtoul (argv [4], NULL, 10));
+		if (strcmp (argv [1], "oversize") == 0  &&  argc == 3)
+		{
+			int const liveBefore = Record::liveCount ();
+			int const tempsBefore = tempDirs ();
+			Plan * plan = NULL;
+			Iterator * it = NULL;
+			try
+			{
+				unsigned const size = (unsigned) strtoul (argv [2], NULL, 10);
+				plan = new SortPlan (new ScanPlan (1, (RowSize) size, NULL));
+				it = plan->init ();
+				delete it;
+				delete plan;
+				return fail ("oversized record was accepted");
+			}
+			catch (PlanError const & error)
+			{
+				delete it;
+				delete plan;
+				if (Record::liveCount () != liveBefore  ||  tempDirs () != tempsBefore)
+					return fail ("cleanup failed");
+				return fail (error.message ());
+			}
+		}
+		return fail ("unknown mode");
+	}
+	catch (PlanError const & error)
+	{
+		return fail (error.message ());
+	}
+} // main

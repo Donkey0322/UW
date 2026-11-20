@@ -1,26 +1,26 @@
 #include <string.h>
 
 #include "Witness.h"
+
+// Defined in Sort.cpp. Null unless an allocation test is running.
+// Phase 3 is this witness's saved row. It is not the record handed to Sort.
+extern "C" void (* cs764_alloc_phase_hook) (int);
+
+static void witnessAllocPhase (int const phase)
+{
+	if (cs764_alloc_phase_hook != NULL)
+		cs764_alloc_phase_hook (phase);
+} // witnessAllocPhase
 #include "Sort.h"
 
-static void mixRow (Record const & row, uint64_t & sum1, uint64_t & sum2)
+void witnessMixRow (Record const & row, uint64_t & sum1, uint64_t & sum2)
 {
-	std::string bytes;
-	row.encode (bytes);
-
-	uint64_t first = 14695981039346656037ull;
-	uint64_t second = 0x6c62272e07bb0142ull;
-	for (size_t i = 0;  i < bytes.size ();  ++ i)
-	{
-		unsigned char const byte = (unsigned char) bytes [i];
-		first ^= (uint64_t) byte;
-		first *= 1099511628211ull;
-		second ^= (uint64_t) byte;
-		second *= 0x100000001b3ull;
-	}
-	sum1 += first;
-	sum2 += second;
-} // mixRow
+	uint64_t hash1 = 0;
+	uint64_t hash2 = 0;
+	row.fingerprint (hash1, hash2);
+	sum1 += hash1;
+	sum2 += hash2;
+} // witnessMixRow
 
 WitnessPlan::WitnessPlan (Plan * const input)
 	: _input (input), _epoch (0), _sortVerified (false)
@@ -51,7 +51,7 @@ Iterator * WitnessPlan::init () const
 
 WitnessIterator::WitnessIterator (WitnessPlan const * const plan, int const epoch)
 	: _plan (plan), _epoch (epoch), _input (plan->_input->init ()),
-	  _inputRun (NULL), _checking (false), _wholeRecord (false),
+	  _inputRun (NULL), _checking (false), _distinct (false), _wholeRecord (false),
 	  _previous (NULL), _verified (false), _failed (false)
 {
 	TRACE (false);
@@ -62,12 +62,14 @@ WitnessIterator::WitnessIterator (WitnessPlan const * const plan, int const epoc
 		return;
 
 	_checking = true;
+	_distinct = op->removesDuplicates ();
 	_wholeRecord = op->sortsWholeRecord ();
 	_keys = op->sortedKeys ();
-	// The child sort already drained its input witness and kept that run.
-	SortIterator const * const sort = dynamic_cast <SortIterator const *> (_input);
-	if (sort != NULL)
-		_inputRun = sort->inputSummary ();
+	// A sort has already drained its input witness. InStream fills the
+	// pointer only when its own input reaches EOF, so verify () reads it again.
+	DistinctCheck const * const check = dynamic_cast <DistinctCheck const *> (_input);
+	if (check != NULL)
+		_inputRun = check->inputSummary ();
 } // WitnessIterator::WitnessIterator
 
 WitnessIterator::~WitnessIterator ()
@@ -85,9 +87,17 @@ WitnessRun * WitnessIterator::releaseRun ()
 
 void WitnessIterator::addEmitted (Record const & row)
 {
-	mixRow (row, _run.sum1, _run.sum2);
+	witnessMixRow (row, _run.sum1, _run.sum2);
 	++ _run.count;
 } // WitnessIterator::addEmitted
+
+static bool runsMatch (WitnessRun const * const left, WitnessRun const * const right)
+{
+	return left != NULL  &&  right != NULL
+			&&  left->count == right->count
+			&&  left->sum1 == right->sum1
+			&&  left->sum2 == right->sum2;
+} // runsMatch
 
 void WitnessIterator::verify ()
 {
@@ -95,14 +105,41 @@ void WitnessIterator::verify ()
 		return;
 	if (_failed)
 		throw PlanError ("witness: sort check failed");
-	// Incomplete covers a nested witness that threw before EOF, and a sort
-	// whose input was not a witness at all.
-	if (_inputRun == NULL  ||  ! _inputRun->complete  ||  _inputRun->failed)
-		throw PlanError ("witness: input summary is incomplete");
-	if (_inputRun->count != _run.count)
-		throw PlanError ("witness: row count changed");
-	if (_inputRun->sum1 != _run.sum1  ||  _inputRun->sum2 != _run.sum2)
-		throw PlanError ("witness: row contents changed");
+	DistinctCheck const * const check = dynamic_cast <DistinctCheck const *> (_input);
+	WitnessRun const * const inputRun = (check != NULL) ? check->inputSummary () : _inputRun;
+	if (_distinct)
+	{
+		// The ordered stream, duplicates included, still has to be the input
+		// multiset. The unique summary was counted from that same stream.
+		WitnessRun const * const sorted = (check != NULL) ? check->sortedSummary () : NULL;
+		WitnessRun const * const expected = (check != NULL) ? check->distinctSummary () : NULL;
+		if (inputRun == NULL  ||  ! inputRun->complete  ||  inputRun->failed
+				||  sorted == NULL  ||  ! sorted->complete  ||  sorted->failed)
+			throw PlanError ("witness: input summary is incomplete");
+		if (inputRun->count != sorted->count)
+			throw PlanError ("witness: row count changed");
+		if (inputRun->sum1 != sorted->sum1  ||  inputRun->sum2 != sorted->sum2)
+			throw PlanError ("witness: row contents changed");
+		if (expected == NULL  ||  ! expected->complete  ||  expected->failed)
+			throw PlanError ("witness: distinct summary is incomplete");
+		if (expected->count != _run.count)
+			throw PlanError ("witness: distinct row count changed");
+		if (expected->sum1 != _run.sum1  ||  expected->sum2 != _run.sum2)
+			throw PlanError ("witness: distinct contents changed");
+	}
+	else
+	{
+		// Incomplete covers a nested witness that threw before EOF, and a sort
+		// whose input was not a witness at all.
+		if (inputRun == NULL  ||  ! inputRun->complete  ||  inputRun->failed)
+			throw PlanError ("witness: input summary is incomplete");
+		if ( ! runsMatch (inputRun, & _run))
+		{
+			if (inputRun->count != _run.count)
+				throw PlanError ("witness: row count changed");
+			throw PlanError ("witness: row contents changed");
+		}
+	}
 
 	_verified = true;
 	// Only the newest init of this plan. An older iterator must not mark
@@ -152,13 +189,29 @@ Record * WitnessIterator::next ()
 		{
 			std::vector<int> const * const keys = _wholeRecord ? NULL : & _keys;
 			// compareKeys does not touch SortIterator's counters.
-			if (_previous->compareKeys (* row, keys, NULL) > 0)
+			int const cmp = _previous->compareKeys (* row, keys, NULL);
+			if (cmp > 0)
 				throw PlanError ("witness: rows out of order");
+			if (_distinct  &&  cmp == 0)
+				throw PlanError ("witness: duplicate row");
 		}
 		addEmitted (* row);
 		if (_checking)
 		{
-			Record * const kept = row->clone ();
+			// The clone outlives this call. Keep it out of the sort's phase
+			// so a later adopt does not treat it as the pending record.
+			witnessAllocPhase (3);
+			Record * kept = NULL;
+			try
+			{
+				kept = row->clone ();
+			}
+			catch (...)
+			{
+				witnessAllocPhase (1);
+				throw;
+			}
+			witnessAllocPhase (1);
 			delete _previous;
 			_previous = kept;
 		}
@@ -173,3 +226,14 @@ Record * WitnessIterator::next ()
 	}
 	return row;
 } // WitnessIterator::next
+
+InputPeek WitnessIterator::peekNext (uint64_t const room)
+{
+	return _input->peekNext (room);
+} // WitnessIterator::peekNext
+
+bool WitnessIterator::forEachRemainingSize (bool (* accept) (uint64_t bytes, void * arg),
+		void * arg)
+{
+	return _input->forEachRemainingSize (accept, arg);
+} // WitnessIterator::forEachRemainingSize

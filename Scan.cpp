@@ -1,6 +1,7 @@
 #include <stdio.h>
 #include <string.h>
 #include <sys/stat.h>
+#include <utility>
 
 #include "Scan.h"
 
@@ -117,6 +118,132 @@ static bool splitFields (std::string const & line, std::vector<TsvField> & field
 	return true;
 } // splitFields
 
+struct TsvMeasure
+{
+	bool any;
+	bool ioError;
+	bool format;
+	bool columnMismatch;
+	int found;
+	uint64_t bytes;
+	char detail [64];
+}; // struct TsvMeasure
+
+// Count the next data line without retaining it. CR, LF and CRLF end the line.
+// Field lengths match the row Scan builds: \N is null, and each other field
+// is a string constructed from exactly those characters.
+static void measureTsvLine (FILE * const file, int const expect, TsvMeasure & out)
+{
+	out.any = false;
+	out.ioError = false;
+	out.format = false;
+	out.columnMismatch = false;
+	out.found = 0;
+	out.bytes = 0;
+	out.detail [0] = '\0';
+
+	std::vector<size_t> lengths;
+	std::vector<unsigned char> nulls;
+	if (expect > 0)
+	{
+		lengths.reserve ((size_t) expect);
+		nulls.reserve ((size_t) expect);
+	}
+
+	bool any = false;
+	size_t fieldLen = 0;
+	char first [2];
+	first [0] = 0;
+	first [1] = 0;
+	int fields = 0;
+	bool sawEmpty = false;
+
+	for (;;)
+	{
+		int const c = fgetc (file);
+		bool end = false;
+		if (c == EOF)
+		{
+			if (ferror (file))
+			{
+				out.ioError = true;
+				return;
+			}
+			if ( ! any)
+				return;
+			end = true;
+		}
+		else
+		{
+			any = true;
+			if (c == '\n')
+				end = true;
+			else if (c == '\r')
+			{
+				int const next = fgetc (file);
+				if (next != '\n'  &&  next != EOF)
+					ungetc (next, file);
+				else if (next == EOF  &&  ferror (file))
+				{
+					out.ioError = true;
+					return;
+				}
+				end = true;
+			}
+		}
+		if (end  ||  c == '\t')
+		{
+			if (fieldLen == 0)
+			{
+				sawEmpty = true;
+				out.any = true;
+				out.format = true;
+				out.found = fields;
+				snprintf (out.detail, sizeof out.detail, "empty field");
+				return;
+			}
+			if (fields < expect)
+			{
+				bool const isNull = fieldLen == 2  &&  first [0] == '\\'  &&  first [1] == 'N';
+				lengths.push_back (isNull ? 0 : fieldLen);
+				nulls.push_back (isNull ? 1 : 0);
+			}
+			++ fields;
+			fieldLen = 0;
+			first [0] = 0;
+			first [1] = 0;
+			if (end)
+				break;
+			continue;
+		}
+		if (fieldLen < 2)
+			first [fieldLen] = (char) c;
+		if (fieldLen == ~(size_t) 0)
+		{
+			out.any = true;
+			out.format = true;
+			out.found = fields;
+			snprintf (out.detail, sizeof out.detail, "field too long");
+			return;
+		}
+		++ fieldLen;
+	}
+
+	out.any = true;
+	out.found = fields;
+	if (sawEmpty)
+		return;
+	if (fields != expect)
+	{
+		out.format = true;
+		out.columnMismatch = true;
+		return;
+	}
+	out.bytes = Record::plannedTsvBytes ((size_t) fields,
+			lengths.empty () ? NULL : & lengths [0],
+			nulls.empty () ? NULL : & nulls [0]);
+} // measureTsvLine
+
 static int readHeader (char const * const path)
 {
 	if (path == NULL  ||  path [0] == '\0'  ||  ! isRegularFile (path))
@@ -177,7 +304,8 @@ Iterator * ScanPlan::init () const
 } // ScanPlan::init
 
 ScanIterator::ScanIterator (ScanPlan const * const plan) :
-	_plan (plan), _count (0), _input (NULL), _line (0)
+	_plan (plan), _count (0), _input (NULL), _line (0),
+	_pending (NULL), _eof (false), _sized (false), _sizedBytes (0), _sizedPos (-1)
 {
 	TRACE (false);
 	if (_plan->_kind == ScanGenerate)
@@ -208,13 +336,243 @@ ScanIterator::ScanIterator (ScanPlan const * const plan) :
 ScanIterator::~ScanIterator ()
 {
 	TRACE (false);
+	delete _pending;
+	_pending = NULL;
 	if (_input != NULL)  fclose (_input);
 	traceprintf ("produced %lu rows\n", (unsigned long) _count);
 } // ScanIterator::~ScanIterator
 
+void ScanIterator::forgetSized ()
+{
+	_sized = false;
+	_sizedBytes = 0;
+	_sizedPos = -1;
+} // ScanIterator::forgetSized
+
+Record * ScanIterator::buildTsv (std::string const & line)
+{
+	std::vector<TsvField> fields;
+	if (_plan->_columns > 0)
+		fields.reserve ((size_t) _plan->_columns);
+	size_t start = 0;
+	for (size_t i = 0;  i <= line.size ();  ++ i)
+	{
+		bool const boundary = (i == line.size ())  ||  (line [i] == '\t');
+		if ( ! boundary)
+			continue;
+		size_t const len = i - start;
+		if (len == 0)
+		{
+			char message [160];
+			snprintf (message, sizeof message, "line %lu: empty field", _line);
+			throw tsvError (message);
+		}
+		TsvField field;
+		field.null = false;
+		if (len == 2  &&  line [start] == '\\'  &&  line [start + 1] == 'N')
+			field.null = true;
+		else
+			field.text = std::string (line.data () + start, len);
+		fields.push_back (std::move (field));
+		start = i + 1;
+	}
+	if ((int) fields.size () != _plan->_columns)
+	{
+		char message [160];
+		snprintf (message, sizeof message, "line %lu: expected %d columns, found %d",
+				_line, _plan->_columns, (int) fields.size ());
+		throw tsvError (message);
+	}
+	return new Record (std::move (fields));
+} // ScanIterator::buildTsv
+
+InputPeek ScanIterator::peekTsv (uint64_t const room)
+{
+	if (_pending != NULL)
+		return InputPeek::known ((uint64_t) _pending->accountedBytes ());
+	if (_eof)
+		return InputPeek::eof ();
+	if (_input == NULL)
+		return InputPeek::eof ();
+
+	if ( ! _sized)
+	{
+		long const pos = ftell (_input);
+		if (pos < 0)
+			return InputPeek::unknown ();
+		TsvMeasure measured;
+		measureTsvLine (_input, _plan->_columns, measured);
+		if (measured.ioError)
+			throw inputError (_plan->_path.c_str ());
+		if ( ! measured.any)
+		{
+			_eof = true;
+			return InputPeek::eof ();
+		}
+		if (measured.format)
+		{
+			++ _line;
+			char message [160];
+			if (measured.columnMismatch)
+				snprintf (message, sizeof message, "line %lu: expected %d columns, found %d",
+						_line, _plan->_columns, measured.found);
+			else
+				snprintf (message, sizeof message, "line %lu: %s", _line, measured.detail);
+			throw tsvError (message);
+		}
+		if (fseek (_input, pos, SEEK_SET) != 0)
+			throw inputError (_plan->_path.c_str ());
+		_sized = true;
+		_sizedPos = pos;
+		_sizedBytes = measured.bytes;
+	}
+
+	// The size is known either way. Retain the row only when it fits in the
+	// room the sort can charge. A larger row stays on disk until the batch
+	// has been spilled and a later peek offers more room.
+	if (_sizedBytes > room)
+		return InputPeek::known (_sizedBytes);
+
+	long const pos = _sizedPos;
+	forgetSized ();
+	std::string line;
+	bool error = false;
+	if ( ! readLine (_input, line, error))
+	{
+		std::string trash;
+		line.swap (trash);
+		if (error)
+			throw inputError (_plan->_path.c_str ());
+		_eof = true;
+		return InputPeek::eof ();
+	}
+	++ _line;
+	Record * row = NULL;
+	try
+	{
+		row = buildTsv (line);
+	}
+	catch (...)
+	{
+		std::string trash;
+		line.swap (trash);
+		throw;
+	}
+	{
+		std::string trash;
+		line.swap (trash);
+	}
+	uint64_t const actual = (uint64_t) row->accountedBytes ();
+	if (actual > room)
+	{
+		delete row;
+		-- _line;
+		if (fseek (_input, pos, SEEK_SET) != 0)
+			throw inputError (_plan->_path.c_str ());
+		_sized = true;
+		_sizedPos = pos;
+		_sizedBytes = actual;
+		return InputPeek::known (actual);
+	}
+	_pending = row;
+	return InputPeek::known (actual);
+} // ScanIterator::peekTsv
+
+InputPeek ScanIterator::peekNext (uint64_t const room)
+{
+	if (_plan->_kind != ScanTsv)
+	{
+		if (_count >= _plan->_count)
+			return InputPeek::eof ();
+		uint64_t const bytes = (uint64_t) sizeof (Record) + (uint64_t) _plan->_size;
+		return InputPeek::known (bytes);
+	}
+	return peekTsv (room);
+} // ScanIterator::peekNext
+
+bool ScanIterator::forEachRemainingSize (bool (* accept) (uint64_t bytes, void * arg),
+		void * arg)
+{
+	if (_plan->_kind != ScanTsv  ||  _input == NULL  ||  accept == NULL)
+		return false;
+	if (_eof)
+		return true;
+
+	// The pending row is already parsed and the file sits after it. A sized
+	// row is still at _sizedPos, and its bytes are known. Either way the
+	// characters are not copied again. The position is restored before return.
+	long const savedPos = ftell (_input);
+	if (savedPos < 0)
+		return false;
+	bool const hadSized = _sized;
+	uint64_t const sizedBytes = _sizedBytes;
+	long const sizedPos = _sizedPos;
+	bool failed = false;
+	try
+	{
+		bool go = true;
+		if (_pending != NULL)
+			go = accept ((uint64_t) _pending->accountedBytes (), arg);
+		else if (_sized)
+		{
+			go = accept (_sizedBytes, arg);
+			if (go)
+			{
+				TsvMeasure skip;
+				measureTsvLine (_input, _plan->_columns, skip);
+				if (skip.ioError)
+					throw inputError (_plan->_path.c_str ());
+				if ( ! skip.any  ||  skip.format)
+					failed = true;
+			}
+		}
+		while (go  &&  ! failed)
+		{
+			TsvMeasure measured;
+			measureTsvLine (_input, _plan->_columns, measured);
+			if (measured.ioError)
+				throw inputError (_plan->_path.c_str ());
+			if ( ! measured.any)
+				break;
+			if (measured.format)
+			{
+				failed = true;
+				break;
+			}
+			go = accept (measured.bytes, arg);
+		}
+	}
+	catch (...)
+	{
+		fseek (_input, savedPos, SEEK_SET);
+		_sized = hadSized;
+		_sizedBytes = sizedBytes;
+		_sizedPos = sizedPos;
+		throw;
+	}
+	if (fseek (_input, savedPos, SEEK_SET) != 0)
+		throw inputError (_plan->_path.c_str ());
+	_sized = hadSized;
+	_sizedBytes = sizedBytes;
+	_sizedPos = sizedPos;
+	return ! failed;
+} // ScanIterator::forEachRemainingSize
+
 Record * ScanIterator::next ()
 {
 	TRACE (false);
+
+	if (_plan->_kind == ScanTsv  &&  _pending != NULL)
+	{
+		Record * const row = _pending;
+		_pending = NULL;
+		++ _count;
+		return row;
+	}
+	if (_plan->_kind == ScanTsv  &&  _eof)
+		return NULL;
+	if (_plan->_kind == ScanTsv)
+		forgetSized ();
 
 	if (_plan->_kind != ScanTsv  &&  _count >= _plan->_count)
 		return NULL;

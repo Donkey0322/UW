@@ -28,6 +28,7 @@ class Record
 public:
 	explicit Record (RowSize const size);
 	explicit Record (std::vector<TsvField> const & fields);
+	explicit Record (std::vector<TsvField> && fields);
 	~Record ();
 
 	void fillRandom ();                        // fixed records only: letters a-z
@@ -39,11 +40,38 @@ public:
 	bool write (FILE * const file) const;      // false if fwrite/fputc/ferror fails
 	ReadStatus read (FILE * const file);       // fixed records; ReadEof is clean EOF
 	RowSize size () const { return _size; }    // payload bytes, not a TSV header
+	// Bytes operator new/new[] request for this record: the Record object, a
+	// fixed record's byte array, the TSV field-vector buffer, and each string
+	// that is actually on the heap (capacity + 1). Bytes stored inside a
+	// short string are already inside the field object and are not added
+	// again. Allocator headers are not included. An all-NULL row still costs
+	// the object and its field objects.
+	size_t accountedBytes () const;
+	// Upper bound for a TSV row whose field vector is reserved to exactly
+	// `columns` and whose non-null strings are constructed from exactly
+	// those lengths. A null column adds only its field object. This is the
+	// size Scan reports before it builds that row. ~(uint64_t)0 means the
+	// bound overflowed.
+	static uint64_t plannedTsvBytes (size_t const columns, size_t const * const lengths,
+			unsigned char const * const nulls);
 	bool isTsv () const { return _tsv; }
+	byte const * fixedBytes () const { return _data; }
+	byte * fixedData () { return _data; }
+	std::vector<TsvField> const & tsvFields () const { return _fields; }
 	int columns () const;
 	Record * clone () const;
 	void encode (std::string & out) const;     // full row, including nulls and lengths
+	// Same bytes as encode(), folded into two hashes. Does not build that string.
+	void fingerprint (uint64_t & hash1, uint64_t & hash2) const;
 	void setFieldText (int const column, char const * const text);
+
+	// Test hook. 0 disarms it. Summary and clone throw bad_alloc before
+	// they allocate, so a caller can prove the record it already holds is freed.
+	static int const AllocFailNone = 0;
+	static int const AllocFailSummary = 1;
+	static int const AllocFailClone = 2;
+	static void armAllocFail (int const site);
+	static void failArmedAlloc (int const site);
 
 	static int liveCount ();
 	static size_t payloadAllocationCount ();   // fixed new byte[size] only
@@ -54,6 +82,8 @@ private:
 
 	int compareFixed (Record const & other) const;
 	int compareField (int const column, Record const & other) const;
+	template <typename Sink>
+	void feedEncoded (Sink & sink) const;
 
 	RowSize _size;
 	byte * const _data;                        // NULL for a TSV row

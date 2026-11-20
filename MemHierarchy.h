@@ -19,6 +19,10 @@
 
 // ---- HDD --------------------------------------------------------
 #define HDD_SIZE        0UL                 // 0 means unlimited
-#define HDD_PAGE_SIZE   NONE                // bytes, to be chosen
+// One transfer should be large enough that moving the page takes about as
+// long as one seek. latency * bandwidth is 0.005 s * 100 MB/s = 500 KB.
+// A smaller page waits on more seeks. A larger page transfers longer and
+// occupies more of the sort's working memory, because each open run has one.
+#define HDD_PAGE_SIZE   ((unsigned long) ((HDD_LATENCY * HDD_BANDWIDTH) + 0.5))
 #define HDD_LATENCY     0.005               // 5 ms
 #define HDD_BANDWIDTH   100000000.0         // 100 MB/s

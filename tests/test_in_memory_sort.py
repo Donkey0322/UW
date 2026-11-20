@@ -20,7 +20,7 @@ import tempfile
 
 BINARY = os.path.abspath(sys.argv[1] if len(sys.argv) > 1 else "Test.exe")
 
-# MemHierarchy.h: MEMORY_SIZE is 100000000 and counts payloads only.
+# MemHierarchy.h: one sort's accounted working memory is 100000000 bytes.
 MEMORY_SIZE = 100000000
 
 STAT_RE = re.compile(

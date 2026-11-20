@@ -25,6 +25,20 @@ Iterator::~Iterator ()
 	TRACE (false);
 } // Iterator::~Iterator
 
+InputPeek Iterator::peekNext (uint64_t const room)
+{
+	(void) room;
+	return InputPeek::unknown ();
+} // Iterator::peekNext
+
+bool Iterator::forEachRemainingSize (bool (* accept) (uint64_t bytes, void * arg),
+		void * arg)
+{
+	(void) accept;
+	(void) arg;
+	return false;
+} // Iterator::forEachRemainingSize
+
 void Iterator::commit ()
 {
 } // Iterator::commit

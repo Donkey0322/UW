@@ -1,6 +1,7 @@
 #pragma once
 
 #include <string>
+#include <vector>
 
 #include "Iterator.h"
 
@@ -38,9 +39,27 @@ public:
 	ScanIterator (ScanPlan const * const plan);
 	~ScanIterator ();
 	Record * next ();
+	// Fixed rows report sizeof(Record)+width. A TSV file reports the next
+	// row's planned accounted size, or Eof. At most one row is retained, and
+	// only when that size fits in room. The batch stays in the sort.
+	InputPeek peekNext (uint64_t const room);
+	bool forEachRemainingSize (bool (* accept) (uint64_t bytes, void * arg),
+			void * arg);
 private:
+	InputPeek peekTsv (uint64_t const room);
+	Record * buildTsv (std::string const & line);
+	void forgetSized ();
+
 	ScanPlan const * const _plan;
 	RowCount _count;
 	FILE * _input;  // NULL when generating
 	unsigned long _line;
+	// One prefetched TSV row. It belongs to this scan until next() returns it.
+	Record * _pending;
+	bool _eof;
+	// File is positioned at a data line whose planned size is _sizedBytes.
+	// The characters are not retained.
+	bool _sized;
+	uint64_t _sizedBytes;
+	long _sizedPos;
 }; // class ScanIterator

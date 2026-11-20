@@ -50,8 +50,9 @@ static void usage (FILE * const out)
 			"The same --seed and generation parameters reproduce the same records.\n"
 			"Diagnostics go to stderr. The output file contains only records.\n"
 			"\n"
-			"MEMORY_SIZE in MemHierarchy.h limits the sum of record payloads for\n"
-			"the in-memory sort. It does not limit total process memory.\n");
+			"MEMORY_SIZE in MemHierarchy.h is the accounted working memory of one\n"
+			"sort, not the whole process. A record that does not fit fails.\n"
+			"Larger input is sorted through temporary runs on disk.\n");
 } // usage
 
 static int fail (char const * const message)
