@@ -4,7 +4,7 @@
 #SBATCH -c 1
 #SBATCH --gpus-per-task=1
 #SBATCH --mem=16G
-#SBATCH -t 0-01:00:00
+#SBATCH -t 0-00:45:00
 #SBATCH -J task1
 #SBATCH -o output/task1-%j.out
 #SBATCH -e output/task1-%j.err
