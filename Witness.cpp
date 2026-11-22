@@ -62,11 +62,17 @@ Iterator * WitnessPlan::init () const
 WitnessIterator::WitnessIterator (WitnessPlan const * const plan, int const epoch)
 	: _plan (plan), _epoch (epoch), _input (plan->_input->init ()),
 	  _fold1 (0), _fold2 (0),
-	  _inputRun (NULL), _checking (false), _distinct (false), _aggregate (false),
-	  _wholeRecord (false),
+	  _inputRun (NULL), _join (NULL), _checking (false), _distinct (false),
+	  _aggregate (false), _wholeRecord (false),
 	  _previous (NULL), _verified (false), _failed (false)
 {
 	TRACE (false);
+
+	// A join is not a sort. This has to run before the sort early-return.
+	// EOF alone does not verify it, and its output is not the input multiset.
+	_join = dynamic_cast <JoinCheck const *> (_input);
+	if (_join != NULL)
+		_checking = true;
 
 	WitnessedOperator const * const op =
 			dynamic_cast <WitnessedOperator const *> (plan->_input);
@@ -107,6 +113,21 @@ void WitnessIterator::addEmitted (Record const & row)
 		uint64_t hash2 = 0;
 		row.fingerprint (hash1, hash2);
 		witnessAccumulate (_fold1, _fold2, hash1, hash2);
+	}
+	if (_join != NULL)
+	{
+		int const leftCols = _join->joinLeftColumns ();
+		int const rightCols = row.columns () - leftCols;
+		uint64_t left1 = 0;
+		uint64_t left2 = 0;
+		uint64_t right1 = 0;
+		uint64_t right2 = 0;
+		row.fingerprintRange (0, leftCols, left1, left2);
+		row.fingerprintRange (leftCols, rightCols, right1, right2);
+		// Sum of per-pair products. For one key this equals
+		// (sum of left hashes) * (sum of right hashes).
+		_fold1 += left1 * right1;
+		_fold2 += left2 * right2;
 	}
 	++ _run.count;
 } // WitnessIterator::addEmitted
@@ -167,6 +188,18 @@ void WitnessIterator::verify ()
 		if (expected->sum1 != _fold1  ||  expected->sum2 != _fold2)
 			throw PlanError ("witness: aggregate contents changed");
 	}
+	else if (_join != NULL)
+	{
+		// Pair fingerprints, not the sort multiset. The expected side was
+		// sealed from the two inputs. This side folded the emitted rows.
+		WitnessRun const * const expected = _join->expectedPairs ();
+		if (expected == NULL  ||  ! expected->complete  ||  expected->failed)
+			throw PlanError ("witness: join summary is incomplete");
+		if (expected->count != _run.count)
+			throw PlanError ("witness: join row count changed");
+		if (expected->sum1 != _fold1  ||  expected->sum2 != _fold2)
+			throw PlanError ("witness: join contents changed");
+	}
 	else
 	{
 		// Incomplete covers a nested witness that threw before EOF, and a sort
@@ -225,7 +258,7 @@ Record * WitnessIterator::next ()
 
 	try
 	{
-		if (_checking  &&  _previous != NULL)
+		if (_checking  &&  _join == NULL  &&  _previous != NULL)
 		{
 			std::vector<int> const * const keys = _wholeRecord ? NULL : & _keys;
 			// compareKeys does not touch SortIterator's counters.
@@ -238,7 +271,7 @@ Record * WitnessIterator::next ()
 				throw PlanError ("witness: duplicate group");
 		}
 		addEmitted (* row);
-		if (_checking)
+		if (_checking  &&  _join == NULL)
 		{
 			// The clone outlives this call. Keep it out of the sort's phase
 			// so a later adopt does not treat it as the pending record.

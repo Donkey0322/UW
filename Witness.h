@@ -53,6 +53,18 @@ public:
 	virtual WitnessRun const * aggregateSummary () const { return NULL; }
 }; // class DistinctCheck
 
+// What MergeJoin shows the witness wrapped around its output.
+// expectedPairs is the cartesian product of the raw sorted inputs:
+// for each non-NULL key, (sum of left-row hashes) * (sum of right-row hashes).
+// It is not copied from the rows the reducer chose to emit.
+class JoinCheck
+{
+public:
+	virtual ~JoinCheck () {}
+	virtual int joinLeftColumns () const = 0;
+	virtual WitnessRun const * expectedPairs () const = 0;
+}; // class JoinCheck
+
 // Adds Record::fingerprint to the sums. The fingerprint is the encoded row
 // (kind, column count, NULL tags, lengths, bytes) and does not allocate a
 // copy of that encoding.
@@ -110,6 +122,7 @@ private:
 	uint64_t _fold1;
 	uint64_t _fold2;
 	WitnessRun const * _inputRun;
+	JoinCheck const * _join;
 	bool _checking;
 	bool _distinct;
 	bool _aggregate;

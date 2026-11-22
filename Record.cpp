@@ -206,6 +206,31 @@ size_t Record::accountedBytes () const
 	return bytes;
 } // Record::accountedBytes
 
+void Record::visitAllocations (void (* const visit) (void * pointer, void * arg),
+		void * const arg) const
+{
+	if (visit == NULL)
+		return;
+	visit (const_cast <Record *> (this), arg);
+	if (_data != NULL)
+		visit (_data, arg);
+	if ( ! _tsv)
+		return;
+	if (_fields.capacity () > 0  &&  _fields.data () != NULL)
+		visit (const_cast <TsvField *> (_fields.data ()), arg);
+	for (size_t i = 0;  i < _fields.size ();  ++ i)
+	{
+		if (_fields [i].null)
+			continue;
+		std::string const & text = _fields [i].text;
+		char const * const data = text.data ();
+		char const * const object = reinterpret_cast <char const *> (& text);
+		if (data >= object  &&  data < object + sizeof text)
+			continue;
+		visit (const_cast <char *> (data), arg);
+	}
+} // Record::visitAllocations
+
 Record * Record::clone () const
 {
 	failArmedAlloc (AllocFailClone);
@@ -470,6 +495,32 @@ void Record::fingerprint (uint64_t & hash1, uint64_t & hash2) const
 	hash1 = sink.first;
 	hash2 = sink.second;
 } // Record::fingerprint
+
+void Record::fingerprintRange (int const begin, int const count,
+		uint64_t & hash1, uint64_t & hash2) const
+{
+	if ( ! _tsv  ||  begin < 0  ||  count < 0
+			||  (size_t) begin + (size_t) count > _fields.size ())
+		throw PlanError ("invalid join schema");
+	EncodeHash sink;
+	sink.byte ('T');
+	sink.u32 ((uint32_t) count);
+	for (int i = 0;  i < count;  ++ i)
+	{
+		TsvField const & field = _fields [(size_t) begin + (size_t) i];
+		if (field.null)
+		{
+			sink.byte ('N');
+			continue;
+		}
+		sink.byte ('S');
+		sink.u32 ((uint32_t) field.text.size ());
+		if ( ! field.text.empty ())
+			sink.bytes (field.text.data (), field.text.size ());
+	}
+	hash1 = sink.first;
+	hash2 = sink.second;
+} // Record::fingerprintRange
 
 static bool writeAll (FILE * const file, void const * const data, size_t const size)
 {

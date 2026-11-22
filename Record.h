@@ -51,6 +51,12 @@ public:
 	// again. Allocator headers are not included. An all-NULL row still costs
 	// the object and its field objects.
 	size_t accountedBytes () const;
+	// Every operator-new block this record still owns: the object, a fixed
+	// payload, the field-vector buffer, and each long string. Short strings
+	// are inside the field object and are not visited. The visitor is how a
+	// measurement moves those blocks when ownership moves.
+	void visitAllocations (void (* const visit) (void * pointer, void * arg),
+			void * const arg) const;
 	// Heap bytes of one column, using the same rule as accountedBytes().
 	// A fixed record has only column 0. A null TSV column is zero.
 	uint64_t columnHeap (int const column) const;
@@ -81,6 +87,11 @@ public:
 	void encode (std::string & out) const;     // full row, including nulls and lengths
 	// Same bytes as encode(), folded into two hashes. Does not build that string.
 	void fingerprint (uint64_t & hash1, uint64_t & hash2) const;
+	// Same encoding as fingerprint(), limited to [begin, begin + count).
+	// A join witness hashes the left columns and the right columns of one
+	// output row without copying them into two records.
+	void fingerprintRange (int const begin, int const count,
+			uint64_t & hash1, uint64_t & hash2) const;
 	void setFieldText (int const column, char const * const text);
 
 	// Test hook. 0 disarms it. Summary and clone throw bad_alloc before

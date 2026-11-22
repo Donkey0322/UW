@@ -50,8 +50,8 @@ MSG=no message
 Test.exe : Makefile $(OBJS)
 	g++ $(CPPFLAGS) -o Test.exe $(OBJS)
 
-IteratorTest.exe : Makefile IteratorTest.o defs.o Assert.o Record.o Iterator.o Scan.o Sort.o Write.o Witness.o RunStore.o InStream.o Aggregate.o
-	g++ $(CPPFLAGS) -o IteratorTest.exe IteratorTest.o defs.o Assert.o Record.o Iterator.o Scan.o Sort.o Write.o Witness.o RunStore.o InStream.o Aggregate.o
+IteratorTest.exe : Makefile IteratorTest.o defs.o Assert.o Record.o Iterator.o Scan.o Sort.o Write.o Witness.o RunStore.o InStream.o Aggregate.o MergeJoin.o
+	g++ $(CPPFLAGS) -o IteratorTest.exe IteratorTest.o defs.o Assert.o Record.o Iterator.o Scan.o Sort.o Write.o Witness.o RunStore.o InStream.o Aggregate.o MergeJoin.o
 
 .PHONY : test test-sanitizer clean
 
@@ -63,6 +63,7 @@ test : Test.exe IteratorTest.exe
 	python3 tests/test_external_sort.py --flags="$(CPPFLAGS)" || status=$$?; \
 	python3 tests/test_distinct.py --flags="$(CPPFLAGS)" || status=$$?; \
 	python3 tests/test_count.py --flags="$(CPPFLAGS)" || status=$$?; \
+	python3 tests/test_inner_join.py --flags="$(CPPFLAGS)" || status=$$?; \
 	exit $$status
 
 test-sanitizer :
@@ -83,7 +84,7 @@ test-sanitizer :
 		defs.cpp Assert.cpp Record.cpp Test.cpp Iterator.cpp Scan.cpp Sort.cpp Write.cpp \
 		Witness.cpp InStream.cpp MergeJoin.cpp Aggregate.cpp RunStore.cpp
 	g++ $(SAN_FLAGS) -o build/san/IteratorTest.exe \
-		defs.cpp Assert.cpp Record.cpp Iterator.cpp Scan.cpp Sort.cpp Write.cpp Witness.cpp RunStore.cpp InStream.cpp Aggregate.cpp IteratorTest.cpp
+		defs.cpp Assert.cpp Record.cpp Iterator.cpp Scan.cpp Sort.cpp Write.cpp Witness.cpp RunStore.cpp InStream.cpp Aggregate.cpp MergeJoin.cpp IteratorTest.cpp
 	status=0; \
 	./build/san/IteratorTest.exe || status=$$?; \
 	python3 tests/test_in_memory_sort.py "$(CURDIR)/build/san/Test.exe" || status=$$?; \
@@ -91,6 +92,7 @@ test-sanitizer :
 	python3 tests/test_external_sort.py --flags="$(SAN_FLAGS)" || status=$$?; \
 	python3 tests/test_distinct.py --flags="$(SAN_FLAGS)" || status=$$?; \
 	python3 tests/test_count.py --flags="$(SAN_FLAGS)" || status=$$?; \
+	python3 tests/test_inner_join.py --flags="$(SAN_FLAGS)" || status=$$?; \
 	exit $$status
 
 trace : Test.exe Makefile
@@ -101,7 +103,7 @@ trace : Test.exe Makefile
 $(OBJS) : Makefile defs.h
 Record.o : Record.h
 Test.o : Iterator.h Scan.h Sort.h Write.h
-IteratorTest.o : Makefile defs.h Record.h Iterator.h Scan.h Sort.h Write.h Witness.h InStream.h
+IteratorTest.o : Makefile defs.h Record.h Iterator.h Scan.h Sort.h Write.h Witness.h InStream.h MergeJoin.h
 Iterator.o Scan.o Sort.o Write.o : Iterator.h Record.h
 Witness.o InStream.o MergeJoin.o Aggregate.o : Iterator.h Record.h
 Aggregate.o : Aggregate.h Record.h Witness.h

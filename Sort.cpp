@@ -1063,6 +1063,9 @@ Record * SortIterator::nextCount ()
 Record * SortIterator::next ()
 {
 	TRACE (false);
+	// Output allocations belong to this sort. A caller that set a scratch
+	// phase (a join reading its child) must not inherit the replacement row.
+	childAllocPhase (0);
 	if (_plan->_mode == DISTINCT)
 		return nextDistinct ();
 	if (_plan->_mode == COUNT)

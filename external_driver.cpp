@@ -14,9 +14,47 @@
 #include "Record.h"
 #include "RunStore.h"
 #include "InStream.h"
+#include "MergeJoin.h"
 #include "Scan.h"
 #include "Sort.h"
 #include "Witness.h"
+
+// Forwards every row and the schema. peekNext stays the default Unknown,
+// including at EOF, so a join cannot learn the next row's size.
+class OpaquePlan : public Plan
+{
+public:
+	explicit OpaquePlan (Plan * const input) : _input (input) {}
+	~OpaquePlan () { delete _input; }
+	Iterator * init () const;
+	int columnCount () const { return _input == NULL ? -1 : _input->columnCount (); }
+private:
+	Plan * const _input;
+};
+
+class OpaqueIterator : public Iterator
+{
+public:
+	explicit OpaqueIterator (Iterator * const input) : _input (input) {}
+	~OpaqueIterator () { delete _input; }
+	Record * next () { return _input->next (); }
+private:
+	Iterator * const _input;
+};
+
+Iterator * OpaquePlan::init () const
+{
+	Iterator * const child = _input->init ();
+	try
+	{
+		return new OpaqueIterator (child);
+	}
+	catch (...)
+	{
+		delete child;
+		throw;
+	}
+} // OpaquePlan::init
 
 // Independent new/new[] counter. AddressSanitizer replaces operator new, so
 // the counter is compiled out of sanitized builds and those runs report
@@ -51,10 +89,37 @@ static size_t g_slotCount = 0;
 static size_t g_slotCap = 0;
 static size_t g_sortLive = 0;
 static size_t g_sortPeak = 0;
+static size_t g_joinLive = 0;
+static size_t g_joinPeak = 0;
 static int g_phase = 0;
 static bool g_tracking = false;
 
 extern "C" void (* cs764_alloc_phase_hook) (int);
+extern "C" void (* cs764_transfer_owned) (void *);
+
+static void transferOwned (void * const pointer)
+{
+	if ( ! g_tracking  ||  pointer == NULL)
+		return;
+	for (size_t i = 0;  i < g_slotCount;  ++ i)
+	{
+		if (g_slots [i].pointer != pointer)
+			continue;
+		// Already in the join set. A second visit of the same block is a no-op.
+		if (g_slots [i].phase == 6)
+			return;
+		// Phase 0 is the sort set. Every other phase was not counted: phase 7
+		// is scratch inside a child of the join, freed before return or moved
+		// here with the record the join now holds.
+		if (g_slots [i].phase == 0)
+			g_sortLive -= g_slots [i].bytes;
+		g_slots [i].phase = 6;
+		g_joinLive += g_slots [i].bytes;
+		if (g_joinLive > g_joinPeak)
+			g_joinPeak = g_joinLive;
+		return;
+	}
+} // transferOwned
 
 static void adoptChildAllocations ()
 {
@@ -100,6 +165,15 @@ static void trackAdd (void * const pointer, size_t const bytes)
 	g_slots [g_slotCount].bytes = bytes;
 	g_slots [g_slotCount].phase = g_phase;
 	++ g_slotCount;
+	// Phase 6 is one MergeJoinIterator's working set. Phase 5 is the join
+	// object itself and is not counted. Phase 0 remains the sort working set.
+	if (g_phase == 6)
+	{
+		g_joinLive += bytes;
+		if (g_joinLive > g_joinPeak)
+			g_joinPeak = g_joinLive;
+		return;
+	}
 	if (g_phase != 0)
 		return;
 	g_sortLive += bytes;
@@ -117,6 +191,8 @@ static void trackRemove (void * const pointer)
 			continue;
 		if (g_slots [i].phase == 0)
 			g_sortLive -= g_slots [i].bytes;
+		else if (g_slots [i].phase == 6)
+			g_joinLive -= g_slots [i].bytes;
 		g_slots [i] = g_slots [g_slotCount - 1];
 		-- g_slotCount;
 		return;
@@ -165,9 +241,12 @@ static void allocStart ()
 	g_tracking = true;
 	g_sortLive = 0;
 	g_sortPeak = 0;
+	g_joinLive = 0;
+	g_joinPeak = 0;
 	g_slotCount = 0;
 	g_phase = 0;
 	cs764_alloc_phase_hook = cs764_note_alloc_phase;
+	cs764_transfer_owned = transferOwned;
 } // allocStart
 
 static int allocTracked ()
@@ -184,12 +263,19 @@ static unsigned long long allocWorkingPeak ()
 	g_tracking = false;
 	g_phase = 0;
 	cs764_alloc_phase_hook = NULL;
+	cs764_transfer_owned = NULL;
 	return peak;
 } // allocWorkingPeak
+
+static unsigned long long joinAllocPeak ()
+{
+	return (unsigned long long) g_joinPeak;
+} // joinAllocPeak
 #else
 static void allocStart () {}
 static int allocTracked () { return 0; }
 static unsigned long long allocWorkingPeak () { return 0; }
+static unsigned long long joinAllocPeak () { return 0; }
 #endif
 
 static int tempDirs ()
@@ -201,7 +287,8 @@ static int tempDirs ()
 	while (dirent * ent = readdir (dir))
 	{
 		if (ent->d_type == DT_DIR
-				&& strncmp (ent->d_name, "cs764-exsort-", 13) == 0)
+				&& (strncmp (ent->d_name, "cs764-exsort-", 13) == 0
+					|| strncmp (ent->d_name, "cs764-join-", 11) == 0))
 			++ count;
 	}
 	closedir (dir);
@@ -784,6 +871,172 @@ static int probe ()
 	return 0;
 } // probe
 
+extern "C" int cs764_join_fault;
+extern "C" int cs764_join_io_fault;
+extern "C" void (* cs764_before_join_dir_assign) ();
+extern "C" void (* cs764_before_join_output) ();
+
+static void joinDirAssignThrows ()
+{
+	throw std::bad_alloc ();
+} // joinDirAssignThrows
+
+static void joinOutputThrows ()
+{
+	throw std::bad_alloc ();
+} // joinOutputThrows
+
+static void clearJoinHooks ()
+{
+	cs764_join_fault = 0;
+	cs764_join_io_fault = 0;
+	cs764_before_join_dir_assign = NULL;
+	cs764_before_join_output = NULL;
+} // clearJoinHooks
+
+static uint64_t sortRuns (Iterator * const input)
+{
+	WitnessIterator * const witness = dynamic_cast <WitnessIterator *> (input);
+	Iterator * const inner = witness != NULL ? witness->input () : input;
+	SortIterator * const sort = dynamic_cast <SortIterator *> (inner);
+	return sort != NULL ? sort->initialRunCount () : 0;
+} // sortRuns
+
+static int joinTsv (char const * const leftPath, char const * const rightPath,
+		char const * const outPath, char const * const leftKeys,
+		char const * const rightKeys, bool const sorted, bool const alloc,
+		unsigned const limit, int const fault, int const ioFault, bool const dirFail,
+		bool const outputFail, char const * const opaque)
+{
+	cs764_join_fault = fault;
+	cs764_join_io_fault = ioFault;
+	cs764_before_join_dir_assign = dirFail ? joinDirAssignThrows : NULL;
+	cs764_before_join_output = outputFail ? joinOutputThrows : NULL;
+	bool opaqueLeft = false;
+	bool opaqueRight = false;
+	if (opaque != NULL)
+	{
+		opaqueLeft = strcmp (opaque, "left") == 0  ||  strcmp (opaque, "both") == 0;
+		opaqueRight = strcmp (opaque, "right") == 0  ||  strcmp (opaque, "both") == 0;
+		if ( ! opaqueLeft  &&  ! opaqueRight)
+			return fail ("unknown opaque side");
+	}
+	int const liveBefore = Record::liveCount ();
+	int const tempsBefore = tempDirs ();
+	std::vector<int> const leftKey = parseKeys (leftKeys);
+	std::vector<int> const rightKey = parseKeys (rightKeys);
+	Plan * left = new ScanPlan (leftPath);
+	Plan * right = new ScanPlan (rightPath);
+	if (sorted)
+	{
+		// The sort witness needs the scan witness's input summary.
+		left = new SortPlan (new WitnessPlan (left), leftKey);
+		right = new SortPlan (new WitnessPlan (right), rightKey);
+	}
+	if (opaqueLeft)
+		left = new OpaquePlan (left);
+	if (opaqueRight)
+		right = new OpaquePlan (right);
+	left = new WitnessPlan (left);
+	right = new WitnessPlan (right);
+	WitnessPlan * const wrapped = new WitnessPlan (
+			new MergeJoinPlan (left, right, leftKey, rightKey, INNER));
+	if (alloc)
+		allocStart ();
+	Iterator * it = NULL;
+	FILE * out = NULL;
+	try
+	{
+		it = wrapped->init ();
+		out = fopen (outPath, "w");
+		if (out == NULL)
+			throw PlanError ("cannot write output");
+		unsigned rows = 0;
+		while (limit == 0  ||  rows < limit)
+		{
+			Record * const row = it->next ();
+			if (row == NULL)
+				break;
+			bool const wrote = row->write (out);
+			delete row;
+			if ( ! wrote)
+				throw PlanError ("cannot write output");
+			++ rows;
+		}
+		if (fflush (out) != 0)
+			throw PlanError ("cannot write output");
+		WitnessIterator * const outer = dynamic_cast <WitnessIterator *> (it);
+		MergeJoinIterator * const join = outer == NULL ? NULL
+				: dynamic_cast <MergeJoinIterator *> (outer->input ());
+		unsigned long long const peak = join == NULL ? 0
+				: (unsigned long long) join->accountedPeak ();
+		int const spills = join == NULL ? 0 : join->spillFiles ();
+		unsigned long long const leftRuns = join == NULL ? 0
+				: (unsigned long long) sortRuns (join->leftInput ());
+		unsigned long long const rightRuns = join == NULL ? 0
+				: (unsigned long long) sortRuns (join->rightInput ());
+		int const held = Record::liveCount ();
+		int const verified = wrapped->sortVerified () ? 1 : 0;
+		delete it;
+		it = NULL;
+		delete wrapped;
+		fclose (out);
+		out = NULL;
+		int const liveAfter = Record::liveCount ();
+		int const temps = tempDirs () - tempsBefore;
+		unsigned long long const allocPeak = alloc ? joinAllocPeak () : 0;
+		printf ("RESULT rows=%u peak=%llu budget=%llu spills=%d temps=%d "
+				"alloc_tracked=%d alloc_peak=%llu verified=%d held=%d live=%d "
+				"left_runs=%llu right_runs=%llu\n",
+				rows, peak, (unsigned long long) MEMORY_SIZE, spills, temps,
+				alloc ? allocTracked () : 0, allocPeak, verified, held, liveAfter,
+				leftRuns, rightRuns);
+		fflush (stdout);
+		clearJoinHooks ();
+		if (temps != 0)
+			return fail ("temporary files leaked");
+		return 0;
+	}
+	catch (PlanError const & error)
+	{
+		delete it;
+		delete wrapped;
+		if (out != NULL)
+			fclose (out);
+		clearJoinHooks ();
+		if (tempDirs () != tempsBefore)
+			return fail ("temporary files leaked");
+		return fail (error.message ());
+	}
+	catch (std::bad_alloc const &)
+	{
+		int spills = 0;
+		if (it != NULL)
+		{
+			WitnessIterator * const outer = dynamic_cast <WitnessIterator *> (it);
+			MergeJoinIterator * const join = outer == NULL ? NULL
+					: dynamic_cast <MergeJoinIterator *> (outer->input ());
+			if (join != NULL)
+				spills = join->spillFiles ();
+		}
+		delete it;
+		it = NULL;
+		delete wrapped;
+		if (out != NULL)
+			fclose (out);
+		clearJoinHooks ();
+		if (outputFail)
+		{
+			printf ("LIVE before=%d after=%d spills=%d\n",
+					liveBefore, Record::liveCount (), spills);
+			fflush (stdout);
+		}
+		if (tempDirs () != tempsBefore)
+			return fail ("temporary files leaked");
+		return fail ("bad_alloc");
+	}
+} // joinTsv
+
 int main (int argc, char * argv [])
 {
 	try
@@ -837,6 +1090,65 @@ int main (int argc, char * argv [])
 		if (strcmp (argv [1], "write-fail") == 0  &&  argc == 5)
 			return writeFail (argv [2], strtoul (argv [3], NULL, 10),
 					(unsigned) strtoul (argv [4], NULL, 10));
+		if ((strcmp (argv [1], "join-tsv") == 0
+				|| strcmp (argv [1], "join-tsv-alloc") == 0)
+				&&  (argc == 9  ||  argc == 10))
+		{
+			unsigned limit = 0;
+			if (strcmp (argv [8], "all") != 0)
+				limit = (unsigned) strtoul (argv [8], NULL, 10);
+			return joinTsv (argv [2], argv [3], argv [4], argv [5], argv [6],
+					strcmp (argv [7], "sort") == 0,
+					strcmp (argv [1], "join-tsv-alloc") == 0,
+					limit, 0, 0, false, false,
+					argc == 10 ? argv [9] : NULL);
+		}
+		if (strcmp (argv [1], "join-fault") == 0  &&  argc == 8)
+		{
+			int fault = 0;
+			if (strcmp (argv [7], "drop") == 0)
+				fault = 1;
+			else if (strcmp (argv [7], "dup") == 0)
+				fault = 2;
+			else if (strcmp (argv [7], "mutate") == 0)
+				fault = 3;
+			else if (strcmp (argv [7], "null") == 0)
+				fault = 4;
+			else if (strcmp (argv [7], "first") == 0)
+				fault = 5;
+			else if (strcmp (argv [7], "cross") == 0)
+				fault = 6;
+			else if (strcmp (argv [7], "skip") == 0)
+				fault = 7;
+			else if (strcmp (argv [7], "dropload") == 0)
+				fault = 8;
+			else if (strcmp (argv [7], "preskip") == 0)
+				fault = 9;
+			else
+				return fail ("unknown join fault");
+			return joinTsv (argv [2], argv [3], argv [4], argv [5], argv [6],
+					false, false, 0, fault, 0, false, false, NULL);
+		}
+		if (strcmp (argv [1], "join-io") == 0  &&  argc == 8)
+		{
+			int io = 0;
+			bool dirFail = false;
+			if (strcmp (argv [7], "write") == 0)
+				io = 1;
+			else if (strcmp (argv [7], "read") == 0)
+				io = 2;
+			else if (strcmp (argv [7], "dir") == 0)
+				dirFail = true;
+			else
+				return fail ("unknown join io fault");
+			return joinTsv (argv [2], argv [3], argv [4], argv [5], argv [6],
+					false, false, 0, 0, io, dirFail, false, NULL);
+		}
+		if (strcmp (argv [1], "join-output-fail") == 0  &&  argc == 7)
+		{
+			return joinTsv (argv [2], argv [3], argv [4], argv [5], argv [6],
+					false, false, 0, 0, 0, false, true, NULL);
+		}
 		if (strcmp (argv [1], "oversize") == 0  &&  argc == 3)
 		{
 			int const liveBefore = Record::liveCount ();

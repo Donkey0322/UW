@@ -9,8 +9,10 @@
 #include <unistd.h>
 
 #include "InStream.h"
+#include "MergeJoin.h"
 #include "Scan.h"
 #include "Sort.h"
+#include "Witness.h"
 #include "Write.h"
 
 // Direct SortIterator tests for ownership and per-iterator statistics.
@@ -2680,6 +2682,420 @@ static void testCountNewFailScan ()
 			sort && stream && sortWitness && streamWitness);
 } // testCountNewFailScan
 
+class TickIterator : public Iterator
+{
+public:
+	static int live;
+	TickIterator () { ++ live; }
+	~TickIterator () { -- live; }
+	Record * next () { return NULL; }
+}; // class TickIterator
+
+int TickIterator::live = 0;
+
+class TickPlan : public Plan
+{
+public:
+	Iterator * init () const { return new TickIterator (); }
+}; // class TickPlan
+
+class ExplodePlan : public Plan
+{
+public:
+	Iterator * init () const { throw PlanError ("right init failed"); }
+}; // class ExplodePlan
+
+class ScriptIterator : public Iterator
+{
+public:
+	static int live;
+	explicit ScriptIterator (std::vector<Record *> rows, bool const boom)
+		: _rows (rows), _index (0), _boom (boom) { ++ live; }
+	~ScriptIterator ()
+	{
+		while (_index < _rows.size ())
+		{
+			delete _rows [_index];
+			++ _index;
+		}
+		-- live;
+	}
+	Record * next ()
+	{
+		if (_boom  &&  _index == 1)
+			throw PlanError ("child next failed");
+		if (_index >= _rows.size ())
+			return NULL;
+		return _rows [_index ++];
+	}
+private:
+	std::vector<Record *> _rows;
+	size_t _index;
+	bool _boom;
+}; // class ScriptIterator
+
+int ScriptIterator::live = 0;
+
+class ScriptPlan : public Plan
+{
+public:
+	ScriptPlan (std::vector<std::string> const & values, bool const boom, int const columns)
+		: _values (values), _boom (boom), _columns (columns) {}
+	int columnCount () const { return _columns; }
+	Iterator * init () const
+	{
+		std::vector<Record *> rows;
+		for (size_t i = 0;  i < _values.size ();  ++ i)
+		{
+			std::vector<TsvField> fields (1);
+			fields [0].null = false;
+			fields [0].text = _values [i];
+			rows.push_back (new Record (std::move (fields)));
+		}
+		return new ScriptIterator (rows, _boom);
+	}
+private:
+	std::vector<std::string> _values;
+	bool _boom;
+	int _columns;
+}; // class ScriptPlan
+
+extern "C" int cs764_join_fault;
+extern "C" void (* cs764_before_join_output) ();
+
+static void armJoinOutput ()
+{
+	g_newAllow = 0;
+	g_newArmed = true;
+} // armJoinOutput
+
+static void testJoinRejects ()
+{
+	int const ticksBefore = TickIterator::live;
+	bool emptyKeys = false;
+	try
+	{
+		Plan * const plan = new MergeJoinPlan (new TickPlan (), new TickPlan (),
+				std::vector<int> (), std::vector<int> (), INNER);
+		delete plan;
+	}
+	catch (PlanError const & error)
+	{
+		emptyKeys = strcmp (error.message (), "join requires a key") == 0;
+	}
+	bool differ = false;
+	try
+	{
+		std::vector<int> one;
+		one.push_back (0);
+		std::vector<int> two;
+		two.push_back (0);
+		two.push_back (1);
+		Plan * const plan = new MergeJoinPlan (new TickPlan (), new TickPlan (),
+				one, two, INNER);
+		delete plan;
+	}
+	catch (PlanError const & error)
+	{
+		differ = strcmp (error.message (), "join key counts differ") == 0;
+	}
+
+	char const * const path = "/tmp/cs764-join-empty.tsv";
+	FILE * const file = fopen (path, "w");
+	fputs ("a\tb\n", file);
+	fclose (file);
+	bool outOfRange = false;
+	try
+	{
+		std::vector<int> keys;
+		keys.push_back (2);
+		Plan * const plan = new MergeJoinPlan (new ScanPlan (path), new ScanPlan (path),
+				keys, keys, INNER);
+		delete plan;
+	}
+	catch (PlanError const & error)
+	{
+		outOfRange = strcmp (error.message (), "invalid join key") == 0;
+	}
+	remove (path);
+
+	bool outer = false;
+	Plan * const leftJoin = new MergeJoinPlan (new TickPlan (), new TickPlan (),
+			std::vector<int> (1, 0), std::vector<int> (1, 0), LEFT_OUTER);
+	try
+	{
+		delete leftJoin->init ();
+	}
+	catch (PlanError const & error)
+	{
+		outer = strcmp (error.message (), "only INNER merge join is implemented") == 0;
+	}
+	delete leftJoin;
+
+	bool setOp = false;
+	Plan * const intersect = new MergeJoinPlan (new TickPlan (), new TickPlan (), INTERSECT);
+	try
+	{
+		delete intersect->init ();
+	}
+	catch (PlanError const & error)
+	{
+		setOp = strcmp (error.message (), "set operation is not implemented") == 0;
+	}
+	delete intersect;
+
+	finish ("join_rejects_bad_keys_and_other_types",
+			emptyKeys && differ && outOfRange && outer && setOp
+			&& TickIterator::live == ticksBefore);
+} // testJoinRejects
+
+static void testJoinRightInitReleasesLeft ()
+{
+	int const before = TickIterator::live;
+	bool threw = false;
+	Plan * const plan = new MergeJoinPlan (new TickPlan (), new ExplodePlan (),
+			std::vector<int> (1, 0), std::vector<int> (1, 0), INNER);
+	try
+	{
+		delete plan->init ();
+	}
+	catch (PlanError const & error)
+	{
+		threw = strcmp (error.message (), "right init failed") == 0;
+	}
+	delete plan;
+	finish ("join_right_init_releases_left",
+			threw && TickIterator::live == before);
+} // testJoinRightInitReleasesLeft
+
+static void testJoinChildNextCleansUp ()
+{
+	int const recordsBefore = Record::liveCount ();
+	int const scriptsBefore = ScriptIterator::live;
+	std::vector<std::string> values;
+	values.push_back ("a");
+	values.push_back ("b");
+	Plan * const plan = new MergeJoinPlan (
+			new ScriptPlan (values, false, -1),
+			new ScriptPlan (values, true, -1),
+			std::vector<int> (1, 0), std::vector<int> (1, 0), INNER);
+	bool threw = false;
+	Iterator * it = NULL;
+	try
+	{
+		it = plan->init ();
+		delete it->next ();
+	}
+	catch (PlanError const & error)
+	{
+		threw = strcmp (error.message (), "child next failed") == 0;
+	}
+	delete it;
+	delete plan;
+	finish ("join_child_next_cleans_up",
+			threw && Record::liveCount () == recordsBefore
+			&& ScriptIterator::live == scriptsBefore);
+} // testJoinChildNextCleansUp
+
+static void testJoinOutputAllocFails ()
+{
+	int const recordsBefore = Record::liveCount ();
+	std::vector<std::string> values;
+	values.push_back ("a");
+	Plan * const plan = new MergeJoinPlan (
+			new ScriptPlan (values, false, 1),
+			new ScriptPlan (values, false, 1),
+			std::vector<int> (1, 0), std::vector<int> (1, 0), INNER);
+	Iterator * it = plan->init ();
+	cs764_before_join_output = armJoinOutput;
+	bool threw = false;
+	try
+	{
+		delete it->next ();
+	}
+	catch (std::bad_alloc const &)
+	{
+		threw = true;
+	}
+	cs764_before_join_output = NULL;
+	g_newArmed = false;
+	delete it;
+	delete plan;
+	finish ("join_output_alloc_releases_rows",
+			threw && Record::liveCount () == recordsBefore && ! g_newArmed);
+} // testJoinOutputAllocFails
+
+static void testJoinEarlyDeleteRerunAndInterleave ()
+{
+	std::vector<std::string> leftValues;
+	leftValues.push_back ("a");
+	leftValues.push_back ("a");
+	leftValues.push_back ("c");
+	std::vector<std::string> rightValues;
+	rightValues.push_back ("a");
+	rightValues.push_back ("b");
+	int const recordsBefore = Record::liveCount ();
+	Plan * const plan = new MergeJoinPlan (
+			new ScriptPlan (leftValues, false, 1),
+			new ScriptPlan (rightValues, false, 1),
+			std::vector<int> (1, 0), std::vector<int> (1, 0), INNER);
+	Iterator * first = plan->init ();
+	Iterator * second = plan->init ();
+	Record * const one = first->next ();
+	Record * const two = second->next ();
+	bool const same = one != NULL && two != NULL && one->compare (* two) == 0;
+	delete one;
+	delete two;
+	delete first;
+	Record * const more = second->next ();
+	bool const secondStill = more != NULL;
+	delete more;
+	bool const eof = second->next () == NULL && second->next () == NULL;
+	delete second;
+	Iterator * const again = plan->init ();
+	int rows = 0;
+	while (Record * row = again->next ())
+	{
+		delete row;
+		++ rows;
+	}
+	bool const againEof = again->next () == NULL;
+	delete again;
+	delete plan;
+	finish ("join_early_delete_rerun_interleave",
+			same && secondStill && eof && rows == 2 && againEof
+			&& Record::liveCount () == recordsBefore);
+} // testJoinEarlyDeleteRerunAndInterleave
+
+static void testJoinUnsortedAndFixed ()
+{
+	char const * const path = "/tmp/cs764-join-unsorted.tsv";
+	FILE * const file = fopen (path, "w");
+	fputs ("k\nc\na\n", file);
+	fclose (file);
+	int const recordsBefore = Record::liveCount ();
+	bool unsorted = false;
+	Plan * const plan = new MergeJoinPlan (new ScanPlan (path), new ScanPlan (path),
+			std::vector<int> (1, 0), std::vector<int> (1, 0), INNER);
+	Iterator * it = NULL;
+	try
+	{
+		it = plan->init ();
+		while (Record * row = it->next ())
+			delete row;
+	}
+	catch (PlanError const & error)
+	{
+		unsorted = strcmp (error.message (), "join input is not sorted") == 0;
+	}
+	delete it;
+	delete plan;
+	remove (path);
+
+	bool fixed = false;
+	Plan * const generated = new MergeJoinPlan (
+			new ScanPlan (1, (RowSize) 4, NULL),
+			new ScanPlan (1, (RowSize) 4, NULL),
+			std::vector<int> (1, 0), std::vector<int> (1, 0), INNER);
+	Iterator * raw = NULL;
+	try
+	{
+		raw = generated->init ();
+		delete raw->next ();
+	}
+	catch (PlanError const & error)
+	{
+		fixed = strcmp (error.message (), "MergeJoin supports TSV records only") == 0;
+	}
+	delete raw;
+	delete generated;
+
+	bool unknown = false;
+	std::vector<std::string> values;
+	values.push_back ("a");
+	std::vector<int> wide;
+	wide.push_back (3);
+	Plan * const flex = new MergeJoinPlan (
+			new ScriptPlan (values, false, -1),
+			new ScriptPlan (values, false, -1),
+			wide, wide, INNER);
+	Iterator * flexIt = NULL;
+	try
+	{
+		flexIt = flex->init ();
+		delete flexIt->next ();
+	}
+	catch (PlanError const & error)
+	{
+		unknown = strcmp (error.message (), "invalid join key") == 0;
+	}
+	delete flexIt;
+	delete flex;
+	finish ("join_unsorted_fixed_unknown_schema",
+			unsorted && fixed && unknown && Record::liveCount () == recordsBefore);
+} // testJoinUnsortedAndFixed
+
+static void testJoinWitnessIsolation ()
+{
+	char const * const path = "/tmp/cs764-join-witness.tsv";
+	FILE * const file = fopen (path, "w");
+	fputs ("k\na\nb\n", file);
+	fclose (file);
+	std::vector<int> keys (1, 0);
+	WitnessPlan * const wrapped = new WitnessPlan (new MergeJoinPlan (
+			new WitnessPlan (new SortPlan (new WitnessPlan (new ScanPlan (path)), keys)),
+			new WitnessPlan (new SortPlan (new WitnessPlan (new ScanPlan (path)), keys)),
+			keys, keys, INNER));
+	Iterator * it = wrapped->init ();
+	MergeJoinIterator * const join = dynamic_cast <MergeJoinIterator *> (
+			dynamic_cast <WitnessIterator *> (it)->input ());
+	SortIterator * const sort = dynamic_cast <SortIterator *> (
+			dynamic_cast <WitnessIterator *> (join->leftInput ())->input ());
+	uint64_t const comparisons = sort->comparisonCount ();
+	delete it->next ();
+	bool const stopped = ! wrapped->sortVerified ();
+	uint64_t const afterPartial = sort->comparisonCount ();
+	int rows = 1;
+	while (Record * row = it->next ())
+	{
+		delete row;
+		++ rows;
+	}
+	bool const verified = wrapped->sortVerified () && rows == 2
+			&& sort->comparisonCount () == comparisons
+			&& afterPartial == comparisons;
+	delete it;
+
+	cs764_join_fault = 1;
+	Iterator * const bad = wrapped->init ();
+	bool failed = false;
+	try
+	{
+		while (Record * row = bad->next ())
+			delete row;
+	}
+	catch (PlanError const & error)
+	{
+		failed = strstr (error.message (), "witness: join") != NULL;
+	}
+	bool const stays = ! wrapped->sortVerified ();
+	bool blocked = false;
+	try
+	{
+		delete bad->next ();
+	}
+	catch (PlanError const &)
+	{
+		blocked = true;
+	}
+	cs764_join_fault = 0;
+	delete bad;
+	delete wrapped;
+	remove (path);
+	finish ("join_witness_isolation",
+			stopped && verified && failed && stays && blocked);
+} // testJoinWitnessIsolation
+
 int main ()
 {
 	testEmpty ();
@@ -2722,6 +3138,13 @@ int main ()
 	testCountCleanup ();
 	testCountNewFailScan ();
 	testTempDirectoryAssignFailure ();
+	testJoinRejects ();
+	testJoinRightInitReleasesLeft ();
+	testJoinChildNextCleansUp ();
+	testJoinOutputAllocFails ();
+	testJoinEarlyDeleteRerunAndInterleave ();
+	testJoinUnsortedAndFixed ();
+	testJoinWitnessIsolation ();
 
 	printf ("iterator-tests cases=%d failed=%d\n", g_cases, g_failed);
 	return g_failed == 0 ? 0 : 1;

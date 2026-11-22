@@ -32,6 +32,7 @@ SOURCES = [
     "RunStore.cpp",
     "InStream.cpp",
     "Aggregate.cpp",
+    "MergeJoin.cpp",
 ]
 
 PASSED = 0
