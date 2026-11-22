@@ -2,6 +2,7 @@
 
 #include <vector>
 
+#include "Aggregate.h"
 #include "PlanTypes.h"
 #include "Witness.h"
 
@@ -27,16 +28,23 @@ public:
 	int columnCount () const;
 	void setDefect (InStreamDefect const defect) { _defect = defect; }
 
-	bool checksSortedOutput () const { return _mode == DISTINCT; }
-	std::vector<int> const & sortedKeys () const { return _keys; }
+	bool checksSortedOutput () const { return _mode == DISTINCT  ||  _mode == COUNT; }
+	std::vector<int> const & sortedKeys () const
+	{
+		return _mode == COUNT ? _outputKeys : _keys;
+	}
 	bool sortsWholeRecord () const { return false; }
 	Plan * sortedInput () const { return _input; }
 	bool removesDuplicates () const { return _mode == DISTINCT; }
+	bool aggregates () const { return _mode == COUNT; }
+	void setCountFault (CountFault const fault) { _countFault = fault; }
 private:
 	Plan * const _input;
 	std::vector<int> const _keys;
+	std::vector<int> _outputKeys;
 	SortMode const _mode;
 	int const _counted;
+	CountFault _countFault;
 	InStreamDefect _defect;
 }; // class InStreamPlan
 
@@ -55,18 +63,45 @@ public:
 	RowCount inputCount () const { return _read; }
 	RowCount outputCount () const { return _emitted; }
 	uint64_t comparisonCount () const { return _comparisons; }
+	uint64_t groupComparisonCount () const { return _groupComparisons; }
 	uint64_t removedCount () const { return _removed; }
 	// 0 or 1 in normal operation. A repeat defect may hold one extra row.
 	size_t bufferedRows () const;
 	WitnessRun const * inputSummary () const { return _inputSummary; }
 	WitnessRun const * sortedSummary () const { return & _sortedRun; }
 	WitnessRun const * distinctSummary () const { return & _distinctRun; }
+	WitnessRun const * aggregateSummary () const { return & _aggregateRun; }
+	size_t residentRows () const;
 private:
 	void finishInput ();
 	Record * takeRepeat ();
 	void observeOrdered (Record const & row);
 	bool reducerDrops (Record const & row, int const fullCmp);
 	Record * readDistinct ();
+	Record * nextCount ();
+	Record * nextCountBody ();
+	void replaceCountKey (Record * const key);
+	void addGroupRow (Record const & row);
+	Record * closeGroup (bool const atEnd);
+	// Deletes a child or aggregate row that next() has not handed back.
+	class RecordGuard
+	{
+	public:
+		explicit RecordGuard (Record * const row) : _row (row) {}
+		~RecordGuard () { delete _row; }
+		Record * get () const { return _row; }
+		Record * handoff ()
+		{
+			Record * const row = _row;
+			_row = NULL;
+			return row;
+		}
+	private:
+		Record * _row;
+		RecordGuard (RecordGuard const &);
+		RecordGuard & operator = (RecordGuard const &);
+	};
+	Record * handoffCount (RecordGuard & owned, bool const atEnd);
 
 	InStreamPlan const * const _plan;
 	Iterator * _input;
@@ -85,4 +120,14 @@ private:
 	bool _observed;
 	uint64_t _observedHash1;
 	uint64_t _observedHash2;
+	CountObserve _obs;
+	WitnessRun _aggregateRun;
+	Record * _countKey;
+	uint64_t _groupComparisons;
+	uint64_t _groupCount;
+	uint64_t _groupRows;
+	int _groupsEmitted;
+	bool _countOpen;
+	bool _countEof;
+	bool _countFaultUsed;
 }; // class InStreamIterator

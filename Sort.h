@@ -2,6 +2,7 @@
 
 #include <vector>
 
+#include "Aggregate.h"
 #include "PlanTypes.h"
 #include "Witness.h"
 
@@ -44,15 +45,23 @@ public:
 	void setDefect (SortDefect const defect) { _defect = defect; }
 
 	bool checksSortedOutput () const { return true; }
-	std::vector<int> const & sortedKeys () const { return _keys; }
+	// COUNT reports positions in the aggregate row, not the input columns.
+	std::vector<int> const & sortedKeys () const
+	{
+		return _mode == COUNT ? _outputKeys : _keys;
+	}
 	bool sortsWholeRecord () const { return _legacy; }
 	Plan * sortedInput () const { return _input; }
 	bool removesDuplicates () const { return _mode == DISTINCT; }
+	bool aggregates () const { return _mode == COUNT; }
+	void setCountFault (CountFault const fault) { _countFault = fault; }
 private:
 	Plan * const _input;
 	std::vector<int> const _keys;
+	std::vector<int> _outputKeys;
 	SortMode const _mode;
 	int const _counted;
+	CountFault _countFault;
 	bool const _legacy;
 	SortDefect _defect;
 	mutable uint64_t _finishedComparisons;
@@ -64,6 +73,10 @@ class SortIterator : public Iterator, public DistinctCheck
 public:
 	SortIterator (SortPlan const * const plan);
 	~SortIterator ();
+	// The object itself is not part of the measured working set. Member
+	// allocations that follow are.
+	void * operator new (size_t const bytes);
+	void operator delete (void * const pointer) noexcept;
 	Record * next ();
 	// The next output row is already materialized. bytes is its accounted size.
 	InputPeek peekNext (uint64_t const room);
@@ -83,12 +96,15 @@ public:
 	uint64_t mergeComparisons () const { return _mergeComparisons; }
 	// Equality checks at the final DISTINCT output. Not part of comparisonCount.
 	uint64_t distinctComparisonCount () const { return _distinctComparisons; }
+	// Grouping comparisons at the final COUNT output. Not part of comparisonCount.
+	uint64_t groupComparisonCount () const { return _groupComparisons; }
 	// Rows dropped because they repeated the previous full row. Known once
 	// the ordered stream has been consumed.
 	uint64_t removedCount () const { return _removed; }
 	WitnessRun const * inputSummary () const { return _inputSummary; }
 	WitnessRun const * sortedSummary () const;
 	WitnessRun const * distinctSummary () const;
+	WitnessRun const * aggregateSummary () const;
 	// Sorted runs written before any merge. Zero when the input stayed in memory.
 	uint64_t initialRunCount () const { return _initialRuns; }
 	// A round is one pass that merges at least one group of two or more runs.
@@ -102,6 +118,9 @@ public:
 	uint64_t tempBytesRead () const { return _bytesRead; }
 	uint64_t peakAccountedBytes () const { return _peakAccounted; }
 	uint64_t memoryBudget () const;
+	// accountedBytes() calls during build(), which is the load. Output is
+	// not included. Used to show the load is not quadratic in the batch.
+	uint64_t loadAccountedCalls () const { return _loadAccountedCalls; }
 	static int liveCount ();
 	static size_t loadPointerReallocations ();
 private:
@@ -121,13 +140,29 @@ private:
 	void releaseAccounted (uint64_t const bytes);
 	void requireCharge (uint64_t const bytes, char const * const problem);
 	bool fitsAt (uint64_t const base, uint64_t const extra) const;
-	bool canAdd (Batch const & batch, uint64_t const base, bool const withWriter) const;
-	bool incomingFits (Batch const & batch, uint64_t const bytes, bool const withWriter) const;
+	// incoming is a row already included in base but not yet stored in batch.
+	// Zero means base describes only the rows the batch already holds.
+	// projectionKnown carries that row's real key and output sizes. Those
+	// sizes are not written into the batch. Without them, COUNT uses an
+	// upper bound and does not treat that bound as the final refusal when
+	// the caller has a measured projection instead.
+	bool canAdd (Batch const & batch, uint64_t const base, bool const withWriter,
+			uint64_t const incoming = 0, bool const projectionKnown = false,
+			uint64_t const incomingKey = 0, uint64_t const incomingOutput = 0) const;
+	// After the auxiliary array is gone, can this resident set open a COUNT
+	// group and emit the first group change? PLAIN and DISTINCT always fit.
+	// maxKey and maxOutput are the largest projected sizes in the set.
+	bool countFinishFits (uint64_t const base, uint64_t const minRow,
+			uint64_t const maxKey, uint64_t const maxOutput) const;
+	bool incomingFits (Batch const & batch, uint64_t const bytes, bool const withWriter,
+			bool const projectionKnown = false, uint64_t const incomingKey = 0,
+			uint64_t const incomingOutput = 0) const;
 	// Largest accounted size that incomingFits accepts. Zero when even an
 	// empty addition does not.
 	uint64_t maxIncoming (Batch const & batch, bool const withWriter) const;
-	// True when every unread row fits on top of this batch without a writer.
-	// False when they do not, or when the source cannot measure them.
+	// True when every unread row fits on top of this batch without a writer
+	// and, for COUNT, that whole set can still be aggregated. False when
+	// they do not, or when the source cannot measure them.
 	bool unreadFits (Batch const & batch, Iterator * const source);
 	bool spillFits (Batch const & batch) const;
 	// Heap bytes the first spill will add for the temporary directory path.
@@ -144,6 +179,14 @@ private:
 	void streamRuns (TempSpace & temps, uint64_t const maxRecord);
 	Record * pullSorted (bool & charged);
 	Record * nextDistinct ();
+	Record * nextCount ();
+	Record * nextCountBody ();
+	void releaseCountKey ();
+	void adoptCountKey (Record * const key);
+	void addGroupRow (Record const & row);
+	Record * closeGroup (bool const atEnd);
+	class OutputRow;
+	Record * handoffCount (OutputRow & owned, bool const atEnd);
 	void retainHold (Record const & row);
 	void releaseHold ();
 	void finishDistinct ();
@@ -203,4 +246,16 @@ private:
 	std::vector<Record *> _rows;
 	WitnessRun * _inputSummary;
 	SortExternal * _external;
+	CountObserve _obs;
+	WitnessRun _aggregateRun;
+	Record * _countKey;
+	uint64_t _countKeyBytes;
+	uint64_t _groupComparisons;
+	uint64_t _groupCount;
+	uint64_t _groupRows;
+	int _groupsEmitted;
+	bool _countOpen;
+	bool _countEof;
+	bool _countFaultUsed;
+	uint64_t _loadAccountedCalls;
 }; // class SortIterator

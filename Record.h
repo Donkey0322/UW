@@ -37,6 +37,10 @@ public:
 	// *fieldsCompared, when not NULL, counts columns actually examined.
 	int compareKeys (Record const & other, std::vector<int> const * keys,
 			uint64_t * fieldsCompared) const;
+	// One column of this record against one column of the other. A fixed
+	// record has only column 0. NULL sorts before every string.
+	int compareColumn (int const column, Record const & other,
+			int const otherColumn) const;
 	bool write (FILE * const file) const;      // false if fwrite/fputc/ferror fails
 	ReadStatus read (FILE * const file);       // fixed records; ReadEof is clean EOF
 	RowSize size () const { return _size; }    // payload bytes, not a TSV header
@@ -47,6 +51,20 @@ public:
 	// again. Allocator headers are not included. An all-NULL row still costs
 	// the object and its field objects.
 	size_t accountedBytes () const;
+	// Heap bytes of one column, using the same rule as accountedBytes().
+	// A fixed record has only column 0. A null TSV column is zero.
+	uint64_t columnHeap (int const column) const;
+	// Bytes countProject and countMakeOutput charge for this row: the key
+	// field objects, the heaps of those key columns only, and one short
+	// count field. The count text is at most 20 digits.
+	void countProjection (std::vector<int> const & keys, uint64_t & keyBytes,
+			uint64_t & outputBytes) const;
+	// How many times accountedBytes() has run. Load tests use this instead
+	// of the wall clock.
+	static uint64_t accountedCallCount ();
+	static void resetAccountedCalls ();
+	// Heap of a string constructed from exactly n characters.
+	static uint64_t plannedStringHeap (size_t const n);
 	// Upper bound for a TSV row whose field vector is reserved to exactly
 	// `columns` and whose non-null strings are constructed from exactly
 	// those lengths. A null column adds only its field object. This is the

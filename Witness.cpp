@@ -13,11 +13,21 @@ static void witnessAllocPhase (int const phase)
 } // witnessAllocPhase
 #include "Sort.h"
 
+void witnessAccumulate (uint64_t & sum1, uint64_t & sum2,
+		uint64_t const hash1, uint64_t const hash2)
+{
+	sum1 = (sum1 * 0x100000001b3ull) ^ hash1;
+	sum2 = (sum2 * 0xC6A4A7935BD1E995ull) ^ hash2;
+} // witnessAccumulate
+
 void witnessMixRow (Record const & row, uint64_t & sum1, uint64_t & sum2)
 {
 	uint64_t hash1 = 0;
 	uint64_t hash2 = 0;
 	row.fingerprint (hash1, hash2);
+	// Addition is commutative, so a multiset matches in scan order or in
+	// sorted order. An off-by-one can still cancel across two rows; COUNT
+	// output uses witnessAccumulate instead.
 	sum1 += hash1;
 	sum2 += hash2;
 } // witnessMixRow
@@ -51,7 +61,9 @@ Iterator * WitnessPlan::init () const
 
 WitnessIterator::WitnessIterator (WitnessPlan const * const plan, int const epoch)
 	: _plan (plan), _epoch (epoch), _input (plan->_input->init ()),
-	  _inputRun (NULL), _checking (false), _distinct (false), _wholeRecord (false),
+	  _fold1 (0), _fold2 (0),
+	  _inputRun (NULL), _checking (false), _distinct (false), _aggregate (false),
+	  _wholeRecord (false),
 	  _previous (NULL), _verified (false), _failed (false)
 {
 	TRACE (false);
@@ -63,6 +75,7 @@ WitnessIterator::WitnessIterator (WitnessPlan const * const plan, int const epoc
 
 	_checking = true;
 	_distinct = op->removesDuplicates ();
+	_aggregate = op->aggregates ();
 	_wholeRecord = op->sortsWholeRecord ();
 	_keys = op->sortedKeys ();
 	// A sort has already drained its input witness. InStream fills the
@@ -88,6 +101,13 @@ WitnessRun * WitnessIterator::releaseRun ()
 void WitnessIterator::addEmitted (Record const & row)
 {
 	witnessMixRow (row, _run.sum1, _run.sum2);
+	if (_aggregate)
+	{
+		uint64_t hash1 = 0;
+		uint64_t hash2 = 0;
+		row.fingerprint (hash1, hash2);
+		witnessAccumulate (_fold1, _fold2, hash1, hash2);
+	}
 	++ _run.count;
 } // WitnessIterator::addEmitted
 
@@ -126,6 +146,26 @@ void WitnessIterator::verify ()
 			throw PlanError ("witness: distinct row count changed");
 		if (expected->sum1 != _run.sum1  ||  expected->sum2 != _run.sum2)
 			throw PlanError ("witness: distinct contents changed");
+	}
+	else if (_aggregate)
+	{
+		// The raw ordered stream still matches the input. The expected groups
+		// were sealed by the operator's observer, not copied from this output.
+		WitnessRun const * const sorted = (check != NULL) ? check->sortedSummary () : NULL;
+		WitnessRun const * const expected = (check != NULL) ? check->aggregateSummary () : NULL;
+		if (inputRun == NULL  ||  ! inputRun->complete  ||  inputRun->failed
+				||  sorted == NULL  ||  ! sorted->complete  ||  sorted->failed)
+			throw PlanError ("witness: input summary is incomplete");
+		if (inputRun->count != sorted->count)
+			throw PlanError ("witness: row count changed");
+		if (inputRun->sum1 != sorted->sum1  ||  inputRun->sum2 != sorted->sum2)
+			throw PlanError ("witness: row contents changed");
+		if (expected == NULL  ||  ! expected->complete  ||  expected->failed)
+			throw PlanError ("witness: aggregate summary is incomplete");
+		if (expected->count != _run.count)
+			throw PlanError ("witness: aggregate row count changed");
+		if (expected->sum1 != _fold1  ||  expected->sum2 != _fold2)
+			throw PlanError ("witness: aggregate contents changed");
 	}
 	else
 	{
@@ -194,6 +234,8 @@ Record * WitnessIterator::next ()
 				throw PlanError ("witness: rows out of order");
 			if (_distinct  &&  cmp == 0)
 				throw PlanError ("witness: duplicate row");
+			if (_aggregate  &&  cmp == 0)
+				throw PlanError ("witness: duplicate group");
 		}
 		addEmitted (* row);
 		if (_checking)
@@ -232,7 +274,13 @@ InputPeek WitnessIterator::peekNext (uint64_t const room)
 	return _input->peekNext (room);
 } // WitnessIterator::peekNext
 
-bool WitnessIterator::forEachRemainingSize (bool (* accept) (uint64_t bytes, void * arg),
+bool WitnessIterator::measureCountProjection (int const * const keys, int const keyCount,
+		uint64_t & keyBytes, uint64_t & outputBytes)
+{
+	return _input->measureCountProjection (keys, keyCount, keyBytes, outputBytes);
+} // WitnessIterator::measureCountProjection
+
+bool WitnessIterator::forEachRemainingSize (bool (* accept) (RowPreview const & row, void * arg),
 		void * arg)
 {
 	return _input->forEachRemainingSize (accept, arg);

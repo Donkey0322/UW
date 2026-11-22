@@ -29,16 +29,16 @@ SCRS=
 # headers and code sources
 HDRS=	defs.h Record.h MemHierarchy.h \
 		Iterator.h Scan.h Sort.h Write.h \
-		Witness.h InStream.h MergeJoin.h
+		Witness.h InStream.h MergeJoin.h Aggregate.h
 SRCS=	defs.cpp Assert.cpp Record.cpp Test.cpp \
 		Iterator.cpp Scan.cpp Sort.cpp Write.cpp \
-		Witness.cpp InStream.cpp MergeJoin.cpp \
+		Witness.cpp InStream.cpp MergeJoin.cpp Aggregate.cpp \
 		RunStore.cpp IteratorTest.cpp
 
 # compilation targets
 OBJS=	defs.o Assert.o Record.o Test.o \
 		Iterator.o Scan.o Sort.o Write.o \
-		Witness.o InStream.o MergeJoin.o \
+		Witness.o InStream.o MergeJoin.o Aggregate.o \
 		RunStore.o
 
 # RCS assists
@@ -50,8 +50,8 @@ MSG=no message
 Test.exe : Makefile $(OBJS)
 	g++ $(CPPFLAGS) -o Test.exe $(OBJS)
 
-IteratorTest.exe : Makefile IteratorTest.o defs.o Assert.o Record.o Iterator.o Scan.o Sort.o Write.o Witness.o RunStore.o InStream.o
-	g++ $(CPPFLAGS) -o IteratorTest.exe IteratorTest.o defs.o Assert.o Record.o Iterator.o Scan.o Sort.o Write.o Witness.o RunStore.o InStream.o
+IteratorTest.exe : Makefile IteratorTest.o defs.o Assert.o Record.o Iterator.o Scan.o Sort.o Write.o Witness.o RunStore.o InStream.o Aggregate.o
+	g++ $(CPPFLAGS) -o IteratorTest.exe IteratorTest.o defs.o Assert.o Record.o Iterator.o Scan.o Sort.o Write.o Witness.o RunStore.o InStream.o Aggregate.o
 
 .PHONY : test test-sanitizer clean
 
@@ -62,6 +62,7 @@ test : Test.exe IteratorTest.exe
 	python3 tests/test_tsv_sort.py "$(CURDIR)/Test.exe" || status=$$?; \
 	python3 tests/test_external_sort.py --flags="$(CPPFLAGS)" || status=$$?; \
 	python3 tests/test_distinct.py --flags="$(CPPFLAGS)" || status=$$?; \
+	python3 tests/test_count.py --flags="$(CPPFLAGS)" || status=$$?; \
 	exit $$status
 
 test-sanitizer :
@@ -80,15 +81,16 @@ test-sanitizer :
 	fi
 	g++ $(SAN_FLAGS) -o build/san/Test.exe \
 		defs.cpp Assert.cpp Record.cpp Test.cpp Iterator.cpp Scan.cpp Sort.cpp Write.cpp \
-		Witness.cpp InStream.cpp MergeJoin.cpp RunStore.cpp
+		Witness.cpp InStream.cpp MergeJoin.cpp Aggregate.cpp RunStore.cpp
 	g++ $(SAN_FLAGS) -o build/san/IteratorTest.exe \
-		defs.cpp Assert.cpp Record.cpp Iterator.cpp Scan.cpp Sort.cpp Write.cpp Witness.cpp RunStore.cpp InStream.cpp IteratorTest.cpp
+		defs.cpp Assert.cpp Record.cpp Iterator.cpp Scan.cpp Sort.cpp Write.cpp Witness.cpp RunStore.cpp InStream.cpp Aggregate.cpp IteratorTest.cpp
 	status=0; \
 	./build/san/IteratorTest.exe || status=$$?; \
 	python3 tests/test_in_memory_sort.py "$(CURDIR)/build/san/Test.exe" || status=$$?; \
 	python3 tests/test_tsv_sort.py "$(CURDIR)/build/san/Test.exe" || status=$$?; \
 	python3 tests/test_external_sort.py --flags="$(SAN_FLAGS)" || status=$$?; \
 	python3 tests/test_distinct.py --flags="$(SAN_FLAGS)" || status=$$?; \
+	python3 tests/test_count.py --flags="$(SAN_FLAGS)" || status=$$?; \
 	exit $$status
 
 trace : Test.exe Makefile
@@ -101,7 +103,8 @@ Record.o : Record.h
 Test.o : Iterator.h Scan.h Sort.h Write.h
 IteratorTest.o : Makefile defs.h Record.h Iterator.h Scan.h Sort.h Write.h Witness.h InStream.h
 Iterator.o Scan.o Sort.o Write.o : Iterator.h Record.h
-Witness.o InStream.o MergeJoin.o : Iterator.h Record.h
+Witness.o InStream.o MergeJoin.o Aggregate.o : Iterator.h Record.h
+Aggregate.o : Aggregate.h Record.h Witness.h
 Scan.o : Scan.h
 Sort.o : Sort.h MemHierarchy.h RunStore.h
 RunStore.o : RunStore.h Record.h MemHierarchy.h

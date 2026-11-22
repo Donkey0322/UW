@@ -92,21 +92,7 @@ static size_t stringHeapBytes (std::string const & text)
 // size. n < 23 stays inside the string object. Scan builds fields the same way.
 static uint64_t stringHeapForLength (size_t const n)
 {
-	size_t const minCap = 23;
-	if (n < minCap)
-		return 0;
-	if (n > ~(size_t) 0 - 8)
-		return ~(uint64_t) 0;
-	size_t const boundary = 8;
-	size_t guess = (n + 1 + (boundary - 1)) & ~(size_t) (boundary - 1);
-	if (guess == 0)
-		return ~(uint64_t) 0;
-	guess -= 1;
-	if (guess == minCap)
-		guess += 1;
-	if (guess == ~(size_t) 0)
-		return ~(uint64_t) 0;
-	return (uint64_t) guess + 1;
+	return Record::plannedStringHeap (n);
 } // stringHeapForLength
 
 uint64_t Record::plannedTsvBytes (size_t const columns, size_t const * const lengths,
@@ -130,8 +116,85 @@ uint64_t Record::plannedTsvBytes (size_t const columns, size_t const * const len
 	return bytes;
 } // Record::plannedTsvBytes
 
+static uint64_t g_accountedCalls = 0;
+
+uint64_t Record::accountedCallCount ()
+{
+	return g_accountedCalls;
+} // Record::accountedCallCount
+
+void Record::resetAccountedCalls ()
+{
+	g_accountedCalls = 0;
+} // Record::resetAccountedCalls
+
+uint64_t Record::plannedStringHeap (size_t const n)
+{
+	size_t const minCap = 23;
+	if (n < minCap)
+		return 0;
+	if (n > ~(size_t) 0 - 8)
+		return ~(uint64_t) 0;
+	size_t const boundary = 8;
+	size_t guess = (n + 1 + (boundary - 1)) & ~(size_t) (boundary - 1);
+	if (guess == 0)
+		return ~(uint64_t) 0;
+	guess -= 1;
+	if (guess == minCap)
+		guess += 1;
+	if (guess == ~(size_t) 0)
+		return ~(uint64_t) 0;
+	return (uint64_t) guess + 1;
+} // Record::plannedStringHeap
+
+uint64_t Record::columnHeap (int const column) const
+{
+	if ( ! _tsv)
+		return column == 0 ? plannedStringHeap (_size) : 0;
+	if (column < 0  ||  (size_t) column >= _fields.size ())
+		return 0;
+	if (_fields [(size_t) column].null)
+		return 0;
+	return stringHeapBytes (_fields [(size_t) column].text);
+} // Record::columnHeap
+
+void Record::countProjection (std::vector<int> const & keys, uint64_t & keyBytes,
+		uint64_t & outputBytes) const
+{
+	uint64_t const field = (uint64_t) sizeof (TsvField);
+	keyBytes = ~(uint64_t) 0;
+	outputBytes = ~(uint64_t) 0;
+	if ( ! _tsv)
+	{
+		size_t const width = _size;
+		keyBytes = plannedTsvBytes (1, & width, NULL);
+		if (keyBytes > ~(uint64_t) 0 - field)
+			return;
+		outputBytes = keyBytes + field;
+		return;
+	}
+	if (keys.size () > ~(uint64_t) 0 / field)
+		return;
+	uint64_t heap = 0;
+	for (size_t i = 0;  i < keys.size ();  ++ i)
+	{
+		uint64_t const column = columnHeap (keys [i]);
+		if (column > ~(uint64_t) 0 - heap)
+			return;
+		heap += column;
+	}
+	uint64_t const objects = (uint64_t) sizeof (Record) + (uint64_t) keys.size () * field;
+	if (heap > ~(uint64_t) 0 - objects)
+		return;
+	keyBytes = objects + heap;
+	if (keyBytes > ~(uint64_t) 0 - field)
+		return;
+	outputBytes = keyBytes + field;
+} // Record::countProjection
+
 size_t Record::accountedBytes () const
 {
+	++ g_accountedCalls;
 	size_t bytes = sizeof (Record);
 	if ( ! _tsv)
 		return bytes + (size_t) _size;
@@ -255,6 +318,54 @@ int Record::compare (Record const & other) const
 	return compareKeys (other, NULL, NULL);
 } // Record::compare
 
+static void columnView (Record const & row, int const column, bool & isNull,
+		char const * & data, size_t & size)
+{
+	if ( ! row.isTsv ())
+	{
+		if (column != 0)
+			throw PlanError ("invalid sort key");
+		isNull = false;
+		data = (char const *) row.fixedBytes ();
+		size = (size_t) row.size ();
+		return;
+	}
+	if (column < 0  ||  (size_t) column >= row.tsvFields ().size ())
+		throw PlanError ("invalid sort key");
+	TsvField const & field = row.tsvFields () [(size_t) column];
+	isNull = field.null;
+	data = field.null ? NULL : field.text.data ();
+	size = field.null ? 0 : field.text.size ();
+} // columnView
+
+int Record::compareColumn (int const column, Record const & other,
+		int const otherColumn) const
+{
+	bool leftNull = false;
+	bool rightNull = false;
+	char const * leftData = NULL;
+	char const * rightData = NULL;
+	size_t leftSize = 0;
+	size_t rightSize = 0;
+	columnView (* this, column, leftNull, leftData, leftSize);
+	columnView (other, otherColumn, rightNull, rightData, rightSize);
+	if (leftNull  ||  rightNull)
+	{
+		if (leftNull  &&  rightNull)
+			return 0;
+		return leftNull ? -1 : 1;
+	}
+	size_t const n = leftSize < rightSize ? leftSize : rightSize;
+	int const cmp = n == 0 ? 0 : memcmp (leftData, rightData, n);
+	if (cmp != 0)
+		return cmp;
+	if (leftSize < rightSize)
+		return -1;
+	if (leftSize > rightSize)
+		return 1;
+	return 0;
+} // Record::compareColumn
+
 void Record::setFieldText (int const column, char const * const text)
 {
 	if ( ! _tsv  ||  column < 0  ||  (size_t) column >= _fields.size ())
@@ -328,7 +439,7 @@ struct EncodeHash
 		first ^= (uint64_t) value;
 		first *= 1099511628211ull;
 		second ^= (uint64_t) value;
-		second *= 0x100000001b3ull;
+		second *= 0xC6A4A7935BD1E995ull;
 	}
 	void bytes (void const * const data, size_t const size)
 	{

@@ -31,6 +31,7 @@ SOURCES = [
     "Witness.cpp",
     "RunStore.cpp",
     "InStream.cpp",
+    "Aggregate.cpp",
 ]
 
 PASSED = 0
@@ -113,11 +114,11 @@ def fields(line):
 
 def require_budget(info):
     """Engine peak is the sort's own ledger. alloc_peak is operator new/new[]
-    requested bytes during init and next, after subtracting the SortIterator
-    and ScanIterator objects. Both have to stay inside the budget. The ledger
-    may sit a little above the measured peak when a charge is recorded for a
-    buffer that has already been freed, but it must not miss a live request
-    by more than the iterator-sized slack.
+    requested bytes during init and next, excluding the SortIterator and
+    ScanIterator objects for as long as each one is alive. Both have to stay
+    inside the budget. The ledger may sit a little above the measured peak
+    when a charge is recorded for a buffer that has already been freed, but
+    it must not miss a live request by more than the iterator-sized slack.
     """
     peak = int(info["peak"])
     budget = int(info["budget"])

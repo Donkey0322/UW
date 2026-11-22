@@ -31,13 +31,23 @@ InputPeek Iterator::peekNext (uint64_t const room)
 	return InputPeek::unknown ();
 } // Iterator::peekNext
 
-bool Iterator::forEachRemainingSize (bool (* accept) (uint64_t bytes, void * arg),
+bool Iterator::forEachRemainingSize (bool (* accept) (RowPreview const & row, void * arg),
 		void * arg)
 {
 	(void) accept;
 	(void) arg;
 	return false;
 } // Iterator::forEachRemainingSize
+
+bool Iterator::measureCountProjection (int const * const keys, int const keyCount,
+		uint64_t & keyBytes, uint64_t & outputBytes)
+{
+	(void) keys;
+	(void) keyCount;
+	(void) keyBytes;
+	(void) outputBytes;
+	return false;
+} // Iterator::measureCountProjection
 
 void Iterator::commit ()
 {

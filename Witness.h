@@ -17,6 +17,8 @@ public:
 	virtual Plan * sortedInput () const = 0;
 	// DISTINCT drops duplicate rows. PLAIN does not.
 	virtual bool removesDuplicates () const = 0;
+	// COUNT replaces each group with one aggregate row.
+	virtual bool aggregates () const = 0;
 }; // class WitnessedOperator
 
 // One execution's fingerprint. A few integers, not the rows themselves.
@@ -46,12 +48,19 @@ public:
 	virtual WitnessRun const * inputSummary () const = 0;
 	virtual WitnessRun const * sortedSummary () const = 0;
 	virtual WitnessRun const * distinctSummary () const = 0;
+	// Expected COUNT rows, sealed from the raw stream by an observer that
+	// does not read the reducer. NULL when this operator is not COUNT.
+	virtual WitnessRun const * aggregateSummary () const { return NULL; }
 }; // class DistinctCheck
 
 // Adds Record::fingerprint to the sums. The fingerprint is the encoded row
 // (kind, column count, NULL tags, lengths, bytes) and does not allocate a
 // copy of that encoding.
 void witnessMixRow (Record const & row, uint64_t & sum1, uint64_t & sum2);
+// Fold one row hash into a summary. Multiplication before the xor keeps an
+// off-by-one in one row from cancelling an opposite off-by-one in another.
+void witnessAccumulate (uint64_t & sum1, uint64_t & sum2,
+		uint64_t const hash1, uint64_t const hash2);
 
 class WitnessPlan : public Plan
 {
@@ -79,8 +88,10 @@ public:
 	Record * next ();
 	// Forwards to the child. Does not copy a row and does not advance.
 	InputPeek peekNext (uint64_t const room);
-	bool forEachRemainingSize (bool (* accept) (uint64_t bytes, void * arg),
+	bool forEachRemainingSize (bool (* accept) (RowPreview const & row, void * arg),
 			void * arg);
+	bool measureCountProjection (int const * const keys, int const keyCount,
+			uint64_t & keyBytes, uint64_t & outputBytes);
 	Iterator * input () const { return _input; }
 	// This execution only. Independent of WitnessPlan::sortVerified ().
 	bool sortVerified () const { return _verified; }
@@ -94,9 +105,14 @@ private:
 	int const _epoch;
 	Iterator * const _input;
 	WitnessRun _run;
+	// Non-commutative fold of COUNT output rows. The published _run stays a
+	// commutative multiset so a sort above this witness can check it.
+	uint64_t _fold1;
+	uint64_t _fold2;
 	WitnessRun const * _inputRun;
 	bool _checking;
 	bool _distinct;
+	bool _aggregate;
 	bool _wholeRecord;
 	std::vector<int> _keys;
 	Record * _previous;

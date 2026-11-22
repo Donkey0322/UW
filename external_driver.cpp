@@ -20,8 +20,10 @@
 
 // Independent new/new[] counter. AddressSanitizer replaces operator new, so
 // the counter is compiled out of sanitized builds and those runs report
-// alloc_tracked=0. The peak subtracts the SortIterator and ScanIterator
-// objects themselves. A peek leaves phase 0 and does not adopt: Scan may
+// alloc_tracked=0. Phase 4 is the SortIterator or ScanIterator object. That
+// allocation is recorded for its lifetime and is never added to the working
+// set, so a ScanIterator destroyed before the output phase is not subtracted
+// from a later peak. A peek leaves phase 0 and does not adopt: Scan may
 // hold only the next row, and only when that row's accounted size fits in
 // the room Sort offered. next() leaves phase 2 and adopts that row, including
 // one the sort has not committed yet. Bytes freed before the call returns
@@ -175,16 +177,14 @@ static int allocTracked ()
 
 static unsigned long long allocWorkingPeak ()
 {
-	unsigned long long peak = (unsigned long long) g_sortPeak;
-	unsigned long long const iterators =
-			(unsigned long long) sizeof (SortIterator)
-			+ (unsigned long long) sizeof (ScanIterator);
+	// g_sortPeak is already the working set. Operator objects were tagged
+	// phase 4 when allocated and were never added, including ones freed
+	// before this peak.
+	unsigned long long const peak = (unsigned long long) g_sortPeak;
 	g_tracking = false;
 	g_phase = 0;
 	cs764_alloc_phase_hook = NULL;
-	if (peak > iterators)
-		return peak - iterators;
-	return 0;
+	return peak;
 } // allocWorkingPeak
 #else
 static void allocStart () {}
@@ -353,11 +353,11 @@ static int sortFixed (char const * const input, char const * const output,
 	}
 } // sortFixed
 
-enum TsvQuery { TsvSort, TsvDistinct, TsvInStream };
+enum TsvQuery { TsvSort, TsvDistinct, TsvInStream, TsvCount, TsvInCount };
 
 static int sortTsv (char const * const input, char const * const output,
 		char const * const keysText, TsvQuery const query,
-		bool const witness, bool const measure)
+		bool const witness, bool const measure, int const counted = ALL_ROWS)
 {
 	int const liveBefore = Record::liveCount ();
 	int const tempsBefore = tempDirs ();
@@ -373,6 +373,22 @@ static int sortTsv (char const * const input, char const * const output,
 					new WitnessPlan (scan), keys));
 			Plan * const stream = new InStreamPlan (sorted, keys, DISTINCT);
 			plan = witness ? new WitnessPlan (stream) : stream;
+		}
+		else if (query == TsvInCount)
+		{
+			Plan * const sorted = new WitnessPlan (new SortPlan (
+					new WitnessPlan (scan), keys));
+			Plan * const stream = new InStreamPlan (sorted, keys, COUNT, counted);
+			plan = witness ? new WitnessPlan (stream) : stream;
+		}
+		else if (query == TsvCount)
+		{
+			if (witness)
+				plan = new WitnessPlan (new SortPlan (new WitnessPlan (scan), keys, COUNT, counted));
+			else if (measure)
+				plan = new SortPlan (scan, keys, COUNT, counted);
+			else
+				plan = new SortPlan (new WitnessPlan (scan), keys, COUNT, counted);
 		}
 		else if (query == TsvDistinct)
 		{
@@ -432,8 +448,10 @@ static int sortTsv (char const * const input, char const * const output,
 		unsigned long long runs = 0, rounds = 0, fan = 0, fanLimit = 0;
 		unsigned long long wrote = 0, read = 0, peak = 0, budget = 0;
 		unsigned long long runCmp = 0, mergeCmp = 0, inCount = 0, outCount = 0;
+		unsigned long long loadCalls = 0;
 		if (sort != NULL)
 		{
+			loadCalls = sort->loadAccountedCalls ();
 			runs = sort->initialRunCount ();
 			rounds = sort->mergeRoundCount ();
 			fan = sort->fanIn ();
@@ -461,17 +479,18 @@ static int sortTsv (char const * const input, char const * const output,
 			printf ("RESULT runs=%llu rounds=%llu fan_in=%llu fan_in_limit=%llu "
 					"write_bytes=%llu read_bytes=%llu peak=%llu budget=%llu "
 					"run_comparisons=%llu merge_comparisons=%llu input=%llu output=%llu "
-					"verified=%d temps=%d alloc_tracked=%d alloc_peak=%llu\n",
+					"verified=%d temps=%d alloc_tracked=%d alloc_peak=%llu load_calls=%llu\n",
 					runs, rounds, fan, fanLimit, wrote, read, peak, budget,
 					runCmp, mergeCmp, inCount, outCount, verified, tempDirs (),
-					tracked, allocPeak);
+					tracked, allocPeak, loadCalls);
 		else if (sort != NULL)
 			printf ("RESULT runs=%llu rounds=%llu fan_in=%llu fan_in_limit=%llu "
 					"write_bytes=%llu read_bytes=%llu peak=%llu budget=%llu "
 					"run_comparisons=%llu merge_comparisons=%llu input=%llu output=%llu "
-					"verified=%d temps=%d\n",
+					"verified=%d temps=%d load_calls=%llu\n",
 					runs, rounds, fan, fanLimit, wrote, read, peak, budget,
-					runCmp, mergeCmp, inCount, outCount, verified, tempDirs ());
+					runCmp, mergeCmp, inCount, outCount, verified, tempDirs (),
+					loadCalls);
 		else
 			printf ("RESULT verified=%d temps=%d\n", verified, tempDirs ());
 		fflush (stdout);
@@ -797,6 +816,18 @@ int main (int argc, char * argv [])
 			return sortTsv (argv [2], argv [3], argv [4], TsvDistinct, false, true);
 		if (strcmp (argv [1], "instream-distinct") == 0  &&  argc == 5)
 			return sortTsv (argv [2], argv [3], argv [4], TsvInStream, true, false);
+		if ((strcmp (argv [1], "sort-count") == 0
+				||  strcmp (argv [1], "sort-count-alloc") == 0
+				||  strcmp (argv [1], "instream-count") == 0)  &&  argc == 6)
+		{
+			int counted = ALL_ROWS;
+			if (strcmp (argv [5], "*") != 0)
+				counted = (int) strtol (argv [5], NULL, 10);
+			bool const alloc = strcmp (argv [1], "sort-count-alloc") == 0;
+			bool const stream = strcmp (argv [1], "instream-count") == 0;
+			TsvQuery const query = stream ? TsvInCount : TsvCount;
+			return sortTsv (argv [2], argv [3], argv [4], query, ! alloc, alloc, counted);
+		}
 		if (strcmp (argv [1], "early") == 0  &&  argc == 5)
 			return earlyStop (argv [2], strtoul (argv [3], NULL, 10),
 					(unsigned) strtoul (argv [4], NULL, 10));

@@ -3,8 +3,10 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <dirent.h>
 #include <sys/resource.h>
 #include <sys/stat.h>
+#include <unistd.h>
 
 #include "InStream.h"
 #include "Scan.h"
@@ -17,6 +19,61 @@
 
 static int g_cases = 0;
 static int g_failed = 0;
+
+// 0 means disarmed, including during static initialization. A positive budget
+// lets that many operator new calls succeed and the next one throws, once.
+static bool g_newArmed = false;
+static int g_newAllow = 0;
+
+static bool allowOperatorNew ()
+{
+	if ( ! g_newArmed)
+		return true;
+	if (g_newAllow == 0)
+	{
+		g_newArmed = false;
+		return false;
+	}
+	-- g_newAllow;
+	return true;
+} // allowOperatorNew
+
+void * operator new (std::size_t bytes)
+{
+	if (bytes == 0)
+		bytes = 1;
+	if ( ! allowOperatorNew ())
+		throw std::bad_alloc ();
+	void * const pointer = malloc (bytes);
+	if (pointer == NULL)
+		throw std::bad_alloc ();
+	return pointer;
+} // operator new
+
+void * operator new [] (std::size_t bytes)
+{
+	return operator new (bytes);
+} // operator new[]
+
+void operator delete (void * const pointer) noexcept
+{
+	free (pointer);
+} // operator delete
+
+void operator delete [] (void * const pointer) noexcept
+{
+	operator delete (pointer);
+} // operator delete[]
+
+void operator delete (void * const pointer, std::size_t) noexcept
+{
+	operator delete (pointer);
+} // operator delete
+
+void operator delete [] (void * const pointer, std::size_t) noexcept
+{
+	operator delete (pointer);
+} // operator delete[]
 
 static void finish (char const * const name, bool const ok)
 {
@@ -1423,13 +1480,10 @@ static void testDistinctRowsAndKeys ()
 		{
 			partial = messageHas (error, "every column");
 		}
-		try
 		{
-			delete new SortPlan (new ScanPlan (input.path), keyList (0, 1), COUNT);
-		}
-		catch (PlanError const & error)
-		{
-			counted = messageHas (error, "not implemented");
+			SortPlan * const count = new SortPlan (new ScanPlan (input.path), keyList (0, 1), COUNT);
+			counted = count->columnCount () == 3;
+			delete count;
 		}
 		TempFile headerOnly ("/tmp/cs764-distinct-empty.txt");
 		if (writeRaw (headerOnly.path, "a\tb\n"))
@@ -1934,6 +1988,698 @@ static void testWrappedWriteNextFlushFails ()
 			&& Record::liveCount () == liveBefore);
 } // testWrappedWriteNextFlushFails
 
+class CopiesPlan : public Plan
+{
+public:
+	CopiesPlan (int const copies)
+		: _reads (0), _copies (copies) {}
+	Iterator * init () const;
+	int columnCount () const { return 2; }
+	int copies () const { return _copies; }
+	mutable int _reads;
+private:
+	int const _copies;
+}; // class CopiesPlan
+
+class CopiesIterator : public Iterator
+{
+public:
+	explicit CopiesIterator (CopiesPlan const * const plan) : _plan (plan), _i (0) {}
+	Record * next ()
+	{
+		if (_i > _plan->copies ())
+			return NULL;
+		++ _plan->_reads;
+		bool const tail = _i == _plan->copies ();
+		++ _i;
+		std::vector<TsvField> fields (2);
+		fields [0].null = false;
+		fields [0].text = tail ? "b" : "a";
+		fields [1].null = false;
+		fields [1].text = "1";
+		return new Record (std::move (fields));
+	}
+private:
+	CopiesPlan const * const _plan;
+	int _i;
+}; // class CopiesIterator
+
+Iterator * CopiesPlan::init () const
+{
+	return new CopiesIterator (this);
+} // CopiesPlan::init
+
+class ThrowPlan : public Plan
+{
+public:
+	ThrowPlan () : _reads (0) {}
+	Iterator * init () const;
+	int columnCount () const { return 1; }
+	mutable int _reads;
+}; // class ThrowPlan
+
+class ThrowIterator : public Iterator
+{
+public:
+	explicit ThrowIterator (ThrowPlan const * const plan) : _plan (plan) {}
+	Record * next ()
+	{
+		if (_plan->_reads == 1)
+			throw PlanError ("child failed");
+		++ _plan->_reads;
+		std::vector<TsvField> fields (1);
+		fields [0].null = false;
+		fields [0].text = "a";
+		return new Record (std::move (fields));
+	}
+private:
+	ThrowPlan const * const _plan;
+}; // class ThrowIterator
+
+Iterator * ThrowPlan::init () const
+{
+	return new ThrowIterator (this);
+} // ThrowPlan::init
+
+class RevPlan : public Plan
+{
+public:
+	RevPlan () : _n (0) {}
+	Iterator * init () const;
+	int columnCount () const { return 1; }
+	mutable int _n;
+}; // class RevPlan
+
+class RevIterator : public Iterator
+{
+public:
+	explicit RevIterator (RevPlan const * const plan) : _plan (plan) {}
+	Record * next ()
+	{
+		if (_plan->_n >= 2)
+			return NULL;
+		++ _plan->_n;
+		std::vector<TsvField> fields (1);
+		fields [0].null = false;
+		fields [0].text = _plan->_n == 1 ? "b" : "a";
+		return new Record (std::move (fields));
+	}
+private:
+	RevPlan const * const _plan;
+}; // class RevIterator
+
+Iterator * RevPlan::init () const
+{
+	return new RevIterator (this);
+} // RevPlan::init
+
+static bool countFault (char const * const text, std::vector<int> const & keys,
+		int const counted, CountFault const fault, char const * const needle,
+		bool const stream)
+{
+	TempFile input ("/tmp/cs764-count-fault.txt");
+	if ( ! writeRaw (input.path, text))
+		return false;
+	int const liveBefore = Record::liveCount ();
+	Plan * child = new WitnessPlan (new SortPlan (new WitnessPlan (new ScanPlan (input.path)), keys));
+	Plan * op = NULL;
+	if (stream)
+	{
+		InStreamPlan * const in = new InStreamPlan (child, keys, COUNT, counted);
+		in->setCountFault (fault);
+		op = in;
+	}
+	else
+	{
+		delete child;
+		SortPlan * const sort = new SortPlan (new WitnessPlan (new ScanPlan (input.path)),
+				keys, COUNT, counted);
+		sort->setCountFault (fault);
+		op = sort;
+	}
+	WitnessPlan * const out = new WitnessPlan (op);
+	Iterator * it = NULL;
+	bool threw = false;
+	try
+	{
+		it = out->init ();
+		drainDelete (it);
+	}
+	catch (PlanError const & error)
+	{
+		threw = messageHas (error, needle);
+	}
+	bool const verified = out->sortVerified ();
+	delete it;
+	delete out;
+	int const live = Record::liveCount ();
+	bool const pass = threw && ! verified && live == liveBefore;
+	if ( ! pass)
+	{
+		printf ("count-fault stream=%d fault=%d threw=%d verified=%d live=%d needle=%s\n",
+				stream ? 1 : 0, (int) fault, threw ? 1 : 0, verified ? 1 : 0,
+				live - liveBefore, needle);
+		fflush (stdout);
+	}
+	return pass;
+} // countFault
+
+static void testCountFaults ()
+{
+	std::vector<int> const one = keyList (0);
+	std::vector<int> const both = keyList (0, 1);
+	char const * const groups = "k\tv\na\t1\na\t1\nb\t1\nb\t1\nb\t1\nb\t1\n";
+	char const * const nulls = "g\tc\na\t1\na\t\\N\na\t2\nb\t\\N\n";
+	char const * const pair = "k\tv\na\t1\na\t2\n";
+	bool ok = true;
+	ok = ok && countFault (groups, one, ALL_ROWS, CountFaultRetarget, "aggregate contents", false);
+	ok = ok && countFault (groups, one, ALL_ROWS, CountFaultRetarget, "aggregate contents", true);
+	ok = ok && countFault (nulls, one, 1, CountFaultCountNulls, "aggregate contents", false);
+	ok = ok && countFault (nulls, one, 1, CountFaultCountNulls, "aggregate contents", true);
+	ok = ok && countFault (nulls, one, 1, CountFaultOmitZero, "aggregate row count", false);
+	ok = ok && countFault (nulls, one, 1, CountFaultOmitZero, "aggregate row count", true);
+	ok = ok && countFault (groups, one, ALL_ROWS, CountFaultOmitLast, "aggregate row count", false);
+	ok = ok && countFault (groups, one, ALL_ROWS, CountFaultOmitLast, "aggregate row count", true);
+	ok = ok && countFault (groups, one, ALL_ROWS, CountFaultMutate, "aggregate contents", false);
+	ok = ok && countFault (groups, one, ALL_ROWS, CountFaultMutate, "aggregate contents", true);
+	ok = ok && countFault (groups, one, ALL_ROWS, CountFaultRepeat, "duplicate group", false);
+	ok = ok && countFault (groups, one, ALL_ROWS, CountFaultRepeat, "duplicate group", true);
+	ok = ok && countFault (groups, one, ALL_ROWS, CountFaultDisorder, "out of order", false);
+	ok = ok && countFault (groups, one, ALL_ROWS, CountFaultDisorder, "out of order", true);
+	ok = ok && countFault (pair, both, ALL_ROWS, CountFaultMergeFirst, "aggregate row count", false);
+	ok = ok && countFault (pair, both, ALL_ROWS, CountFaultMergeFirst, "aggregate row count", true);
+	finish ("count_witness_rejects_reducer_faults", ok);
+} // testCountFaults
+
+static void testCountSchemaAndStream ()
+{
+	TempFile empty ("/tmp/cs764-count-empty.txt");
+	TempFile rows ("/tmp/cs764-count-rows.txt");
+	TempFile fixed ("/tmp/cs764-count-fixed.txt");
+	bool ok = writeRaw (empty.path, "a\tb\tc\n")
+			&& writeRaw (rows.path, "a\tb\tc\nz\tm\t1\ny\tm\t1\nz\tq\t2\n")
+			&& writeRaw (fixed.path, "aaaabbbb");
+	int const liveBefore = Record::liveCount ();
+	bool rejected = false;
+	try
+	{
+		delete new SortPlan (new ScanPlan (empty.path), keyList (4), COUNT, ALL_ROWS);
+	}
+	catch (PlanError const & error)
+	{
+		rejected = messageHas (error, "invalid sort key");
+	}
+	bool badCount = false;
+	try
+	{
+		delete new SortPlan (new ScanPlan (empty.path), keyList (0), COUNT, -2);
+	}
+	catch (PlanError const & error)
+	{
+		badCount = messageHas (error, "invalid count column");
+	}
+	bool noKey = false;
+	try
+	{
+		delete new SortPlan (new ScanPlan (empty.path), std::vector<int> (), COUNT, ALL_ROWS);
+	}
+	catch (PlanError const & error)
+	{
+		noKey = messageHas (error, "grouping key");
+	}
+	bool distinctCount = false;
+	try
+	{
+		delete new SortPlan (new ScanPlan (empty.path), keyList (0), COUNT_DISTINCT, ALL_ROWS);
+	}
+	catch (PlanError const & error)
+	{
+		distinctCount = messageHas (error, "not implemented");
+	}
+
+	std::vector<int> group;
+	group.push_back (2);
+	group.push_back (0);
+	SortPlan * const counted = new SortPlan (new WitnessPlan (new ScanPlan (rows.path)),
+			group, COUNT, ALL_ROWS);
+	ok = ok && counted->columnCount () == 3;
+	bool upperRejects = false;
+	try
+	{
+		delete new SortPlan (new SortPlan (new ScanPlan (empty.path), group, COUNT, ALL_ROWS),
+				keyList (3));
+	}
+	catch (PlanError const & error)
+	{
+		upperRejects = messageHas (error, "invalid sort key");
+	}
+	WitnessPlan * const mid = new WitnessPlan (counted);
+	std::vector<int> const outKeys = keyList (0, 1);
+	WitnessPlan * const top = new WitnessPlan (new SortPlan (mid, outKeys));
+	Iterator * it = NULL;
+	int produced = -1;
+	try
+	{
+		it = top->init ();
+		produced = drainDelete (it);
+		ok = ok && produced == 3 && top->sortVerified () && mid->sortVerified ();
+		ok = ok && it->next () == NULL;
+	}
+	catch (PlanError const & error)
+	{
+		ok = false;
+		printf ("count-chain error=%s\n", error.message ());
+	}
+	delete it;
+	delete top;
+
+	std::vector<int> const fixedKey = keyList (0);
+	WitnessPlan * const fixedOut = new WitnessPlan (new SortPlan (
+			new WitnessPlan (new ScanPlan (2, 4, fixed.path)), fixedKey, COUNT, ALL_ROWS));
+	Iterator * fixedIt = NULL;
+	int fixedRows = -1;
+	try
+	{
+		fixedIt = fixedOut->init ();
+		fixedRows = drainDelete (fixedIt);
+		ok = ok && fixedRows == 2 && fixedOut->sortVerified ();
+		ok = ok && fixedOut->columnCount () == 2;
+	}
+	catch (PlanError const & error)
+	{
+		ok = false;
+		printf ("count-fixed error=%s\n", error.message ());
+	}
+	delete fixedIt;
+	delete fixedOut;
+
+	CopiesPlan * const copies = new CopiesPlan (1000);
+	InStreamPlan * const stream = new InStreamPlan (copies, keyList (0), COUNT, ALL_ROWS);
+	Iterator * streamIt = NULL;
+	bool bound = false;
+	try
+	{
+		streamIt = stream->init ();
+		ok = ok && copies->_reads == 0;
+		Record * const first = streamIt->next ();
+		delete first;
+		InStreamIterator * const inner = dynamic_cast <InStreamIterator *> (streamIt);
+		bound = first != NULL && copies->_reads == 1001
+				&& inner != NULL && inner->residentRows () <= 2;
+		int const rest = drainDelete (streamIt);
+		ok = ok && rest == 1 && copies->_reads == 1001 && inner->residentRows () == 0;
+		ok = ok && streamIt->next () == NULL;
+	}
+	catch (PlanError const &)
+	{
+		ok = false;
+	}
+	delete streamIt;
+	delete stream;
+
+	printf ("count-schema rejected=%d bad_count=%d no_key=%d distinct=%d upper=%d chain=%d fixed=%d bound=%d\n",
+			rejected ? 1 : 0, badCount ? 1 : 0, noKey ? 1 : 0, distinctCount ? 1 : 0,
+			upperRejects ? 1 : 0, produced, fixedRows, bound ? 1 : 0);
+	fflush (stdout);
+	finish ("count_schema_stream_and_fixed",
+			ok && rejected && badCount && noKey && distinctCount && upperRejects && bound
+			&& Record::liveCount () == liveBefore);
+} // testCountSchemaAndStream
+
+static void testCountCleanup ()
+{
+	TempFile input ("/tmp/cs764-count-clean.txt");
+	TempFile output ("/tmp/cs764-count-write.txt");
+	bool ok = writeRaw (input.path, "k\tv\na\t1\na\t1\n");
+	int const liveBefore = Record::liveCount ();
+
+	bool unsorted = false;
+	{
+		CopiesPlan * backwards = NULL;
+		InStreamPlan * stream = NULL;
+		Iterator * it = NULL;
+		try
+		{
+			// Two rows already out of order: b then a, via a one-row copies plan
+			// is not enough. Feed a TSV that sorts the other way through InStream
+			// without a sort.
+			delete new InStreamPlan (new ScanPlan (input.path), keyList (1), COUNT, ALL_ROWS);
+		}
+		catch (PlanError const & error)
+		{
+			unsorted = messageHas (error, "not sorted");
+		}
+		delete it;
+		delete stream;
+		delete backwards;
+	}
+	// The file is a, a on column 0 and 1,1. Column 1 is sorted. Build an
+	// explicitly reversed child instead.
+	unsorted = false;
+	{
+		InStreamPlan * const stream = new InStreamPlan (new RevPlan (), keyList (0), COUNT, ALL_ROWS);
+		Iterator * it = NULL;
+		try
+		{
+			it = stream->init ();
+			while (it->next () != NULL)
+				;
+		}
+		catch (PlanError const & error)
+		{
+			unsorted = messageHas (error, "not sorted");
+		}
+		delete it;
+		delete stream;
+	}
+
+	bool child = false;
+	{
+		InStreamPlan * const stream = new InStreamPlan (new ThrowPlan (), keyList (0), COUNT, ALL_ROWS);
+		Iterator * it = NULL;
+		try
+		{
+			it = stream->init ();
+			while (it->next () != NULL)
+				;
+		}
+		catch (PlanError const & error)
+		{
+			child = messageHas (error, "child failed");
+		}
+		delete it;
+		delete stream;
+	}
+
+	bool alloc = false;
+	bool unfinished = false;
+	{
+		SortPlan * const sort = new SortPlan (new ScanPlan (input.path), keyList (0, 1), COUNT, ALL_ROWS);
+		WitnessPlan * const wrapped = new WitnessPlan (sort);
+		Iterator * it = NULL;
+		try
+		{
+			it = wrapped->init ();
+			AllocFailGuard const armed (Record::AllocFailClone);
+			it->next ();
+		}
+		catch (std::bad_alloc const &)
+		{
+			alloc = true;
+		}
+		catch (PlanError const &)
+		{
+			alloc = false;
+		}
+		WitnessIterator * const witness = dynamic_cast <WitnessIterator *> (it);
+		SortIterator * const inner = (witness == NULL) ? NULL
+				: dynamic_cast <SortIterator *> (witness->input ());
+		unfinished = inner != NULL && inner->aggregateSummary () != NULL
+				&& ! inner->aggregateSummary ()->complete
+				&& ! wrapped->sortVerified ();
+		delete it;
+		delete wrapped;
+	}
+
+	bool overflow = false;
+	{
+		SortPlan * const sort = new SortPlan (new ScanPlan (input.path), keyList (0), COUNT, ALL_ROWS);
+		sort->setCountFault (CountFaultOverflow);
+		WitnessPlan * const wrapped = new WitnessPlan (sort);
+		Iterator * it = NULL;
+		try
+		{
+			it = wrapped->init ();
+			drainDelete (it);
+		}
+		catch (PlanError const & error)
+		{
+			overflow = messageHas (error, "count overflow");
+		}
+		ok = ok && overflow && ! wrapped->sortVerified ();
+		delete it;
+		delete wrapped;
+	}
+
+	bool writeFailed = false;
+	{
+		LimitGuard const limit (0);
+		Plan * const plan = new WritePlan (new SortPlan (
+				new ScanPlan (input.path), keyList (0), COUNT, ALL_ROWS), output.path);
+		Iterator * it = NULL;
+		try
+		{
+			it = plan->init ();
+			drainDelete (it);
+		}
+		catch (PlanError const &)
+		{
+			writeFailed = true;
+		}
+		delete it;
+		delete plan;
+	}
+
+	printf ("count-cleanup unsorted=%d child=%d alloc=%d unfinished=%d overflow=%d write=%d live=%d\n",
+			unsorted ? 1 : 0, child ? 1 : 0, alloc ? 1 : 0, unfinished ? 1 : 0,
+			overflow ? 1 : 0, writeFailed ? 1 : 0, Record::liveCount ());
+	fflush (stdout);
+	finish ("count_exception_alloc_and_write_cleanup",
+			ok && unsorted && child && alloc && unfinished && overflow && writeFailed
+			&& Record::liveCount () == liveBefore);
+} // testCountCleanup
+
+static bool countSummaryFailed (DistinctCheck * const check)
+{
+	if (check == NULL  ||  check->aggregateSummary () == NULL
+			||  check->sortedSummary () == NULL)
+		return false;
+	WitnessRun const * const aggregate = check->aggregateSummary ();
+	WitnessRun const * const sorted = check->sortedSummary ();
+	return aggregate->failed  &&  ! aggregate->complete
+			&&  sorted->failed  &&  ! sorted->complete;
+} // countSummaryFailed
+
+// Fail each operator new during the first next(), which opens a group and
+// then switches to the next one. Cleanup has to put the live count back to
+// the start, and a later next() must not complete the summary.
+static bool scanCountNewFails (bool const stream, int & failedAt, int & opened)
+{
+	TempFile input ("/tmp/cs764-count-newfail.txt");
+	if ( ! writeRaw (input.path, "k\tv\na\t1\nb\t2\n"))
+		return false;
+	int const liveBefore = Record::liveCount ();
+	failedAt = -1;
+	opened = -1;
+	for (int allow = 0;  allow < 80;  ++ allow)
+	{
+		Plan * plan = NULL;
+		Iterator * it = NULL;
+		DistinctCheck * check = NULL;
+		if (stream)
+		{
+			InStreamPlan * const in = new InStreamPlan (new ScanPlan (input.path),
+					keyList (0), COUNT, ALL_ROWS);
+			plan = in;
+			it = plan->init ();
+			check = dynamic_cast <InStreamIterator *> (it);
+		}
+		else
+		{
+			SortPlan * const sort = new SortPlan (new ScanPlan (input.path),
+					keyList (0), COUNT, ALL_ROWS);
+			plan = sort;
+			it = plan->init ();
+			check = dynamic_cast <SortIterator *> (it);
+		}
+		g_newAllow = allow;
+		g_newArmed = true;
+		bool threw = false;
+		bool unexpected = false;
+		try
+		{
+			Record * const row = it->next ();
+			g_newArmed = false;
+			if (row == NULL)
+				unexpected = true;
+			delete row;
+			if ( ! unexpected)
+				drainDelete (it);
+			opened = allow;
+		}
+		catch (std::bad_alloc const &)
+		{
+			threw = true;
+			g_newArmed = false;
+		}
+		catch (...)
+		{
+			g_newArmed = false;
+			unexpected = true;
+		}
+		bool retryBlocked = false;
+		if (threw)
+		{
+			try
+			{
+				it->next ();
+			}
+			catch (PlanError const & error)
+			{
+				retryBlocked = messageHas (error, "count summary failed");
+			}
+			catch (...)
+			{
+				retryBlocked = false;
+			}
+			if ( ! countSummaryFailed (check)  ||  ! retryBlocked
+					||  check->aggregateSummary ()->complete)
+				unexpected = true;
+			if (allow > failedAt)
+				failedAt = allow;
+		}
+		delete it;
+		delete plan;
+		g_newArmed = false;
+		if (Record::liveCount () != liveBefore  ||  unexpected)
+			return false;
+		if (opened >= 0)
+			break;
+	}
+	return opened > failedAt  &&  failedAt >= 3;
+} // scanCountNewFails
+
+static bool countWitnessStaysFailed (bool const stream)
+{
+	TempFile input ("/tmp/cs764-count-newfail-witness.txt");
+	if ( ! writeRaw (input.path, "k\tv\na\t1\nb\t2\n"))
+		return false;
+	int const liveBefore = Record::liveCount ();
+	Plan * child = NULL;
+	if (stream)
+		child = new InStreamPlan (new ScanPlan (input.path), keyList (0), COUNT, ALL_ROWS);
+	else
+		child = new SortPlan (new ScanPlan (input.path), keyList (0), COUNT, ALL_ROWS);
+	WitnessPlan * const wrapped = new WitnessPlan (child);
+	Iterator * it = wrapped->init ();
+	g_newAllow = 0;
+	g_newArmed = true;
+	bool threw = false;
+	try
+	{
+		delete it->next ();
+	}
+	catch (std::bad_alloc const &)
+	{
+		threw = true;
+	}
+	catch (...)
+	{
+		threw = false;
+	}
+	g_newArmed = false;
+	bool retryBlocked = false;
+	try
+	{
+		delete it->next ();
+	}
+	catch (PlanError const &)
+	{
+		retryBlocked = true;
+	}
+	catch (...)
+	{
+		retryBlocked = false;
+	}
+	bool const pass = threw  &&  retryBlocked  &&  ! wrapped->sortVerified ();
+	delete it;
+	delete wrapped;
+	return pass  &&  Record::liveCount () == liveBefore;
+} // countWitnessStaysFailed
+
+extern "C" void (* cs764_before_temp_dir_assign) ();
+extern "C" void cs764_probe_temp_directory ();
+
+static int tempDirsForThisProcess ()
+{
+	DIR * const dir = opendir ("/tmp");
+	if (dir == NULL)
+		return -1;
+	char prefix [64];
+	int const wrote = snprintf (prefix, sizeof prefix, "cs764-exsort-%ld-", (long) getpid ());
+	if (wrote < 0  ||  (size_t) wrote >= sizeof prefix)
+	{
+		closedir (dir);
+		return -1;
+	}
+	int count = 0;
+	while (dirent * ent = readdir (dir))
+	{
+		if (strncmp (ent->d_name, prefix, (size_t) wrote) == 0)
+			++ count;
+	}
+	closedir (dir);
+	return count;
+} // tempDirsForThisProcess
+
+static void armTempDirectoryAssign ()
+{
+	g_newAllow = 0;
+	g_newArmed = true;
+} // armTempDirectoryAssign
+
+// mkdtemp has already created the directory. The following string assignment
+// is the allocation that fails. The empty directory must be removed and the
+// original bad_alloc must come back out.
+static void testTempDirectoryAssignFailure ()
+{
+	int const recordsBefore = Record::liveCount ();
+	int const sortsBefore = SortIterator::liveCount ();
+	int const tempsBefore = tempDirsForThisProcess ();
+	cs764_before_temp_dir_assign = armTempDirectoryAssign;
+	bool threw = false;
+	bool other = false;
+	try
+	{
+		cs764_probe_temp_directory ();
+	}
+	catch (std::bad_alloc const &)
+	{
+		threw = true;
+	}
+	catch (...)
+	{
+		other = true;
+	}
+	cs764_before_temp_dir_assign = NULL;
+	g_newArmed = false;
+	int const tempsAfter = tempDirsForThisProcess ();
+	bool const ok = threw  &&  ! other
+			&&  tempsBefore >= 0
+			&&  tempsAfter == tempsBefore
+			&&  Record::liveCount () == recordsBefore
+			&&  SortIterator::liveCount () == sortsBefore;
+	finish ("temp_directory_assign_failure", ok);
+} // testTempDirectoryAssignFailure
+
+static void testCountNewFailScan ()
+{
+	int sortFailed = -1;
+	int sortOpened = -1;
+	int streamFailed = -1;
+	int streamOpened = -1;
+	bool const sort = scanCountNewFails (false, sortFailed, sortOpened);
+	bool const stream = scanCountNewFails (true, streamFailed, streamOpened);
+	bool const sortWitness = countWitnessStaysFailed (false);
+	bool const streamWitness = countWitnessStaysFailed (true);
+	printf ("count-newfail sort_failed_at=%d sort_opened=%d stream_failed_at=%d stream_opened=%d witness=%d %d\n",
+			sortFailed, sortOpened, streamFailed, streamOpened,
+			sortWitness ? 1 : 0, streamWitness ? 1 : 0);
+	fflush (stdout);
+	finish ("count_group_transition_new_failures",
+			sort && stream && sortWitness && streamWitness);
+} // testCountNewFailScan
+
 int main ()
 {
 	testEmpty ();
@@ -1971,6 +2717,11 @@ int main ()
 	testDistinctFirstColumnFault ();
 	testDistinctAllocFailReleasesRow ();
 	testInStreamWitnessAndReuse ();
+	testCountFaults ();
+	testCountSchemaAndStream ();
+	testCountCleanup ();
+	testCountNewFailScan ();
+	testTempDirectoryAssignFailure ();
 
 	printf ("iterator-tests cases=%d failed=%d\n", g_cases, g_failed);
 	return g_failed == 0 ? 0 : 1;

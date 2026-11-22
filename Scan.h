@@ -38,17 +38,26 @@ class ScanIterator : public Iterator
 public:
 	ScanIterator (ScanPlan const * const plan);
 	~ScanIterator ();
+	// The object itself is not part of the measured working set.
+	void * operator new (size_t const bytes);
+	void operator delete (void * const pointer) noexcept;
 	Record * next ();
 	// Fixed rows report sizeof(Record)+width. A TSV file reports the next
 	// row's planned accounted size, or Eof. At most one row is retained, and
 	// only when that size fits in room. The batch stays in the sort.
 	InputPeek peekNext (uint64_t const room);
-	bool forEachRemainingSize (bool (* accept) (uint64_t bytes, void * arg),
+	bool forEachRemainingSize (bool (* accept) (RowPreview const & row, void * arg),
 			void * arg);
+	bool measureCountProjection (int const * const keys, int const keyCount,
+			uint64_t & keyBytes, uint64_t & outputBytes);
 private:
 	InputPeek peekTsv (uint64_t const room);
 	Record * buildTsv (std::string const & line);
 	void forgetSized ();
+	void rememberHeaps (Record const & row);
+	InputPeek knownRow (uint64_t const bytes, bool const tsv);
+	int exposedHeaps () const;
+	static int const kPreviewColumns = 128;
 
 	ScanPlan const * const _plan;
 	RowCount _count;
@@ -62,4 +71,8 @@ private:
 	bool _sized;
 	uint64_t _sizedBytes;
 	long _sizedPos;
+	// Column heaps of the row just measured. Stored in the iterator object,
+	// which is not part of the sort working set, so this does not allocate.
+	uint64_t _previewHeaps [kPreviewColumns];
+	int _previewCount;
 }; // class ScanIterator

@@ -28,6 +28,7 @@ SOURCES = [
     "Write.cpp",
     "Witness.cpp",
     "InStream.cpp",
+    "Aggregate.cpp",
     "RunStore.cpp",
 ]
 

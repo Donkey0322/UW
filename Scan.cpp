@@ -1,9 +1,43 @@
 #include <stdio.h>
+#include <stdlib.h>
 #include <string.h>
 #include <sys/stat.h>
 #include <utility>
 
+#include <new>
+
 #include "Scan.h"
+
+// Same hook Sort.cpp defines. Phase 4 marks this iterator object so a
+// measurement can exclude it without a fixed size subtraction.
+extern "C" void (* cs764_alloc_phase_hook) (int);
+
+static void noteOperatorPhase (int const phase)
+{
+	if (cs764_alloc_phase_hook != NULL)
+		cs764_alloc_phase_hook (phase);
+} // noteOperatorPhase
+
+void * ScanIterator::operator new (size_t const bytes)
+{
+	noteOperatorPhase (4);
+	try
+	{
+		void * const pointer = ::operator new (bytes);
+		noteOperatorPhase (0);
+		return pointer;
+	}
+	catch (...)
+	{
+		noteOperatorPhase (0);
+		throw;
+	}
+} // ScanIterator::operator new
+
+void ScanIterator::operator delete (void * const pointer) noexcept
+{
+	::operator delete (pointer);
+} // ScanIterator::operator delete
 
 static bool isRegularFile (char const * const path)
 {
@@ -132,7 +166,8 @@ struct TsvMeasure
 // Count the next data line without retaining it. CR, LF and CRLF end the line.
 // Field lengths match the row Scan builds: \N is null, and each other field
 // is a string constructed from exactly those characters.
-static void measureTsvLine (FILE * const file, int const expect, TsvMeasure & out)
+static void measureTsvLine (FILE * const file, int const expect, TsvMeasure & out,
+		uint64_t * const heaps, int const heapCap)
 {
 	out.any = false;
 	out.ioError = false;
@@ -207,6 +242,8 @@ static void measureTsvLine (FILE * const file, int const expect, TsvMeasure & ou
 				bool const isNull = fieldLen == 2  &&  first [0] == '\\'  &&  first [1] == 'N';
 				lengths.push_back (isNull ? 0 : fieldLen);
 				nulls.push_back (isNull ? 1 : 0);
+				if (heaps != NULL  &&  fields < heapCap)
+					heaps [fields] = isNull ? 0 : Record::plannedStringHeap (fieldLen);
 			}
 			++ fields;
 			fieldLen = 0;
@@ -305,7 +342,8 @@ Iterator * ScanPlan::init () const
 
 ScanIterator::ScanIterator (ScanPlan const * const plan) :
 	_plan (plan), _count (0), _input (NULL), _line (0),
-	_pending (NULL), _eof (false), _sized (false), _sizedBytes (0), _sizedPos (-1)
+	_pending (NULL), _eof (false), _sized (false), _sizedBytes (0), _sizedPos (-1),
+	_previewCount (0)
 {
 	TRACE (false);
 	if (_plan->_kind == ScanGenerate)
@@ -386,10 +424,70 @@ Record * ScanIterator::buildTsv (std::string const & line)
 	return new Record (std::move (fields));
 } // ScanIterator::buildTsv
 
+void ScanIterator::rememberHeaps (Record const & row)
+{
+	int const columns = row.columns ();
+	if (columns <= 0  ||  columns > kPreviewColumns)
+	{
+		_previewCount = 0;
+		return;
+	}
+	_previewCount = columns;
+	for (int i = 0;  i < columns;  ++ i)
+		_previewHeaps [i] = row.columnHeap (i);
+} // ScanIterator::rememberHeaps
+
+int ScanIterator::exposedHeaps () const
+{
+	// Test hook. A source that does not publish column heaps still reports
+	// the row size. The sort must not refuse a partial key on that bound.
+	char const * const flag = getenv ("CS764_NO_COLUMN_HEAPS");
+	if (flag != NULL  &&  flag [0] != '\0'  &&  flag [0] != '0')
+		return 0;
+	return _previewCount;
+} // ScanIterator::exposedHeaps
+
+bool ScanIterator::measureCountProjection (int const * const keys, int const keyCount,
+		uint64_t & keyBytes, uint64_t & outputBytes)
+{
+	keyBytes = ~(uint64_t) 0;
+	outputBytes = ~(uint64_t) 0;
+	if (_plan->_kind != ScanTsv  ||  _eof  ||  _input == NULL)
+		return false;
+	// Retain the row in this scan. It is not the sort's record until next().
+	if (_pending == NULL)
+	{
+		InputPeek const held = peekTsv (~(uint64_t) 0);
+		if (held.kind != InputPeekKnown  ||  _pending == NULL)
+			return false;
+	}
+	std::vector<int> index;
+	if (keyCount > 0)
+	{
+		if (keys == NULL)
+			return false;
+		index.assign (keys, keys + keyCount);
+	}
+	_pending->countProjection (index, keyBytes, outputBytes);
+	return keyBytes != ~(uint64_t) 0;
+} // ScanIterator::measureCountProjection
+
+InputPeek ScanIterator::knownRow (uint64_t const bytes, bool const tsv)
+{
+	InputPeek peek = InputPeek::known (bytes);
+	int const count = exposedHeaps ();
+	if (count > 0)
+		peek.noteColumns (_previewHeaps, count, tsv);
+	return peek;
+} // ScanIterator::knownRow
+
 InputPeek ScanIterator::peekTsv (uint64_t const room)
 {
 	if (_pending != NULL)
-		return InputPeek::known ((uint64_t) _pending->accountedBytes ());
+	{
+		rememberHeaps (* _pending);
+		return knownRow ((uint64_t) _pending->accountedBytes (), true);
+	}
 	if (_eof)
 		return InputPeek::eof ();
 	if (_input == NULL)
@@ -401,7 +499,11 @@ InputPeek ScanIterator::peekTsv (uint64_t const room)
 		if (pos < 0)
 			return InputPeek::unknown ();
 		TsvMeasure measured;
-		measureTsvLine (_input, _plan->_columns, measured);
+		measureTsvLine (_input, _plan->_columns, measured, _previewHeaps, kPreviewColumns);
+		if (_plan->_columns > 0  &&  _plan->_columns <= kPreviewColumns)
+			_previewCount = _plan->_columns;
+		else
+			_previewCount = 0;
 		if (measured.ioError)
 			throw inputError (_plan->_path.c_str ());
 		if ( ! measured.any)
@@ -431,7 +533,7 @@ InputPeek ScanIterator::peekTsv (uint64_t const room)
 	// room the sort can charge. A larger row stays on disk until the batch
 	// has been spilled and a later peek offers more room.
 	if (_sizedBytes > room)
-		return InputPeek::known (_sizedBytes);
+		return knownRow (_sizedBytes, true);
 
 	long const pos = _sizedPos;
 	forgetSized ();
@@ -465,6 +567,7 @@ InputPeek ScanIterator::peekTsv (uint64_t const room)
 	uint64_t const actual = (uint64_t) row->accountedBytes ();
 	if (actual > room)
 	{
+		rememberHeaps (* row);
 		delete row;
 		-- _line;
 		if (fseek (_input, pos, SEEK_SET) != 0)
@@ -472,10 +575,11 @@ InputPeek ScanIterator::peekTsv (uint64_t const room)
 		_sized = true;
 		_sizedPos = pos;
 		_sizedBytes = actual;
-		return InputPeek::known (actual);
+		return knownRow (actual, true);
 	}
 	_pending = row;
-	return InputPeek::known (actual);
+	rememberHeaps (* row);
+	return knownRow (actual, true);
 } // ScanIterator::peekTsv
 
 InputPeek ScanIterator::peekNext (uint64_t const room)
@@ -485,12 +589,27 @@ InputPeek ScanIterator::peekNext (uint64_t const room)
 		if (_count >= _plan->_count)
 			return InputPeek::eof ();
 		uint64_t const bytes = (uint64_t) sizeof (Record) + (uint64_t) _plan->_size;
-		return InputPeek::known (bytes);
+		_previewHeaps [0] = Record::plannedStringHeap (_plan->_size);
+		_previewCount = 1;
+		return knownRow (bytes, false);
 	}
 	return peekTsv (room);
 } // ScanIterator::peekNext
 
-bool ScanIterator::forEachRemainingSize (bool (* accept) (uint64_t bytes, void * arg),
+static RowPreview previewOf (uint64_t const bytes, uint64_t const * const heaps,
+		int const columns, bool const tsv)
+{
+	RowPreview row;
+	row.bytes = bytes;
+	row.columnHeap = columns > 0 ? heaps : NULL;
+	row.columns = columns > 0 ? columns : 0;
+	row.heapsKnown = columns > 0;
+	row.layoutKnown = columns > 0;
+	row.tsv = tsv;
+	return row;
+} // previewOf
+
+bool ScanIterator::forEachRemainingSize (bool (* accept) (RowPreview const & row, void * arg),
 		void * arg)
 {
 	if (_plan->_kind != ScanTsv  ||  _input == NULL  ||  accept == NULL)
@@ -507,19 +626,30 @@ bool ScanIterator::forEachRemainingSize (bool (* accept) (uint64_t bytes, void *
 	bool const hadSized = _sized;
 	uint64_t const sizedBytes = _sizedBytes;
 	long const sizedPos = _sizedPos;
+	int const savedCount = _previewCount;
+	uint64_t savedHeaps [kPreviewColumns];
+	if (savedCount > 0)
+		memcpy (savedHeaps, _previewHeaps, (size_t) savedCount * sizeof (uint64_t));
 	bool failed = false;
 	try
 	{
 		bool go = true;
 		if (_pending != NULL)
-			go = accept ((uint64_t) _pending->accountedBytes (), arg);
+		{
+			rememberHeaps (* _pending);
+			go = accept (previewOf ((uint64_t) _pending->accountedBytes (),
+					_previewHeaps, exposedHeaps (), true), arg);
+		}
 		else if (_sized)
 		{
-			go = accept (_sizedBytes, arg);
+			if (savedCount > 0)
+				memcpy (_previewHeaps, savedHeaps, (size_t) savedCount * sizeof (uint64_t));
+			_previewCount = savedCount;
+			go = accept (previewOf (_sizedBytes, _previewHeaps, exposedHeaps (), true), arg);
 			if (go)
 			{
 				TsvMeasure skip;
-				measureTsvLine (_input, _plan->_columns, skip);
+				measureTsvLine (_input, _plan->_columns, skip, NULL, 0);
 				if (skip.ioError)
 					throw inputError (_plan->_path.c_str ());
 				if ( ! skip.any  ||  skip.format)
@@ -529,7 +659,7 @@ bool ScanIterator::forEachRemainingSize (bool (* accept) (uint64_t bytes, void *
 		while (go  &&  ! failed)
 		{
 			TsvMeasure measured;
-			measureTsvLine (_input, _plan->_columns, measured);
+			measureTsvLine (_input, _plan->_columns, measured, _previewHeaps, kPreviewColumns);
 			if (measured.ioError)
 				throw inputError (_plan->_path.c_str ());
 			if ( ! measured.any)
@@ -539,7 +669,9 @@ bool ScanIterator::forEachRemainingSize (bool (* accept) (uint64_t bytes, void *
 				failed = true;
 				break;
 			}
-			go = accept (measured.bytes, arg);
+			_previewCount = (_plan->_columns > 0  &&  _plan->_columns <= kPreviewColumns)
+					? _plan->_columns : 0;
+			go = accept (previewOf (measured.bytes, _previewHeaps, exposedHeaps (), true), arg);
 		}
 	}
 	catch (...)
@@ -548,6 +680,9 @@ bool ScanIterator::forEachRemainingSize (bool (* accept) (uint64_t bytes, void *
 		_sized = hadSized;
 		_sizedBytes = sizedBytes;
 		_sizedPos = sizedPos;
+		_previewCount = savedCount;
+		if (savedCount > 0)
+			memcpy (_previewHeaps, savedHeaps, (size_t) savedCount * sizeof (uint64_t));
 		throw;
 	}
 	if (fseek (_input, savedPos, SEEK_SET) != 0)
@@ -555,6 +690,9 @@ bool ScanIterator::forEachRemainingSize (bool (* accept) (uint64_t bytes, void *
 	_sized = hadSized;
 	_sizedBytes = sizedBytes;
 	_sizedPos = sizedPos;
+	_previewCount = savedCount;
+	if (savedCount > 0)
+		memcpy (_previewHeaps, savedHeaps, (size_t) savedCount * sizeof (uint64_t));
 	return ! failed;
 } // ScanIterator::forEachRemainingSize
 
