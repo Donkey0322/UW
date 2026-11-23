@@ -42,6 +42,33 @@ private:
 	Iterator * const _input;
 };
 
+// columnCount stays unknown. next() still returns the child's rows, so a set
+// learns the shared width from the first real row.
+class HiddenSchemaPlan : public Plan
+{
+public:
+	explicit HiddenSchemaPlan (Plan * const input) : _input (input) {}
+	~HiddenSchemaPlan () { delete _input; }
+	Iterator * init () const;
+	int columnCount () const { return -1; }
+private:
+	Plan * const _input;
+};
+
+Iterator * HiddenSchemaPlan::init () const
+{
+	Iterator * const child = _input->init ();
+	try
+	{
+		return new OpaqueIterator (child);
+	}
+	catch (...)
+	{
+		delete child;
+		throw;
+	}
+} // HiddenSchemaPlan::init
+
 Iterator * OpaquePlan::init () const
 {
 	Iterator * const child = _input->init ();
@@ -209,6 +236,8 @@ static size_t g_joinLive = 0;
 static size_t g_joinPeak = 0;
 static int g_phase = 0;
 static bool g_tracking = false;
+static int g_newSerial = 0;
+static int g_newFailAt = 0;
 
 extern "C" void (* cs764_alloc_phase_hook) (int);
 extern "C" void (* cs764_transfer_owned) (void *);
@@ -317,6 +346,12 @@ static void trackRemove (void * const pointer)
 
 void * operator new (std::size_t bytes)
 {
+	if (g_newFailAt > 0)
+	{
+		++ g_newSerial;
+		if (g_newSerial == g_newFailAt)
+			throw std::bad_alloc ();
+	}
 	if (bytes == 0)
 		bytes = 1;
 	void * const pointer = malloc (bytes);
@@ -387,7 +422,26 @@ static unsigned long long joinAllocPeak ()
 {
 	return (unsigned long long) g_joinPeak;
 } // joinAllocPeak
+
+static void armNewFail (int const at)
+{
+	g_newSerial = 0;
+	g_newFailAt = at;
+} // armNewFail
+
+static void disarmNewFail ()
+{
+	g_newFailAt = 0;
+} // disarmNewFail
+
+static int newFailAvailable ()
+{
+	return 1;
+} // newFailAvailable
 #else
+static void armNewFail (int const) {}
+static void disarmNewFail () {}
+static int newFailAvailable () { return 0; }
 static void allocStart () {}
 static int allocTracked () { return 0; }
 static unsigned long long allocWorkingPeak () { return 0; }
@@ -1068,6 +1122,30 @@ static char const * joinTypeName (JoinType const kind)
 	return "unknown";
 } // joinTypeName
 
+static char const * setTypeName (int const op)
+{
+	if (op == (int) INTERSECT)
+		return "intersect";
+	if (op == (int) UNION)
+		return "union";
+	if (op == (int) DIFFERENCE)
+		return "difference";
+	return "unknown";
+} // setTypeName
+
+static int parseSet (char const * const text)
+{
+	if (text == NULL)
+		return -1;
+	if (strcmp (text, "intersect") == 0)
+		return (int) INTERSECT;
+	if (strcmp (text, "union") == 0)
+		return (int) UNION;
+	if (strcmp (text, "difference") == 0)
+		return (int) DIFFERENCE;
+	return -1;
+} // parseSet
+
 static char const * childPointName (bool const atInit, int const succeed)
 {
 	if (atInit)
@@ -1078,13 +1156,13 @@ static char const * childPointName (bool const atInit, int const succeed)
 } // childPointName
 
 // Printed before the iterator is deleted. A second next() must keep failing.
-static void reportChildFailure (JoinType const kind, int const boomSide,
+static void reportChildFailure (char const * const kind, int const boomSide,
 		bool const boomInit, int const boomSucceed, unsigned const rows,
 		WitnessPlan * const wrapped, Iterator * const it)
 {
 	char const * const side = boomSide == 1 ? "left" : "right";
 	printf ("CHILD kind=%s side=%s point=%s rows=%u\n",
-			joinTypeName (kind), side,
+			kind, side,
 			childPointName (boomInit, boomSucceed), rows);
 	WitnessIterator * const outer = dynamic_cast <WitnessIterator *> (it);
 	MergeJoinIterator * const join = outer == NULL ? NULL
@@ -1121,7 +1199,8 @@ static int joinTsv (char const * const leftPath, char const * const rightPath,
 		unsigned const limit, int const fault, int const ioFault, bool const dirFail,
 		bool const outputFail, char const * const opaque, JoinType const kind,
 		int const boomSide, bool const boomInit, int const downstream = 0,
-		char const * const downKeys = NULL, int const boomSucceed = 0)
+		char const * const downKeys = NULL, int const boomSucceed = 0,
+		int const setOp = -1)
 {
 	cs764_join_fault = fault;
 	cs764_join_io_fault = ioFault;
@@ -1131,8 +1210,19 @@ static int joinTsv (char const * const leftPath, char const * const rightPath,
 	bool opaqueRight = false;
 	bool unknownLeft = false;
 	bool unknownRight = false;
+	bool hiddenLeft = false;
+	bool hiddenRight = false;
 	int roomMode = 0;
-	if (opaque != NULL  &&  strcmp (opaque, "noschema-left") == 0)
+	if (opaque != NULL  &&  strcmp (opaque, "hidden-left") == 0)
+		hiddenLeft = true;
+	else if (opaque != NULL  &&  strcmp (opaque, "hidden-right") == 0)
+		hiddenRight = true;
+	else if (opaque != NULL  &&  strcmp (opaque, "hidden-both") == 0)
+	{
+		hiddenLeft = true;
+		hiddenRight = true;
+	}
+	else if (opaque != NULL  &&  strcmp (opaque, "noschema-left") == 0)
 		unknownLeft = true;
 	else if (opaque != NULL  &&  strcmp (opaque, "noschema-right") == 0)
 		unknownRight = true;
@@ -1195,13 +1285,35 @@ static int joinTsv (char const * const leftPath, char const * const rightPath,
 		if (opaqueRight)
 			right = new OpaquePlan (right);
 	}
+	if (hiddenLeft)
+		left = new HiddenSchemaPlan (left);
+	if (hiddenRight)
+		right = new HiddenSchemaPlan (right);
 	if (boomSide == 1)
 		left = new BoomPlan (left, boomInit, boomSucceed);
 	else if (boomSide == 2)
 		right = new BoomPlan (right, boomInit, boomSucceed);
 	left = new WitnessPlan (left);
 	right = new WitnessPlan (right);
-	Plan * produced = new MergeJoinPlan (left, right, leftKey, rightKey, kind);
+	Plan * produced = NULL;
+	try
+	{
+		if (setOp >= 0)
+			produced = new MergeJoinPlan (left, right, (SetType) setOp);
+		else
+			produced = new MergeJoinPlan (left, right, leftKey, rightKey, kind);
+	}
+	catch (PlanError const & error)
+	{
+		// The set constructor already deleted both children. A join
+		// constructor does not, and this path is not used for joins.
+		printf ("LIVE before=%d after=%d\n", liveBefore, Record::liveCount ());
+		fflush (stdout);
+		clearJoinHooks ();
+		if (tempDirs () != tempsBefore)
+			return fail ("temporary files leaked");
+		return fail (error.message ());
+	}
 	if (downstream != 0)
 	{
 		std::vector<int> const down = parseKeys (downKeys);
@@ -1303,8 +1415,8 @@ static int joinTsv (char const * const leftPath, char const * const rightPath,
 	catch (PlanError const & error)
 	{
 		if (boomSide != 0)
-			reportChildFailure (kind, boomSide, boomInit, boomSucceed, rows,
-					wrapped, it);
+			reportChildFailure (setOp >= 0 ? setTypeName (setOp) : joinTypeName (kind),
+					boomSide, boomInit, boomSucceed, rows, wrapped, it);
 		delete it;
 		it = NULL;
 		delete wrapped;
@@ -1338,8 +1450,10 @@ static int joinTsv (char const * const leftPath, char const * const rightPath,
 		if (out != NULL)
 			fclose (out);
 		clearJoinHooks ();
-		if (outputFail)
+		if (outputFail  ||  setOp >= 0)
 		{
+			if (setOp >= 0)
+				printf ("OUTPUT kind=%s rows=%u\n", setTypeName (setOp), rows);
 			printf ("LIVE before=%d after=%d spills=%d\n",
 					liveBefore, Record::liveCount (), spills);
 			fflush (stdout);
@@ -1349,6 +1463,221 @@ static int joinTsv (char const * const leftPath, char const * const rightPath,
 		return fail ("bad_alloc");
 	}
 } // joinTsv
+
+static int setAllocScan (char const * const leftPath, char const * const rightPath,
+		int const op)
+{
+	int const recordsBefore = Record::liveCount ();
+	int const joinsBefore = MergeJoinIterator::liveCount ();
+	int const tempsBefore = tempDirs ();
+	Plan * wrapped = NULL;
+	try
+	{
+		Plan * const left = new WitnessPlan (new ScanPlan (leftPath));
+		Plan * const right = new WitnessPlan (new ScanPlan (rightPath));
+		wrapped = new WitnessPlan (new MergeJoinPlan (left, right, (SetType) op));
+	}
+	catch (PlanError const & error)
+	{
+		return fail (error.message ());
+	}
+	if ( ! newFailAvailable ())
+	{
+		Iterator * it = NULL;
+		try
+		{
+			it = wrapped->init ();
+			for (Record * row = it->next ();  row != NULL;  row = it->next ())
+				delete row;
+		}
+		catch (...)
+		{
+			delete it;
+			delete wrapped;
+			return fail ("set alloc scan threw");
+		}
+		delete it;
+		delete wrapped;
+		if (Record::liveCount () != recordsBefore
+				||  MergeJoinIterator::liveCount () != joinsBefore
+				||  tempDirs () != tempsBefore)
+			return fail ("alloc scan leaked");
+		printf ("ALLOCSCAN tracked=0 failures=0 cleaned=1\n");
+		fflush (stdout);
+		return 0;
+	}
+	for (int n = 1;  n < 4000;  ++ n)
+	{
+		int const liveNow = Record::liveCount ();
+		int const joinsNow = MergeJoinIterator::liveCount ();
+		int const tempsNow = tempDirs ();
+		armNewFail (n);
+		Iterator * it = NULL;
+		bool finished = false;
+		try
+		{
+			it = wrapped->init ();
+			for (;;)
+			{
+				Record * const row = it->next ();
+				if (row == NULL)
+				{
+					finished = true;
+					break;
+				}
+				delete row;
+			}
+		}
+		catch (std::bad_alloc const &)
+		{
+		}
+		catch (PlanError const &)
+		{
+		}
+		disarmNewFail ();
+		delete it;
+		it = NULL;
+		if (Record::liveCount () != liveNow
+				||  MergeJoinIterator::liveCount () != joinsNow
+				||  tempDirs () != tempsNow)
+		{
+			delete wrapped;
+			printf ("ALLOCSCAN tracked=1 failures=%d cleaned=0 at=%d\n", n - 1, n);
+			fflush (stdout);
+			return fail ("alloc scan leaked");
+		}
+		if (finished)
+		{
+			delete wrapped;
+			if (Record::liveCount () != recordsBefore
+					||  MergeJoinIterator::liveCount () != joinsBefore
+					||  tempDirs () != tempsBefore)
+				return fail ("alloc scan leaked");
+			printf ("ALLOCSCAN tracked=1 failures=%d cleaned=1\n", n - 1);
+			fflush (stdout);
+			return 0;
+		}
+	}
+	delete wrapped;
+	return fail ("alloc scan did not finish");
+} // setAllocScan
+
+static int setExercise (char const * const leftPath, char const * const rightPath,
+		int const op)
+{
+	int const recordsBefore = Record::liveCount ();
+	int const joinsBefore = MergeJoinIterator::liveCount ();
+	int const tempsBefore = tempDirs ();
+	WitnessPlan * plan = NULL;
+	try
+	{
+		Plan * const left = new WitnessPlan (new ScanPlan (leftPath));
+		Plan * const right = new WitnessPlan (new ScanPlan (rightPath));
+		plan = new WitnessPlan (new MergeJoinPlan (left, right, (SetType) op));
+	}
+	catch (PlanError const & error)
+	{
+		return fail (error.message ());
+	}
+	bool rerun = false;
+	bool interleave = false;
+	bool eof = false;
+	try
+	{
+		Iterator * const first = plan->init ();
+		int rows = 0;
+		for (Record * row = first->next ();  row != NULL;  row = first->next ())
+		{
+			delete row;
+			++ rows;
+		}
+		Record * const extra = first->next ();
+		eof = extra == NULL;
+		delete extra;
+		bool const verified1 = plan->sortVerified ();
+		delete first;
+		Iterator * const second = plan->init ();
+		int rows2 = 0;
+		for (Record * row = second->next ();  row != NULL;  row = second->next ())
+		{
+			delete row;
+			++ rows2;
+		}
+		bool const verified2 = plan->sortVerified ();
+		delete second;
+		rerun = verified1  &&  verified2  &&  rows == rows2;
+		Iterator * const leftIt = plan->init ();
+		Iterator * const rightIt = plan->init ();
+		int gotLeft = 0;
+		int gotRight = 0;
+		bool broke = false;
+		for (;;)
+		{
+			Record * const a = leftIt->next ();
+			Record * const b = rightIt->next ();
+			if ((a == NULL) != (b == NULL))
+				broke = true;
+			if (a == NULL  &&  b == NULL)
+				break;
+			if (a != NULL  &&  b != NULL  &&  a->compare (* b) != 0)
+				broke = true;
+			if (a != NULL)
+				++ gotLeft;
+			if (b != NULL)
+				++ gotRight;
+			delete a;
+			delete b;
+		}
+		Record * const endLeft = leftIt->next ();
+		Record * const endRight = rightIt->next ();
+		if (endLeft != NULL  ||  endRight != NULL)
+			broke = true;
+		delete endLeft;
+		delete endRight;
+		delete leftIt;
+		delete rightIt;
+		Iterator * const early = plan->init ();
+		Iterator * const other = plan->init ();
+		Record * const one = early->next ();
+		bool const had = one != NULL;
+		delete one;
+		delete early;
+		int rest = 0;
+		for (Record * row = other->next ();  row != NULL;  row = other->next ())
+		{
+			delete row;
+			++ rest;
+		}
+		Record * const endOther = other->next ();
+		delete endOther;
+		delete other;
+		// `other` is a separate iterator. Deleting `early` must not change
+		// the rows it produces, so it still returns the whole set.
+		interleave = ! broke  &&  gotLeft == rows  &&  gotRight == rows
+				&&  rest == rows  &&  had == (rows > 0);
+	}
+	catch (PlanError const & error)
+	{
+		delete plan;
+		if (Record::liveCount () != recordsBefore
+				||  MergeJoinIterator::liveCount () != joinsBefore
+				||  tempDirs () != tempsBefore)
+			return fail ("alloc scan leaked");
+		return fail (error.message ());
+	}
+	delete plan;
+	int const recordDelta = Record::liveCount () - recordsBefore;
+	int const joinDelta = MergeJoinIterator::liveCount () - joinsBefore;
+	int const tempDelta = tempDirs () - tempsBefore;
+	printf ("EXERCISE rerun=%d interleave=%d eof=%d records=%d joins=%d temps=%d\n",
+			rerun ? 1 : 0, interleave ? 1 : 0, eof ? 1 : 0,
+			recordDelta, joinDelta, tempDelta);
+	fflush (stdout);
+	if ( ! rerun  ||  ! interleave  ||  ! eof
+			||  recordDelta != 0  ||  joinDelta != 0  ||  tempDelta != 0)
+		return fail ("set exercise failed");
+	return 0;
+} // setExercise
 
 int main (int argc, char * argv [])
 {
@@ -1527,6 +1856,157 @@ int main (int argc, char * argv [])
 			return joinTsv (argv [2], argv [3], argv [4], argv [5], argv [6],
 					false, false, 0, 0, 0, false, false, NULL, kind,
 					side, atInit, 0, NULL, succeed);
+		}
+		if ((strcmp (argv [1], "set-tsv") == 0
+				||  strcmp (argv [1], "set-tsv-alloc") == 0)
+				&&  (argc == 6  ||  argc == 9))
+		{
+			int const op = parseSet (argv [5]);
+			if (op < 0)
+				return fail ("unknown set operation");
+			bool sorted = false;
+			unsigned limit = 0;
+			char const * opaque = NULL;
+			if (argc == 9)
+			{
+				sorted = strcmp (argv [6], "sort") == 0;
+				if (strcmp (argv [7], "all") != 0)
+					limit = (unsigned) strtoul (argv [7], NULL, 10);
+				opaque = argv [8];
+			}
+			// Sort the whole row. A set is not ordered on the first column only.
+			std::string keyText = "0";
+			if (sorted)
+			{
+				ScanPlan const probe (argv [2]);
+				int const columns = probe.columnCount ();
+				if (columns < 0)
+					return fail ("set schema is unknown");
+				keyText.clear ();
+				for (int i = 0;  i < columns;  ++ i)
+				{
+					if (i != 0)
+						keyText.push_back (',');
+					keyText += std::to_string (i);
+				}
+			}
+			return joinTsv (argv [2], argv [3], argv [4],
+					keyText.c_str (), keyText.c_str (),
+					sorted, strcmp (argv [1], "set-tsv-alloc") == 0,
+					limit, 0, 0, false, false, opaque, INNER,
+					0, false, 0, NULL, 0, op);
+		}
+		if (strcmp (argv [1], "set-fault") == 0  &&  argc == 7)
+		{
+			int fault = 0;
+			if (strcmp (argv [5], "drop") == 0)
+				fault = 1;
+			else if (strcmp (argv [5], "dup") == 0)
+				fault = 2;
+			else if (strcmp (argv [5], "mutate") == 0)
+				fault = 3;
+			else if (strcmp (argv [5], "null") == 0)
+				fault = 4;
+			else if (strcmp (argv [5], "first") == 0)
+				fault = 5;
+			else if (strcmp (argv [5], "preskip") == 0)
+				fault = 9;
+			else if (strcmp (argv [5], "droptail") == 0)
+				fault = 14;
+			else if (strcmp (argv [5], "union2") == 0)
+				fault = 20;
+			else if (strcmp (argv [5], "dropright") == 0)
+				fault = 21;
+			else if (strcmp (argv [5], "multi") == 0)
+				fault = 22;
+			else if (strcmp (argv [5], "subtract") == 0)
+				fault = 24;
+			else if (strcmp (argv [5], "swapdiff") == 0)
+				fault = 25;
+			else if (strcmp (argv [5], "keepdup") == 0)
+				fault = 26;
+			else if (strcmp (argv [5], "disorder") == 0)
+				fault = 27;
+			else if (strcmp (argv [5], "cross") == 0)
+				fault = 28;
+			else if (strcmp (argv [5], "preseal") == 0)
+				fault = 29;
+			else if (strcmp (argv [5], "blindleft") == 0)
+				fault = 30;
+			else
+				return fail ("unknown set fault");
+			int const op = parseSet (argv [6]);
+			if (op < 0)
+				return fail ("unknown set operation");
+			return joinTsv (argv [2], argv [3], argv [4], "0", "0",
+					false, false, 0, fault, 0, false, false, NULL, INNER,
+					0, false, 0, NULL, 0, op);
+		}
+		if (strcmp (argv [1], "set-child-fail") == 0  &&  argc == 8)
+		{
+			int side = 0;
+			if (strcmp (argv [5], "left") == 0)
+				side = 1;
+			else if (strcmp (argv [5], "right") == 0)
+				side = 2;
+			else
+				return fail ("unknown child side");
+			bool atInit = false;
+			int succeed = 0;
+			if (strcmp (argv [6], "init") == 0)
+				atInit = true;
+			else if (strcmp (argv [6], "next") == 0)
+				succeed = 0;
+			else if (strcmp (argv [6], "next-after") == 0)
+				succeed = 1;
+			else
+				return fail ("unknown child point");
+			int const op = parseSet (argv [7]);
+			if (op < 0)
+				return fail ("unknown set operation");
+			return joinTsv (argv [2], argv [3], argv [4], "0", "0",
+					false, false, 0, 0, 0, false, false, NULL, INNER,
+					side, atInit, 0, NULL, succeed, op);
+		}
+		if (strcmp (argv [1], "set-output-fail") == 0  &&  argc == 7)
+		{
+			int const op = parseSet (argv [5]);
+			if (op < 0)
+				return fail ("unknown set operation");
+			g_outputSkip = atoi (argv [6]);
+			return joinTsv (argv [2], argv [3], argv [4], "0", "0",
+					false, false, 0, 0, 0, false, true, NULL, INNER,
+					0, false, 0, NULL, 0, op);
+		}
+		if (strcmp (argv [1], "set-downstream") == 0  &&  argc == 8)
+		{
+			int const op = parseSet (argv [5]);
+			if (op < 0)
+				return fail ("unknown set operation");
+			int downstream = 0;
+			if (strcmp (argv [6], "sort") == 0)
+				downstream = 1;
+			else if (strcmp (argv [6], "count") == 0)
+				downstream = 2;
+			else
+				return fail ("unknown downstream");
+			return joinTsv (argv [2], argv [3], argv [4], "0", "0",
+					false, true, 0, 0, 0, false, false, NULL, INNER,
+					0, false, downstream, argv [7], 0, op);
+		}
+		if (strcmp (argv [1], "set-exercise") == 0  &&  argc == 5)
+		{
+			int const op = parseSet (argv [4]);
+			if (op < 0)
+				return fail ("unknown set operation");
+			return setExercise (argv [2], argv [3], op);
+		}
+		if (strcmp (argv [1], "set-alloc-scan") == 0  &&  argc == 5)
+		{
+			int const op = parseSet (argv [4]);
+			if (op < 0)
+				return fail ("unknown set operation");
+			return setAllocScan (argv [2], argv [3], op);
 		}
 		if (strcmp (argv [1], "oversize") == 0  &&  argc == 3)
 		{

@@ -65,6 +65,9 @@ public:
 	virtual WitnessRun const * expectedPairs () const = 0;
 	// 0: left columns then right columns. 1: left rows only. 2: right rows only.
 	virtual int joinOutputSide () const { return 0; }
+	// DISTINCT union, intersect, or difference. The output is one full row,
+	// not a pair and not a preserved join side. The fingerprint has no L/R tag.
+	virtual bool joinChecksSet () const { return false; }
 }; // class JoinCheck
 
 // Adds Record::fingerprint to the sums. The fingerprint is the encoded row

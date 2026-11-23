@@ -34,6 +34,8 @@ private:
 // Inputs are already ordered on their own keys. The iterator does not
 // sort them again. One next() yields one output row. SEMI and ANTI emit
 // the preserved side only and do not build the cartesian product.
+// Set operations use the same iterator. They compare full rows, NULL equal
+// to NULL, and emit each distinct row once. They do not use the join keys.
 class MergeJoinIterator : public Iterator, public JoinCheck
 {
 public:
@@ -43,6 +45,7 @@ public:
 	Record * next ();
 	int joinLeftColumns () const;
 	int joinOutputSide () const;
+	bool joinChecksSet () const;
 	WitnessRun const * expectedPairs () const;
 	int leftReads () const { return _leftReads; }
 	int rightReads () const { return _rightReads; }
@@ -132,6 +135,37 @@ private:
 	void skipMatchingPreserved ();
 	Record * stepSide (bool const isLeft, bool const matched);
 	Record * pumpExistence ();
+	void noteSetAdvance (bool const isLeft, Record const * const previous,
+			Record const * const now);
+	void sealSet ();
+	// The set summary. Fed only by readSide and EOF, never by the reducer.
+	struct SetCursor
+	{
+		SetCursor ()
+			: has (false), ended (false), eof (false), sawOther (false),
+			  credited (false), h1 (0), h2 (0)
+		{
+		}
+		bool has;
+		bool ended;
+		bool eof;
+		bool sawOther;
+		bool credited;
+		uint64_t h1;
+		uint64_t h2;
+	};
+	void observeSet (bool const isLeft, Record const * const previous,
+			Record const * const row);
+	void bindSetOrder (bool const installedLeft, Record const & installed);
+	void settleSet ();
+	void releaseSetCursor (bool const isLeft);
+	void creditSetGroup (int const presence, uint64_t const h1, uint64_t const h2);
+	void skipFirstSetGroup ();
+	Record * emitSet (Record const & source, bool const mutate,
+			bool const advanceLeft, bool const advanceRight,
+			bool const remember, bool const repeat);
+	void skipSet ();
+	Record * pumpSet ();
 	uint64_t outputBytesFor (Record const & left, Record const & right) const;
 	uint64_t outputBytes (Record const & right) const;
 	uint64_t outputUpper (uint64_t const rightAccounted) const;
@@ -212,6 +246,16 @@ private:
 	bool _emitKeySet;
 	int _leftReads;
 	int _rightReads;
+	bool _setSealed;
+	bool _setEmitted;
+	bool _setDisordered;
+	bool _setBlindDrop;
+	int _setPresence;
+	int _setWidth;
+	// Reducer seal state stays above. This cursor is the observer's own.
+	SetCursor _setLeft;
+	SetCursor _setRight;
+	int _setCmp;
 	uint64_t _emitKey1;
 	uint64_t _emitKey2;
 	int _leftColumns;

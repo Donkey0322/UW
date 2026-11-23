@@ -116,8 +116,17 @@ void WitnessIterator::addEmitted (Record const & row)
 	}
 	if (_join != NULL)
 	{
-		int const shape = _join->joinOutputSide ();
-		if (shape == 0)
+		if (_join->joinChecksSet ())
+		{
+			// Same full-row fingerprint from either input. A side tag would
+			// make a left copy and a right copy look like different elements.
+			uint64_t hash1 = 0;
+			uint64_t hash2 = 0;
+			row.fingerprint (hash1, hash2);
+			_fold1 += hash1;
+			_fold2 += hash2;
+		}
+		else if (_join->joinOutputSide () == 0)
 		{
 			int const leftCols = _join->joinLeftColumns ();
 			int const rightCols = row.columns () - leftCols;
@@ -138,6 +147,7 @@ void WitnessIterator::addEmitted (Record const & row)
 		{
 			// One preserved side. The tag is the side the join claims to
 			// emit, so the other side's rows fail even at the same width.
+			int const shape = _join->joinOutputSide ();
 			unsigned char const tag = shape == 1 ? 'L' : 'R';
 			uint64_t hash1 = 0;
 			uint64_t hash2 = 0;
@@ -275,6 +285,7 @@ Record * WitnessIterator::next ()
 
 	try
 	{
+		bool const setOutput = _join != NULL  &&  _join->joinChecksSet ();
 		if (_checking  &&  _join == NULL  &&  _previous != NULL)
 		{
 			std::vector<int> const * const keys = _wholeRecord ? NULL : & _keys;
@@ -287,8 +298,17 @@ Record * WitnessIterator::next ()
 			if (_aggregate  &&  cmp == 0)
 				throw PlanError ("witness: duplicate group");
 		}
+		if (setOutput  &&  _previous != NULL)
+		{
+			// Full-row order, NULL equal to NULL. This is not a sort counter.
+			int const cmp = _previous->compare (* row);
+			if (cmp > 0)
+				throw PlanError ("witness: rows out of order");
+			if (cmp == 0)
+				throw PlanError ("witness: duplicate row");
+		}
 		addEmitted (* row);
-		if (_checking  &&  _join == NULL)
+		if (_checking  &&  (_join == NULL  ||  setOutput))
 		{
 			// The clone outlives this call. Keep it out of the sort's phase
 			// so a later adopt does not treat it as the pending record.

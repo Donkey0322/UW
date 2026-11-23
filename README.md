@@ -64,7 +64,7 @@ The paragraph above is the instructor's description of the starter code. The in-
 - External sort, disk spill, and multi-pass merging.
 - Graceful degradation past one in-memory merge.
 - Duplicate removal, grouping, `COUNT`, and `COUNT_DISTINCT`. Those `SortPlan` / `InStreamPlan` modes throw.
-- Join, set operations, and a complete `Filter`. Their constructors exist and `init()` throws.
+- A complete `Filter`. Its constructor exists and `init()` throws. Joins and set operations are in the later sections.
 - Asynchronous read-ahead, cache-sized runs, and offset-value coding.
 - The query list in the instructor section above (joins, grouping, counts, nested `not exists`).
 
@@ -353,6 +353,34 @@ python3 tests/test_semi_anti_join.py --flags="$(CPPFLAGS)"
 
 `make test` and `make test-sanitizer` run that file after the outer-join tests. Official `t13` is `LEFT_SEMI` and `t14` is `LEFT_ANTI` on `students.tsv` and `enrollment.tsv`. `RIGHT_SEMI` and `RIGHT_ANTI` are covered by `tests/test_semi_anti_join.py`.
 
+## Set operations
+
+`UNION`, `INTERSECT`, and `DIFFERENCE` use `MergeJoinPlan(Plan *left, Plan *right, SetType type)`. `SetType` and `JoinType` use the same numeric values, so every schema, output, and witness decision checks `_setOperation` before it looks at the kind. `UNION` is not treated as `LEFT_OUTER`. The eight joins are unchanged.
+
+Equality is the whole row. Every column must match. NULL equals NULL. A non-NULL value uses the existing string comparison, so `"01"` and `"1"` are different, and two rows that share only the first column are different. Each operation is a DISTINCT set:
+
+- `UNION` emits a full row that appears on either side, once.
+- `INTERSECT` emits a full row that appears on both sides, once.
+- `DIFFERENCE` emits a full row that appears on the left and not on the right, once.
+
+One hundred copies on the left and one copy on the right produce one `UNION` row, one `INTERSECT` row, and no `DIFFERENCE` row. One hundred copies on the left alone produce one `UNION` row and one `DIFFERENCE` row. The output is the original columns in ascending order, NULL first. It is not concatenated, padded, or counted. `Write` does not add a header.
+
+Both inputs must have the same number of columns. A known mismatch is rejected when the plan is built, including two empty tables. `columnCount()` returns that shared width when both sides are known and equal. If only one side is known, that width is the shared constraint. If both are unknown, it stays `-1` until a row arrives, and an empty unknown input is not given a guessed width. Every row that is read must match the shared width. A fixed-length record is rejected with `MergeJoin supports TSV records only`.
+
+The inputs are already sorted on every column. The set operator does not sort them again. A descent in a later column, including a tail after the other side has ended, throws `set input is not sorted`. A full consume reads both sides through EOF, so an `INTERSECT` or `DIFFERENCE` that can produce no further row still finishes the other side's order check and input witness. Stopping early leaves `verified` false.
+
+The merge keeps the current row of each side, the comparison state, and a fixed summary. It does not build a join product, and it does not store a duplicate group or a set of distinct rows. A large run of identical rows does not grow the resident memory. `UNION` and `INTERSECT` return the first output row before the rest of that run is read. Equality and duplicate removal use `Record::compare` on the full row. A fingerprint is not treated as proof that two rows are equal.
+
+The set witness is separate from the paired-join summary and from the SEMI and ANTI summaries. It checks full-row order, rejects a duplicate output row, and checks that the output count and the two full-row fingerprint sums match the expected set. The expected summary is written only by a set observer. `readSide` and end-of-input call that observer before the reducer classifies, skips, deduplicates, or emits the row. The observer keeps one fingerprint, a presence bit, and a few flags for the current group on each side. It does not read `_setPresence`, `_setSealed`, `_setEmitted`, the reducer's output, or a fault flag. The reducer still compares full rows to decide what to emit, and it does not add to the summary. For each distinct full row the observer records whether the left side, the right side, or both sides contained it: either side for `UNION`, both sides for `INTERSECT`, and the left side only for `DIFFERENCE`. NULL follows the set rule, so NULL equals NULL. Group identity uses `Record::compare`, not a fingerprint. The observer keeps a confirmed less, equal, or greater result only after that comparison. No opposite group is a different state from an opposite group whose record is already gone, and neither state is treated as equal or as a direction. If an ended group cannot be ordered safely, verification is refused. The stored hash is one representative `fingerprint()`, with no `L` or `R` tag, so the same row is the same element whichever side emits it. The eight joins still hash with their side tags. Sort, `DISTINCT`, and `COUNT` are unchanged. `verified` is set only after both inputs reach EOF and every check succeeds. A failed summary stays failed. A row that `readSide` has charged but not returned is released if the observer throws.
+
+The working set is the same per-operator `MEMORY_SIZE` ledger and the same allocation-identity counter. Held input rows, the previous row used for the order check, pointer capacity, scratch, and an output row that `next()` has not returned are charged. The next input row is not read in the `next()` that returns an output row. Unknown and `NeedRoom` inputs are accepted. A throw from a child `init` or `next`, from an output allocation, or from verification deletes the rows and iterators the operator still owns. Set comparisons do not increment the sort's comparison counters.
+
+```
+python3 tests/test_set_operations.py --flags="$(CPPFLAGS)"
+```
+
+`make test` and `make test-sanitizer` run that file after the semi and anti tests. Official `t15`, `t16`, and `t17` are `UNION`, `INTERSECT`, and `DIFFERENCE`. `Filter`, `COUNT_DISTINCT`, query plans, sort tuning, and fixed-length set input are not implemented.
+
 The alloc counter used by `join-tsv-alloc` follows each block by pointer. A record `next()` returns to the join is moved into the join's set, including a record the sort allocated in its own set and then handed over. A scan line freed before `next()` returns stays out of the join's set. Allocations the join makes itself, including the output row and the group buffer, stay in the peak. The counter does not drop every phase-0 block, and it does not subtract a fixed `sizeof` from the peak. The join object (phase 5), a scan or sort object (phase 4), and a witness clone (phase 3) are still outside the set. AddressSanitizer replaces `operator new`, so a sanitized run reports the counter as off and checks the ledger only.
 
 ## Known limitations
@@ -361,7 +389,7 @@ The alloc counter used by `join-tsv-alloc` follows each block by pointer. A reco
 - Run read and write byte counts are `fread` and `fwrite` totals, not physical disk transfers.
 - This phase does not tune graceful degradation. It does not add read-ahead, cache-sized runs, or offset-value coding.
 - The witness fingerprint can collide. It is not a proof that two multisets are equal. The multiset sum is commutative, so an off-by-one in one row can cancel an opposite off-by-one in another. COUNT output is folded with a multiply-xor so that pair does not compare equal. A collision can still happen. The expected DISTINCT summary also treats two adjacent rows with the same fingerprint as one unique row, so a collision fails a correct result instead of accepting a wrong one. The Python oracle compares the full rows.
-- `COUNT_DISTINCT`, `FilterPlan`, and the set-operation `MergeJoinPlan` constructor throw `PlanError`. They do not produce an empty result. `DISTINCT` on a key list that does not cover every column also throws, rather than deduplicating on the named columns only. `COUNT` with an empty key list throws as well. Merge join reads TSV only; a fixed-length record throws rather than being compared as one byte string. `INNER`, the three outer joins, and `LEFT_SEMI`, `RIGHT_SEMI`, `LEFT_ANTI`, and `RIGHT_ANTI` are implemented.
+- `COUNT_DISTINCT` and `FilterPlan` throw `PlanError`. They do not produce an empty result. `UNION`, `INTERSECT`, and `DIFFERENCE` are implemented on TSV. A fixed-length record still throws `MergeJoin supports TSV records only`. `DISTINCT` on a key list that does not cover every column also throws, rather than deduplicating on the named columns only. `COUNT` with an empty key list throws as well. `INNER`, the three outer joins, `LEFT_SEMI`, `RIGHT_SEMI`, `LEFT_ANTI`, `RIGHT_ANTI`, and the three set operations are implemented. Query plans and sort tuning are not.
 - The join witness adds 64-bit products of row hashes. Different pairings can collide, and a wrapped sum can overflow without being detected as a collision. It is not a proof of the cartesian product. The Python oracle compares the full rows.
 - DISTINCT removes duplicates while producing the final ordered output. COUNT aggregates on that same final stream. Intermediate runs still contain the original rows, so a run can be larger than the distinct or grouped result. The final pass keeps the open group's key charged in the sort's ledger.
 - Fixed-length records are still one byte string compared with `memcmp`. TSV keys are the selected columns, NULL first, then raw string order.

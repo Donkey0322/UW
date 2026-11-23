@@ -2875,10 +2875,11 @@ static void testJoinRejects ()
 	try
 	{
 		delete intersect->init ();
+		setOp = true;
 	}
-	catch (PlanError const & error)
+	catch (PlanError const &)
 	{
-		setOp = strcmp (error.message (), "set operation is not implemented") == 0;
+		setOp = false;
 	}
 	delete intersect;
 

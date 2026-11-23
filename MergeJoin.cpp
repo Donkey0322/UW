@@ -140,6 +140,26 @@ MergeJoinPlan::MergeJoinPlan (Plan * const left, Plan * const right,
 	  _setOperation (true), _kind ((int) type)
 {
 	TRACE (false);
+	// Members are raw pointers. A throw skips the destructor, so the plans
+	// already taken over have to be deleted on this path.
+	try
+	{
+		if (type != INTERSECT  &&  type != UNION  &&  type != DIFFERENCE)
+			throw PlanError ("set operation is not implemented");
+		if (left == NULL  ||  right == NULL)
+			throw PlanError ("join input is missing");
+		int const leftColumns = left->columnCount ();
+		int const rightColumns = right->columnCount ();
+		// Known widths are rejected now, including two empty tables.
+		if (leftColumns >= 0  &&  rightColumns >= 0  &&  leftColumns != rightColumns)
+			throw PlanError ("set schema widths differ");
+	}
+	catch (...)
+	{
+		delete _left;
+		delete _right;
+		throw;
+	}
 } // MergeJoinPlan::MergeJoinPlan
 
 MergeJoinPlan::~MergeJoinPlan ()
@@ -151,8 +171,25 @@ MergeJoinPlan::~MergeJoinPlan ()
 
 int MergeJoinPlan::columnCount () const
 {
-	if (_setOperation  ||  _left == NULL  ||  _right == NULL)
+	if (_left == NULL  ||  _right == NULL)
 		return -1;
+	// SetType and JoinType share numeric values. UNION is not LEFT_OUTER.
+	if (_setOperation)
+	{
+		int const left = _left->columnCount ();
+		int const right = _right->columnCount ();
+		if (left >= 0  &&  right >= 0)
+		{
+			if (left != right)
+				throw PlanError ("set schema widths differ");
+			return left;
+		}
+		if (left >= 0)
+			return left;
+		if (right >= 0)
+			return right;
+		return -1;
+	}
 	if (_kind == (int) LEFT_SEMI  ||  _kind == (int) LEFT_ANTI)
 		return _left->columnCount ();
 	if (_kind == (int) RIGHT_SEMI  ||  _kind == (int) RIGHT_ANTI)
@@ -170,8 +207,12 @@ Iterator * MergeJoinPlan::init () const
 {
 	TRACE (false);
 	if (_setOperation)
-		throw PlanError ("set operation is not implemented");
-	if (_kind != (int) INNER
+	{
+		if (_kind != (int) INTERSECT  &&  _kind != (int) UNION
+				&&  _kind != (int) DIFFERENCE)
+			throw PlanError ("set operation is not implemented");
+	}
+	else if (_kind != (int) INNER
 			&&  _kind != (int) LEFT_OUTER
 			&&  _kind != (int) RIGHT_OUTER
 			&&  _kind != (int) FULL_OUTER
@@ -226,6 +267,9 @@ MergeJoinIterator::MergeJoinIterator (MergeJoinPlan const * const plan,
 	  _unmatchDuped (false),
 	  _leftAdvance (false), _rightAdvance (false),
 	  _emitKeySet (false), _leftReads (0), _rightReads (0),
+	  _setSealed (false), _setEmitted (false), _setDisordered (false),
+	  _setBlindDrop (false),
+	  _setPresence (0), _setWidth (-1), _setCmp (0),
 	  _emitKey1 (0), _emitKey2 (0),
 	  _leftColumns (plan->_left == NULL ? -1 : plan->_left->columnCount ()),
 	  _rightColumns (plan->_right == NULL ? -1 : plan->_right->columnCount ()),
@@ -239,6 +283,8 @@ MergeJoinIterator::MergeJoinIterator (MergeJoinPlan const * const plan,
 	_queued [1] = NULL;
 	_filePath [0] = '\0';
 	_ownChildren = true;
+	if (_plan->_setOperation)
+		_setWidth = _plan->columnCount ();
 	++ _live;
 } // MergeJoinIterator::MergeJoinIterator
 
@@ -288,12 +334,19 @@ int MergeJoinIterator::joinLeftColumns () const
 
 int MergeJoinIterator::joinOutputSide () const
 {
+	if (_plan->_setOperation)
+		return 0;
 	if (_plan->_kind == (int) LEFT_SEMI  ||  _plan->_kind == (int) LEFT_ANTI)
 		return 1;
 	if (_plan->_kind == (int) RIGHT_SEMI  ||  _plan->_kind == (int) RIGHT_ANTI)
 		return 2;
 	return 0;
 } // MergeJoinIterator::joinOutputSide
+
+bool MergeJoinIterator::joinChecksSet () const
+{
+	return _plan->_setOperation;
+} // MergeJoinIterator::joinChecksSet
 
 WitnessRun const * MergeJoinIterator::expectedPairs () const
 {
@@ -349,7 +402,7 @@ Record * MergeJoinIterator::readSide (Iterator * const input,
 	// returns is not adopted. The record that comes back is transferred below.
 	if (cs764_alloc_phase_hook != NULL)
 		cs764_alloc_phase_hook (7);
-	Record * const row = input->next ();
+	Record * row = input->next ();
 	mark ();
 	if (row != NULL)
 		row->visitAllocations (transferVisit, NULL);
@@ -357,7 +410,11 @@ Record * MergeJoinIterator::readSide (Iterator * const input,
 	{
 		// EOF is part of the input summary. The previous row is still owned
 		// by the caller, so the key that just ended can be sealed here.
-		endSide (input == _left, previous);
+		// A set observer closes its own group here, before the reducer drops.
+		if (_plan->_setOperation)
+			observeSet (input == _left, previous, NULL);
+		else
+			endSide (input == _left, previous);
 		return NULL;
 	}
 	try
@@ -378,8 +435,16 @@ Record * MergeJoinIterator::readSide (Iterator * const input,
 			if (keys [i] < 0  ||  keys [i] >= row->columns ())
 				throw PlanError ("invalid join key");
 		}
+		if (_plan->_setOperation)
+		{
+			if (_setWidth < 0)
+				_setWidth = row->columns ();
+			else if (row->columns () != _setWidth)
+				throw PlanError ("set schema widths differ");
+		}
 		if (previous != NULL  &&  previous->compareKeys (* row, & keys, NULL) > 0)
-			throw PlanError ("join input is not sorted");
+			throw PlanError (_plan->_setOperation
+					? "set input is not sorted" : "join input is not sorted");
 	}
 	catch (...)
 	{
@@ -387,15 +452,41 @@ Record * MergeJoinIterator::readSide (Iterator * const input,
 		throw;
 	}
 	// Every accepted input row is observed before the caller matches, skips,
-	// or loads a group.
-	if (input == _left)
+	// or loads a group. The set observer does not use the reducer's seal.
+	if (_plan->_setOperation)
 	{
-		if (_leftColumns < 0)
-			_leftColumns = row->columns ();
+		// The row is charged and not yet returned. A throw from the observer
+		// has to drop it here; the caller does not own it yet.
+		struct ChargedRow
+		{
+			MergeJoinIterator * owner;
+			Record * row;
+			~ChargedRow ()
+			{
+				if (row != NULL)
+					owner->dropRecord (row);
+			}
+			Record * release ()
+			{
+				Record * const held = row;
+				row = NULL;
+				return held;
+			}
+		} charged = { this, row };
+		observeSet (input == _left, previous, charged.row);
+		row = charged.release ();
 	}
-	else if (_rightColumns < 0)
-		_rightColumns = row->columns ();
-	observeIncoming (input == _left, * row, previous);
+	else
+	{
+		if (input == _left)
+		{
+			if (_leftColumns < 0)
+				_leftColumns = row->columns ();
+		}
+		else if (_rightColumns < 0)
+			_rightColumns = row->columns ();
+		observeIncoming (input == _left, * row, previous);
+	}
 	if (input == _left)
 		++ _leftReads;
 	else
@@ -1025,6 +1116,8 @@ void MergeJoinIterator::ensureRight ()
 void MergeJoinIterator::dropLeft ()
 {
 	Record * const next = readSide (_left, _plan->_leftKeys, _leftRow);
+	if (_plan->_setOperation)
+		noteSetAdvance (true, _leftRow, next);
 	dropRecord (_leftRow);
 	_leftRow = next;
 	if (_leftRow == NULL)
@@ -1036,6 +1129,8 @@ void MergeJoinIterator::dropLeft ()
 void MergeJoinIterator::dropRight ()
 {
 	Record * const next = readSide (_right, _plan->_rightKeys, _rightRow);
+	if (_plan->_setOperation)
+		noteSetAdvance (false, _rightRow, next);
 	dropRecord (_rightRow);
 	_rightRow = next;
 	if (_rightRow == NULL)
@@ -2241,6 +2336,543 @@ Record * MergeJoinIterator::pumpExistence ()
 	}
 } // MergeJoinIterator::pumpExistence
 
+// None: the other side has no current group. Unknown: that group is still
+// open in the observer, but its Record is gone, so it cannot be ordered.
+// Less, Equal, and Greater are comparisons that actually ran.
+enum
+{
+	SetCmpNone = 0,
+	SetCmpUnknown = 1,
+	SetCmpLess = 2,
+	SetCmpEqual = 3,
+	SetCmpGreater = 4
+};
+
+static bool rowHasNull (Record const & row)
+{
+	std::vector<TsvField> const & fields = row.tsvFields ();
+	for (size_t i = 0;  i < fields.size ();  ++ i)
+		if (fields [i].null)
+			return true;
+	return false;
+} // rowHasNull
+
+void MergeJoinIterator::noteSetAdvance (bool const isLeft, Record const * const previous,
+		Record const * const now)
+{
+	if ( ! _setSealed  ||  previous == NULL)
+		return;
+	// Still inside the same full row. Duplicates do not open a new element.
+	if (now != NULL  &&  previous->compare (* now) == 0)
+		return;
+	// The representative is the other side and it has not moved.
+	if ( ! isLeft  &&  _setPresence == 1  &&  _leftRow != NULL)
+		return;
+	if (isLeft  &&  _setPresence == 2  &&  _rightRow != NULL)
+		return;
+	Record const * const other = isLeft ? _rightRow : _leftRow;
+	// The other side is still on this element, so it is not finished.
+	if (other != NULL  &&  previous->compare (* other) == 0)
+		return;
+	_setSealed = false;
+	_setEmitted = false;
+	_setPresence = 0;
+} // MergeJoinIterator::noteSetAdvance
+
+void MergeJoinIterator::releaseSetCursor (bool const isLeft)
+{
+	SetCursor & me = isLeft ? _setLeft : _setRight;
+	bool const eof = me.eof;
+	me = SetCursor ();
+	me.eof = eof;
+	// The previous Less/Equal/Greater named the group that just closed.
+	_setCmp = SetCmpNone;
+} // MergeJoinIterator::releaseSetCursor
+
+void MergeJoinIterator::creditSetGroup (int const presence, uint64_t const h1,
+		uint64_t const h2)
+{
+	bool keep = false;
+	if (_plan->_kind == (int) UNION)
+		keep = true;
+	else if (_plan->_kind == (int) INTERSECT)
+		keep = presence == 3;
+	else if (_plan->_kind == (int) DIFFERENCE)
+		keep = presence == 1;
+	if ( ! keep)
+		return;
+	if (_expected.count == ~(uint64_t) 0)
+		throw PlanError ("set count overflow");
+	// The hash is the one representative row. It is not a sum divided by n.
+	_expected.sum1 += h1;
+	_expected.sum2 += h2;
+	++ _expected.count;
+} // MergeJoinIterator::creditSetGroup
+
+void MergeJoinIterator::bindSetOrder (bool const installedLeft, Record const & installed)
+{
+	SetCursor & other = installedLeft ? _setRight : _setLeft;
+	Record const * const otherRow = installedLeft ? _rightRow : _leftRow;
+	if ( ! other.has)
+	{
+		_setCmp = SetCmpNone;
+		return;
+	}
+	// The cursor outlived its Record, usually because that side already
+	// reached EOF. Missing order is not equality and not a direction.
+	if (otherRow == NULL)
+	{
+		_setCmp = SetCmpUnknown;
+		throw PlanError ("set comparison is unknown");
+	}
+	int const cmp = installedLeft
+			? installed.compare (* otherRow)
+			: otherRow->compare (installed);
+	if (cmp < 0)
+		_setCmp = SetCmpLess;
+	else if (cmp > 0)
+		_setCmp = SetCmpGreater;
+	else
+	{
+		_setCmp = SetCmpEqual;
+		_setLeft.sawOther = true;
+		_setRight.sawOther = true;
+	}
+} // MergeJoinIterator::bindSetOrder
+
+void MergeJoinIterator::settleSet ()
+{
+	// A few groups can close from one read. The cap keeps a stuck cursor
+	// from spinning; falling off it refuses to verify a partial summary.
+	for (int guard = 0;  guard < 8;  ++ guard)
+	{
+		bool progressed = false;
+		if (_setCmp == SetCmpUnknown
+				&&  (_setLeft.has  ||  _setRight.has))
+			throw PlanError ("set comparison is unknown");
+		if (_setLeft.has  &&  _setRight.has  &&  _setCmp == SetCmpEqual)
+		{
+			_setLeft.sawOther = true;
+			_setRight.sawOther = true;
+			if (_setLeft.ended  &&  _setRight.ended)
+			{
+				if ( ! _setLeft.credited  &&  ! _setRight.credited)
+					creditSetGroup (3, _setLeft.h1, _setLeft.h2);
+				releaseSetCursor (true);
+				releaseSetCursor (false);
+				progressed = true;
+			}
+		}
+		else if (_setLeft.has  &&  _setLeft.ended  &&  _setLeft.sawOther
+				&&  ! _setLeft.credited)
+		{
+			creditSetGroup (3, _setLeft.h1, _setLeft.h2);
+			_setLeft.credited = true;
+			if (_setRight.has  &&  _setCmp == SetCmpEqual)
+				_setRight.credited = true;
+			releaseSetCursor (true);
+			progressed = true;
+		}
+		else if (_setRight.has  &&  _setRight.ended  &&  _setRight.sawOther
+				&&  ! _setRight.credited)
+		{
+			creditSetGroup (3, _setRight.h1, _setRight.h2);
+			_setRight.credited = true;
+			if (_setLeft.has  &&  _setCmp == SetCmpEqual)
+				_setLeft.credited = true;
+			releaseSetCursor (false);
+			progressed = true;
+		}
+		else if (_setLeft.has  &&  _setLeft.ended  &&  ! _setLeft.credited
+				&&  ! _setLeft.sawOther
+				&&  ((_setRight.eof  &&  ! _setRight.has)
+					||  (_setRight.has  &&  _setCmp == SetCmpLess)))
+		{
+			creditSetGroup (1, _setLeft.h1, _setLeft.h2);
+			releaseSetCursor (true);
+			progressed = true;
+		}
+		else if (_setRight.has  &&  _setRight.ended  &&  ! _setRight.credited
+				&&  ! _setRight.sawOther
+				&&  ((_setLeft.eof  &&  ! _setLeft.has)
+					||  (_setLeft.has  &&  _setCmp == SetCmpGreater)))
+		{
+			creditSetGroup (2, _setRight.h1, _setRight.h2);
+			releaseSetCursor (false);
+			progressed = true;
+		}
+		else if (_setLeft.has  &&  _setLeft.ended  &&  _setLeft.credited)
+		{
+			releaseSetCursor (true);
+			progressed = true;
+		}
+		else if (_setRight.has  &&  _setRight.ended  &&  _setRight.credited)
+		{
+			releaseSetCursor (false);
+			progressed = true;
+		}
+		if ( ! progressed)
+			return;
+	}
+	throw PlanError ("set observer fell behind");
+} // MergeJoinIterator::settleSet
+
+void MergeJoinIterator::observeSet (bool const isLeft, Record const * const previous,
+		Record const * const row)
+{
+	SetCursor & me = isLeft ? _setLeft : _setRight;
+	if (row == NULL)
+	{
+		me.eof = true;
+		if (me.has)
+			me.ended = true;
+		settleSet ();
+		return;
+	}
+	// Exact full-row compare. A fingerprint is not the equality test.
+	if (me.has  &&  previous != NULL  &&  previous->compare (* row) == 0)
+		return;
+	if (me.has)
+		me.ended = true;
+	settleSet ();
+	if (me.has)
+	{
+		SetCursor & other = isLeft ? _setRight : _setLeft;
+		bool const retained = other.has  &&  other.sawOther
+				&&  _setCmp == SetCmpEqual;
+		if ( ! retained  &&  ! me.credited)
+			throw PlanError ("set observer fell behind");
+		releaseSetCursor (isLeft);
+	}
+	row->fingerprint (me.h1, me.h2);
+	me.has = true;
+	me.ended = false;
+	me.sawOther = false;
+	me.credited = false;
+	bindSetOrder (isLeft, * row);
+	settleSet ();
+} // MergeJoinIterator::observeSet
+
+void MergeJoinIterator::sealSet ()
+{
+	if (_setSealed)
+		return;
+	if (_leftRow == NULL  &&  _rightRow == NULL)
+		return;
+	int presence = 0;
+	if (_leftRow != NULL  &&  _rightRow != NULL)
+	{
+		int const cmp = _leftRow->compare (* _rightRow);
+		if (cmp == 0)
+			presence = 3;
+		else if (cmp < 0)
+			presence = 1;
+		else
+			presence = 2;
+	}
+	else if (_leftRow != NULL)
+		presence = 1;
+	else
+		presence = 2;
+	_setPresence = presence;
+	_setSealed = true;
+	_setEmitted = false;
+} // MergeJoinIterator::sealSet
+
+Record * MergeJoinIterator::emitSet (Record const & source, bool const mutate,
+		bool const advanceLeft, bool const advanceRight,
+		bool const remember, bool const repeat)
+{
+	Record * const out = cloneOutput (source, mutate);
+	try
+	{
+		if (repeat  &&  ! _duplicated)
+		{
+			_duplicated = true;
+			mark ();
+			_repeatOut = out->clone ();
+			try
+			{
+				charge ((uint64_t) _repeatOut->accountedBytes ());
+			}
+			catch (...)
+			{
+				delete _repeatOut;
+				_repeatOut = NULL;
+				throw;
+			}
+		}
+		release ((uint64_t) out->accountedBytes ());
+	}
+	catch (...)
+	{
+		dropRecord (out);
+		throw;
+	}
+	if (advanceLeft)
+		_leftAdvance = true;
+	if (advanceRight)
+		_rightAdvance = true;
+	if (remember)
+		_setEmitted = true;
+	return out;
+} // MergeJoinIterator::emitSet
+
+void MergeJoinIterator::skipFirstSetGroup ()
+{
+	if (_leftRow == NULL  &&  _rightRow == NULL)
+		return;
+	bool dropL = false;
+	bool dropR = false;
+	Record const * sample = NULL;
+	if (_leftRow != NULL  &&  _rightRow != NULL)
+	{
+		int const cmp = _leftRow->compare (* _rightRow);
+		if (cmp < 0)
+		{
+			dropL = true;
+			sample = _leftRow;
+		}
+		else if (cmp > 0)
+		{
+			dropR = true;
+			sample = _rightRow;
+		}
+		else
+		{
+			dropL = true;
+			dropR = true;
+			sample = _leftRow;
+		}
+	}
+	else if (_leftRow != NULL)
+	{
+		dropL = true;
+		sample = _leftRow;
+	}
+	else
+	{
+		dropR = true;
+		sample = _rightRow;
+	}
+	mark ();
+	Record * saved = sample->clone ();
+	try
+	{
+		charge ((uint64_t) saved->accountedBytes ());
+	}
+	catch (...)
+	{
+		delete saved;
+		throw;
+	}
+	struct ChargedRow
+	{
+		MergeJoinIterator * owner;
+		Record * row;
+		~ChargedRow ()
+		{
+			if (row != NULL)
+				owner->dropRecord (row);
+		}
+	} charged = { this, saved };
+	if (dropL)
+	{
+		while (_leftRow != NULL  &&  _leftRow->compare (* charged.row) == 0)
+			dropLeft ();
+	}
+	if (dropR)
+	{
+		while (_rightRow != NULL  &&  _rightRow->compare (* charged.row) == 0)
+			dropRight ();
+	}
+} // MergeJoinIterator::skipFirstSetGroup
+
+void MergeJoinIterator::skipSet ()
+{
+	if (_leftRow != NULL  &&  _rightRow != NULL)
+	{
+		int const cmp = _leftRow->compare (* _rightRow);
+		if (cmp < 0)
+		{
+			dropLeft ();
+			// Fault 28 advances the other side once. The observer already
+			// saw that row in readSide and does not use this flag.
+			if (cs764_join_fault == 28  &&  ! _didSkip)
+			{
+				_didSkip = true;
+				dropRight ();
+			}
+		}
+		else if (cmp > 0)
+			dropRight ();
+		else
+			dropLeft ();
+		return;
+	}
+	if (_leftRow != NULL)
+		dropLeft ();
+	else if (_rightRow != NULL)
+		dropRight ();
+} // MergeJoinIterator::skipSet
+
+Record * MergeJoinIterator::pumpSet ()
+{
+	for (;;)
+	{
+		if (_repeatOut != NULL)
+		{
+			Record * const row = _repeatOut;
+			_repeatOut = NULL;
+			release ((uint64_t) row->accountedBytes ());
+			return row;
+		}
+		advancePending ();
+		ensureLeft ();
+		ensureRight ();
+		if (_leftRow == NULL  &&  _rightRow == NULL)
+		{
+			// An ended group with no confirmed order must not become a match.
+			if (_setCmp == SetCmpUnknown
+					||  (_setLeft.has  &&  ! _setLeft.credited)
+					||  (_setRight.has  &&  ! _setRight.credited))
+				throw PlanError ("set comparison is unknown");
+			if (_setLeft.has)
+				releaseSetCursor (true);
+			if (_setRight.has)
+				releaseSetCursor (false);
+			_expected.complete = true;
+			_done = true;
+			return NULL;
+		}
+		int const fault = cs764_join_fault;
+		// Fault 30 drops the left row once before classification, even when
+		// the left row is greater. The observer does not look at this flag.
+		if (fault == 30  &&  ! _setBlindDrop)
+		{
+			_setBlindDrop = true;
+			dropLeft ();
+			continue;
+		}
+		// Fault 29 drops the first merge group before the reducer seals it.
+		// readSide has already handed those rows to the observer.
+		if (fault == 29  &&  ! _preSkipped)
+		{
+			_preSkipped = true;
+			skipFirstSetGroup ();
+			continue;
+		}
+		// Reducer classification only. It does not update the expected summary.
+		sealSet ();
+		int realCmp = 0;
+		if (_leftRow != NULL  &&  _rightRow != NULL)
+			realCmp = _leftRow->compare (* _rightRow);
+		else if (_leftRow != NULL)
+			realCmp = -1;
+		else
+			realCmp = 1;
+		bool const both = _leftRow != NULL  &&  _rightRow != NULL;
+		bool const nullSplit = fault == 4  &&  both  &&  realCmp == 0
+				&&  (rowHasNull (* _leftRow)  ||  rowHasNull (* _rightRow));
+		bool const firstOnly = fault == 5  &&  both  &&  realCmp != 0
+				&&  _leftRow->compareColumn (0, * _rightRow, 0) == 0;
+		bool emit = false;
+		if (_plan->_kind == (int) UNION)
+			emit = true;
+		else if (_plan->_kind == (int) INTERSECT)
+			emit = _setPresence == 3;
+		else if (_plan->_kind == (int) DIFFERENCE)
+			emit = _setPresence == 1;
+		if (fault == 21  &&  _setPresence == 2)
+			emit = false;
+		if (fault == 25  &&  _plan->_kind == (int) DIFFERENCE)
+			emit = _setPresence == 2;
+		if (fault == 14  &&  (_leftRow == NULL  ||  _rightRow == NULL))
+			emit = false;
+		if (fault == 4  &&  nullSplit  &&  _plan->_kind == (int) INTERSECT)
+			emit = false;
+		if (fault == 4  &&  nullSplit  &&  _plan->_kind == (int) DIFFERENCE)
+			emit = true;
+		if (firstOnly)
+			emit = true;
+		if (fault == 26  &&  _setPresence == 1)
+			emit = true;
+		if (fault == 22  &&  _setPresence == 3  &&  realCmp == 0)
+			emit = true;
+		if (fault == 24  &&  realCmp == 0)
+		{
+			dropLeft ();
+			dropRight ();
+			continue;
+		}
+		if (fault == 24  &&  realCmp < 0)
+			emit = true;
+		if (_setEmitted  &&  fault != 26  &&  fault != 22  &&  fault != 24)
+			emit = false;
+		if (fault == 26  &&  _setPresence != 1)
+			emit = _plan->_kind == (int) DIFFERENCE ? _setPresence == 1 : emit;
+		if (emit  &&  fault == 9  &&  ! _preSkipped)
+		{
+			_preSkipped = true;
+			_setEmitted = true;
+			emit = false;
+		}
+		if (emit  &&  fault == 1  &&  ! _dropped)
+		{
+			_dropped = true;
+			_setEmitted = true;
+			emit = false;
+		}
+		if (fault == 27  &&  ! _setDisordered  &&  both  &&  realCmp < 0)
+		{
+			_setDisordered = true;
+			return emitSet (* _rightRow, false, false, true, false, false);
+		}
+		// NULL equals NULL for the observer. This fault emits the two copies.
+		if (nullSplit  &&  _plan->_kind == (int) UNION  &&  ! _duplicated)
+			return emitSet (* _leftRow, false, true, true, true, true);
+		if (firstOnly  &&  emit)
+		{
+			// The other full row is a different element. Drop it without
+			// patching the summary; the observer already recorded it.
+			if (realCmp < 0)
+				dropRight ();
+			else
+				dropLeft ();
+			bool const mutate = fault == 3  &&  ! _mutated;
+			if (mutate)
+				_mutated = true;
+			bool const repeat = (fault == 2  &&  ! _duplicated)
+					||  (fault == 20  &&  _setPresence == 3  &&  ! _duplicated);
+			Record const & lesser = realCmp < 0 ? * _leftRow : * _rightRow;
+			return emitSet (lesser, mutate, realCmp < 0, realCmp > 0, true, repeat);
+		}
+		if ( ! emit)
+		{
+			skipSet ();
+			continue;
+		}
+		bool const remember = fault != 22  &&  fault != 26
+				&&  ! (fault == 24  &&  realCmp < 0);
+		bool const repeat = (fault == 2  &&  ! _duplicated)
+				||  (fault == 20  &&  _setPresence == 3  &&  ! _duplicated);
+		bool const mutate = fault == 3  &&  ! _mutated;
+		if (mutate)
+			_mutated = true;
+		Record const & source = (_setPresence == 2  &&  _rightRow != NULL)
+				? * _rightRow : * _leftRow;
+		bool advanceLeft = source.columns () == (_leftRow != NULL ? _leftRow->columns () : -1)
+				&&  _leftRow != NULL  &&  & source == _leftRow;
+		bool advanceRight = _rightRow != NULL  &&  & source == _rightRow;
+		if (fault == 22  &&  realCmp == 0)
+		{
+			advanceLeft = true;
+			advanceRight = true;
+		}
+		return emitSet (source, mutate, advanceLeft, advanceRight, remember, repeat);
+	}
+} // MergeJoinIterator::pumpSet
+
 Record * MergeJoinIterator::next ()
 {
 	TRACE (false);
@@ -2251,6 +2883,8 @@ Record * MergeJoinIterator::next ()
 	mark ();
 	try
 	{
+		if (_plan->_setOperation)
+			return pumpSet ();
 		if (isExistence ())
 			return pumpExistence ();
 		return pump ();
