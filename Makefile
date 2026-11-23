@@ -65,6 +65,7 @@ test : Test.exe IteratorTest.exe
 	python3 tests/test_count.py --flags="$(CPPFLAGS)" || status=$$?; \
 	python3 tests/test_inner_join.py --flags="$(CPPFLAGS)" || status=$$?; \
 	python3 tests/test_outer_join.py --flags="$(CPPFLAGS)" || status=$$?; \
+	python3 tests/test_semi_anti_join.py --flags="$(CPPFLAGS)" || status=$$?; \
 	exit $$status
 
 test-sanitizer :
@@ -95,6 +96,7 @@ test-sanitizer :
 	python3 tests/test_count.py --flags="$(SAN_FLAGS)" || status=$$?; \
 	python3 tests/test_inner_join.py --flags="$(SAN_FLAGS)" || status=$$?; \
 	python3 tests/test_outer_join.py --flags="$(SAN_FLAGS)" || status=$$?; \
+	python3 tests/test_semi_anti_join.py --flags="$(SAN_FLAGS)" || status=$$?; \
 	exit $$status
 
 trace : Test.exe Makefile

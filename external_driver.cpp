@@ -105,37 +105,41 @@ Iterator * RoomPlan::init () const
 	}
 } // RoomPlan::init
 
-// Throws from init or from the first next(), after the child is owned.
+// Throws from init, from the first next(), or after `succeed` successful
+// next() calls. A later next() keeps throwing; it does not start working.
 class BoomPlan : public Plan
 {
 public:
-	BoomPlan (Plan * const input, bool const atInit)
-		: _input (input), _atInit (atInit) {}
+	BoomPlan (Plan * const input, bool const atInit, int const succeed)
+		: _input (input), _atInit (atInit), _succeed (succeed) {}
 	~BoomPlan () { delete _input; }
 	Iterator * init () const;
 	int columnCount () const { return _input == NULL ? -1 : _input->columnCount (); }
 private:
 	Plan * const _input;
 	bool const _atInit;
+	int const _succeed;
 };
 
 class BoomIterator : public Iterator
 {
 public:
-	explicit BoomIterator (Iterator * const input) : _input (input), _threw (false) {}
+	BoomIterator (Iterator * const input, int const succeed)
+		: _input (input), _succeed (succeed), _seen (0) {}
 	~BoomIterator () { delete _input; }
 	Record * next ()
 	{
-		if ( ! _threw)
+		if (_seen < _succeed)
 		{
-			_threw = true;
-			throw PlanError ("child next failed");
+			++ _seen;
+			return _input->next ();
 		}
-		return _input->next ();
+		throw PlanError ("child next failed");
 	}
 private:
 	Iterator * const _input;
-	bool _threw;
+	int const _succeed;
+	int _seen;
 };
 
 class EmptyUnknownIterator : public Iterator
@@ -159,7 +163,7 @@ Iterator * BoomPlan::init () const
 	Iterator * const child = _input->init ();
 	try
 	{
-		return new BoomIterator (child);
+		return new BoomIterator (child, _succeed);
 	}
 	catch (...)
 	{
@@ -1032,17 +1036,92 @@ static JoinType parseJoinType (char const * const text)
 		return RIGHT_OUTER;
 	if (strcmp (text, "full") == 0)
 		return FULL_OUTER;
-	if (strcmp (text, "semi") == 0)
+	if (strcmp (text, "semi") == 0  ||  strcmp (text, "left-semi") == 0)
 		return LEFT_SEMI;
+	if (strcmp (text, "right-semi") == 0)
+		return RIGHT_SEMI;
+	if (strcmp (text, "left-anti") == 0)
+		return LEFT_ANTI;
+	if (strcmp (text, "right-anti") == 0)
+		return RIGHT_ANTI;
 	throw PlanError ("unknown join type");
 } // parseJoinType
+
+static char const * joinTypeName (JoinType const kind)
+{
+	if (kind == INNER)
+		return "inner";
+	if (kind == LEFT_OUTER)
+		return "left";
+	if (kind == RIGHT_OUTER)
+		return "right";
+	if (kind == FULL_OUTER)
+		return "full";
+	if (kind == LEFT_SEMI)
+		return "left-semi";
+	if (kind == RIGHT_SEMI)
+		return "right-semi";
+	if (kind == LEFT_ANTI)
+		return "left-anti";
+	if (kind == RIGHT_ANTI)
+		return "right-anti";
+	return "unknown";
+} // joinTypeName
+
+static char const * childPointName (bool const atInit, int const succeed)
+{
+	if (atInit)
+		return "init";
+	if (succeed <= 0)
+		return "next";
+	return "next-after";
+} // childPointName
+
+// Printed before the iterator is deleted. A second next() must keep failing.
+static void reportChildFailure (JoinType const kind, int const boomSide,
+		bool const boomInit, int const boomSucceed, unsigned const rows,
+		WitnessPlan * const wrapped, Iterator * const it)
+{
+	char const * const side = boomSide == 1 ? "left" : "right";
+	printf ("CHILD kind=%s side=%s point=%s rows=%u\n",
+			joinTypeName (kind), side,
+			childPointName (boomInit, boomSucceed), rows);
+	WitnessIterator * const outer = dynamic_cast <WitnessIterator *> (it);
+	MergeJoinIterator * const join = outer == NULL ? NULL
+			: dynamic_cast <MergeJoinIterator *> (outer->input ());
+	WitnessRun const * const summary = join == NULL ? NULL : join->expectedPairs ();
+	if (summary == NULL)
+		printf ("SUMMARY present=0\n");
+	else
+		printf ("SUMMARY present=1 failed=%d complete=%d\n",
+				summary->failed ? 1 : 0, summary->complete ? 1 : 0);
+	int const iterVerified = outer != NULL && outer->sortVerified () ? 1 : 0;
+	int const planVerified = wrapped != NULL && wrapped->sortVerified () ? 1 : 0;
+	printf ("VERIFIED iterator=%d plan=%d\n", iterVerified, planVerified);
+	if (it != NULL  &&  ! boomInit)
+	{
+		int threw = 0;
+		try
+		{
+			Record * const again = it->next ();
+			delete again;
+		}
+		catch (...)
+		{
+			threw = 1;
+		}
+		printf ("RECOVER threw=%d\n", threw);
+	}
+	fflush (stdout);
+} // reportChildFailure
 
 static int joinTsv (char const * const leftPath, char const * const rightPath,
 		char const * const outPath, char const * const leftKeys,
 		char const * const rightKeys, bool const sorted, bool const alloc,
 		unsigned const limit, int const fault, int const ioFault, bool const dirFail,
 		bool const outputFail, char const * const opaque, JoinType const kind,
-		int const boomSide, bool const boomInit)
+		int const boomSide, bool const boomInit, int const downstream = 0,
+		char const * const downKeys = NULL, int const boomSucceed = 0)
 {
 	cs764_join_fault = fault;
 	cs764_join_io_fault = ioFault;
@@ -1076,6 +1155,8 @@ static int joinTsv (char const * const leftPath, char const * const rightPath,
 			return fail ("unknown opaque side");
 	}
 	int const liveBefore = Record::liveCount ();
+	int const joinsBefore = MergeJoinIterator::liveCount ();
+	int const sortsBefore = SortIterator::liveCount ();
 	int const tempsBefore = tempDirs ();
 	std::vector<int> const leftKey = parseKeys (leftKeys);
 	std::vector<int> const rightKey = parseKeys (rightKeys);
@@ -1115,31 +1196,58 @@ static int joinTsv (char const * const leftPath, char const * const rightPath,
 			right = new OpaquePlan (right);
 	}
 	if (boomSide == 1)
-		left = new BoomPlan (left, boomInit);
+		left = new BoomPlan (left, boomInit, boomSucceed);
 	else if (boomSide == 2)
-		right = new BoomPlan (right, boomInit);
+		right = new BoomPlan (right, boomInit, boomSucceed);
 	left = new WitnessPlan (left);
 	right = new WitnessPlan (right);
-	WitnessPlan * const wrapped = new WitnessPlan (
-			new MergeJoinPlan (left, right, leftKey, rightKey, kind));
+	Plan * produced = new MergeJoinPlan (left, right, leftKey, rightKey, kind);
+	if (downstream != 0)
+	{
+		std::vector<int> const down = parseKeys (downKeys);
+		WitnessPlan * const child = new WitnessPlan (produced);
+		SortMode const mode = downstream == 2 ? COUNT : PLAIN;
+		try
+		{
+			// On throw, SortPlan's destructor deletes child and the join.
+			produced = new SortPlan (child, down, mode, ALL_ROWS);
+		}
+		catch (PlanError const & error)
+		{
+			printf ("LIVE before=%d after=%d\n", liveBefore, Record::liveCount ());
+			fflush (stdout);
+			clearJoinHooks ();
+			if (tempDirs () != tempsBefore)
+				return fail ("temporary files leaked");
+			return fail (error.message ());
+		}
+	}
+	WitnessPlan * const wrapped = new WitnessPlan (produced);
 	if (alloc)
 		allocStart ();
 	Iterator * it = NULL;
 	FILE * out = NULL;
+	unsigned rows = 0;
 	try
 	{
 		it = wrapped->init ();
 		out = fopen (outPath, "w");
 		if (out == NULL)
 			throw PlanError ("cannot write output");
-		unsigned rows = 0;
+		int heldPeak = 0;
 		while (limit == 0  ||  rows < limit)
 		{
 			Record * const row = it->next ();
+			int const liveNow = Record::liveCount ();
+			if (liveNow > heldPeak)
+				heldPeak = liveNow;
 			if (row == NULL)
 				break;
 			bool const wrote = row->write (out);
 			delete row;
+			int const afterRow = Record::liveCount ();
+			if (afterRow > heldPeak)
+				heldPeak = afterRow;
 			if ( ! wrote)
 				throw PlanError ("cannot write output");
 			++ rows;
@@ -1165,6 +1273,10 @@ static int joinTsv (char const * const leftPath, char const * const rightPath,
 				: (unsigned long long) sortRuns (join->leftInput ());
 		unsigned long long const rightRuns = join == NULL ? 0
 				: (unsigned long long) sortRuns (join->rightInput ());
+		unsigned long long const leftIn = join == NULL ? 0
+				: (unsigned long long) join->leftReads ();
+		unsigned long long const rightIn = join == NULL ? 0
+				: (unsigned long long) join->rightReads ();
 		int const held = Record::liveCount ();
 		int const verified = wrapped->sortVerified () ? 1 : 0;
 		delete it;
@@ -1177,10 +1289,11 @@ static int joinTsv (char const * const leftPath, char const * const rightPath,
 		unsigned long long const allocPeak = alloc ? joinAllocPeak () : 0;
 		printf ("RESULT rows=%u peak=%llu budget=%llu spills=%d temps=%d "
 				"alloc_tracked=%d alloc_peak=%llu verified=%d held=%d live=%d "
-				"left_runs=%llu right_runs=%llu\n",
+				"left_runs=%llu right_runs=%llu left_in=%llu right_in=%llu "
+				"held_peak=%d\n",
 				rows, peak, (unsigned long long) MEMORY_SIZE, spills, temps,
 				alloc ? allocTracked () : 0, allocPeak, verified, held, liveAfter,
-				leftRuns, rightRuns);
+				leftRuns, rightRuns, leftIn, rightIn, heldPeak);
 		fflush (stdout);
 		clearJoinHooks ();
 		if (temps != 0)
@@ -1189,7 +1302,11 @@ static int joinTsv (char const * const leftPath, char const * const rightPath,
 	}
 	catch (PlanError const & error)
 	{
+		if (boomSide != 0)
+			reportChildFailure (kind, boomSide, boomInit, boomSucceed, rows,
+					wrapped, it);
 		delete it;
+		it = NULL;
 		delete wrapped;
 		if (out != NULL)
 			fclose (out);
@@ -1197,6 +1314,10 @@ static int joinTsv (char const * const leftPath, char const * const rightPath,
 		if (tempDirs () != tempsBefore)
 			return fail ("temporary files leaked");
 		printf ("LIVE before=%d after=%d\n", liveBefore, Record::liveCount ());
+		if (boomSide != 0)
+			printf ("ITERS join_before=%d join_after=%d sort_before=%d sort_after=%d\n",
+					joinsBefore, MergeJoinIterator::liveCount (),
+					sortsBefore, SortIterator::liveCount ());
 		fflush (stdout);
 		return fail (error.message ());
 	}
@@ -1330,6 +1451,14 @@ int main (int argc, char * argv [])
 				fault = 14;
 			else if (strcmp (argv [7], "shortpad") == 0)
 				fault = 15;
+			else if (strcmp (argv [7], "amplify") == 0)
+				fault = 16;
+			else if (strcmp (argv [7], "once") == 0)
+				fault = 17;
+			else if (strcmp (argv [7], "invert") == 0)
+				fault = 18;
+			else if (strcmp (argv [7], "wrongside") == 0)
+				fault = 19;
 			else
 				return fail ("unknown join fault");
 			JoinType const kind = argc == 9 ? parseJoinType (argv [8]) : INNER;
@@ -1360,7 +1489,21 @@ int main (int argc, char * argv [])
 			return joinTsv (argv [2], argv [3], argv [4], argv [5], argv [6],
 					false, false, 0, 0, 0, false, true, NULL, kind, 0, false);
 		}
-		if (strcmp (argv [1], "join-child-fail") == 0  &&  argc == 9)
+		if (strcmp (argv [1], "join-downstream") == 0  &&  argc == 10)
+		{
+			int downstream = 0;
+			if (strcmp (argv [8], "sort") == 0)
+				downstream = 1;
+			else if (strcmp (argv [8], "count") == 0)
+				downstream = 2;
+			else
+				return fail ("unknown downstream");
+			return joinTsv (argv [2], argv [3], argv [4], argv [5], argv [6],
+					false, true, 0, 0, 0, false, false, NULL,
+					parseJoinType (argv [7]), 0, false, downstream, argv [9]);
+		}
+		if (strcmp (argv [1], "join-child-fail") == 0
+				&&  (argc == 9  ||  argc == 10))
 		{
 			int side = 0;
 			if (strcmp (argv [7], "left") == 0)
@@ -1370,13 +1513,20 @@ int main (int argc, char * argv [])
 			else
 				return fail ("unknown child side");
 			bool atInit = false;
+			int succeed = 0;
 			if (strcmp (argv [8], "init") == 0)
 				atInit = true;
-			else if (strcmp (argv [8], "next") != 0)
+			else if (strcmp (argv [8], "next") == 0)
+				succeed = 0;
+			else if (strcmp (argv [8], "next-after") == 0)
+				succeed = 1;
+			else
 				return fail ("unknown child point");
+			// argc 9 keeps the previous FULL_OUTER default.
+			JoinType const kind = argc == 10 ? parseJoinType (argv [9]) : FULL_OUTER;
 			return joinTsv (argv [2], argv [3], argv [4], argv [5], argv [6],
-					false, false, 0, 0, 0, false, false, NULL, FULL_OUTER,
-					side, atInit);
+					false, false, 0, 0, 0, false, false, NULL, kind,
+					side, atInit, 0, NULL, succeed);
 		}
 		if (strcmp (argv [1], "oversize") == 0  &&  argc == 3)
 		{

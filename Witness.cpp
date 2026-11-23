@@ -116,20 +116,35 @@ void WitnessIterator::addEmitted (Record const & row)
 	}
 	if (_join != NULL)
 	{
-		int const leftCols = _join->joinLeftColumns ();
-		int const rightCols = row.columns () - leftCols;
-		uint64_t left1 = 0;
-		uint64_t left2 = 0;
-		uint64_t right1 = 0;
-		uint64_t right2 = 0;
-		// 'L' and 'R' are mixed into the hash. The product of the two
-		// sides is then not the same product with the halves swapped.
-		row.fingerprintRange (0, leftCols, left1, left2, 'L');
-		row.fingerprintRange (leftCols, rightCols, right1, right2, 'R');
-		// Sum of per-pair products. For one key this equals
-		// (sum of left hashes) * (sum of right hashes).
-		_fold1 += left1 * right1;
-		_fold2 += left2 * right2;
+		int const shape = _join->joinOutputSide ();
+		if (shape == 0)
+		{
+			int const leftCols = _join->joinLeftColumns ();
+			int const rightCols = row.columns () - leftCols;
+			uint64_t left1 = 0;
+			uint64_t left2 = 0;
+			uint64_t right1 = 0;
+			uint64_t right2 = 0;
+			// 'L' and 'R' are mixed into the hash. The product of the two
+			// sides is then not the same product with the halves swapped.
+			row.fingerprintRange (0, leftCols, left1, left2, 'L');
+			row.fingerprintRange (leftCols, rightCols, right1, right2, 'R');
+			// Sum of per-pair products. For one key this equals
+			// (sum of left hashes) * (sum of right hashes).
+			_fold1 += left1 * right1;
+			_fold2 += left2 * right2;
+		}
+		else
+		{
+			// One preserved side. The tag is the side the join claims to
+			// emit, so the other side's rows fail even at the same width.
+			unsigned char const tag = shape == 1 ? 'L' : 'R';
+			uint64_t hash1 = 0;
+			uint64_t hash2 = 0;
+			row.fingerprintRange (0, row.columns (), hash1, hash2, tag);
+			_fold1 += hash1;
+			_fold2 += hash2;
+		}
 	}
 	++ _run.count;
 } // WitnessIterator::addEmitted

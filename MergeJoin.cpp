@@ -120,7 +120,11 @@ MergeJoinPlan::MergeJoinPlan (Plan * const left, Plan * const right,
 	bool const implemented = _kind == (int) INNER
 			||  _kind == (int) LEFT_OUTER
 			||  _kind == (int) RIGHT_OUTER
-			||  _kind == (int) FULL_OUTER;
+			||  _kind == (int) FULL_OUTER
+			||  _kind == (int) LEFT_SEMI
+			||  _kind == (int) RIGHT_SEMI
+			||  _kind == (int) LEFT_ANTI
+			||  _kind == (int) RIGHT_ANTI;
 	if (implemented)
 	{
 		if (_leftKeys.size () != _rightKeys.size ())
@@ -149,6 +153,10 @@ int MergeJoinPlan::columnCount () const
 {
 	if (_setOperation  ||  _left == NULL  ||  _right == NULL)
 		return -1;
+	if (_kind == (int) LEFT_SEMI  ||  _kind == (int) LEFT_ANTI)
+		return _left->columnCount ();
+	if (_kind == (int) RIGHT_SEMI  ||  _kind == (int) RIGHT_ANTI)
+		return _right->columnCount ();
 	int const left = _left->columnCount ();
 	int const right = _right->columnCount ();
 	if (left < 0  ||  right < 0)
@@ -166,8 +174,12 @@ Iterator * MergeJoinPlan::init () const
 	if (_kind != (int) INNER
 			&&  _kind != (int) LEFT_OUTER
 			&&  _kind != (int) RIGHT_OUTER
-			&&  _kind != (int) FULL_OUTER)
-		throw PlanError ("only INNER, LEFT_OUTER, RIGHT_OUTER, and FULL_OUTER merge joins are implemented");
+			&&  _kind != (int) FULL_OUTER
+			&&  _kind != (int) LEFT_SEMI
+			&&  _kind != (int) RIGHT_SEMI
+			&&  _kind != (int) LEFT_ANTI
+			&&  _kind != (int) RIGHT_ANTI)
+		throw PlanError ("join type is not implemented");
 
 	// The constructor already rejected empty, mismatched, and out-of-range
 	// keys when the schema is known, including an empty table. Unknown
@@ -213,6 +225,8 @@ MergeJoinIterator::MergeJoinIterator (MergeJoinPlan const * const plan,
 	  _unmatchDropped (false),
 	  _unmatchDuped (false),
 	  _leftAdvance (false), _rightAdvance (false),
+	  _emitKeySet (false), _leftReads (0), _rightReads (0),
+	  _emitKey1 (0), _emitKey2 (0),
 	  _leftColumns (plan->_left == NULL ? -1 : plan->_left->columnCount ()),
 	  _rightColumns (plan->_right == NULL ? -1 : plan->_right->columnCount ()),
 	  _spills (0), _index (0),
@@ -271,6 +285,15 @@ int MergeJoinIterator::joinLeftColumns () const
 {
 	return _leftColumns;
 } // MergeJoinIterator::joinLeftColumns
+
+int MergeJoinIterator::joinOutputSide () const
+{
+	if (_plan->_kind == (int) LEFT_SEMI  ||  _plan->_kind == (int) LEFT_ANTI)
+		return 1;
+	if (_plan->_kind == (int) RIGHT_SEMI  ||  _plan->_kind == (int) RIGHT_ANTI)
+		return 2;
+	return 0;
+} // MergeJoinIterator::joinOutputSide
 
 WitnessRun const * MergeJoinIterator::expectedPairs () const
 {
@@ -373,6 +396,10 @@ Record * MergeJoinIterator::readSide (Iterator * const input,
 	else if (_rightColumns < 0)
 		_rightColumns = row->columns ();
 	observeIncoming (input == _left, * row, previous);
+	if (input == _left)
+		++ _leftReads;
+	else
+		++ _rightReads;
 	return row;
 } // MergeJoinIterator::readSide
 
@@ -696,6 +723,15 @@ void MergeJoinIterator::contribute (KeyFold const & left, KeyFold const & right)
 		return;
 	if (left.count == 0  ||  right.count == 0)
 		return;
+	// Existence joins emit each preserved row once. They do not form m * n.
+	if (isExistence ())
+	{
+		if (_plan->_kind == (int) LEFT_SEMI)
+			addPreserved (left);
+		else if (_plan->_kind == (int) RIGHT_SEMI)
+			addPreserved (right);
+		return;
+	}
 	if (right.count != 0  &&  left.count > ~(uint64_t) 0 / right.count)
 		throw PlanError ("join pair count overflow");
 	uint64_t const pairs = left.count * right.count;
@@ -712,6 +748,15 @@ void MergeJoinIterator::contributeUnmatched (bool const isLeft, KeyFold const & 
 {
 	if (fold.count == 0)
 		return;
+	if (isExistence ())
+	{
+		bool const keep = isLeft
+				? _plan->_kind == (int) LEFT_ANTI
+				: _plan->_kind == (int) RIGHT_ANTI;
+		if (keep)
+			addPreserved (fold);
+		return;
+	}
 	int const padColumns = isLeft ? _rightColumns : _leftColumns;
 	if (padColumns < 0)
 		throw PlanError ("join schema is unknown");
@@ -1689,12 +1734,14 @@ bool MergeJoinIterator::advanceLeft ()
 
 bool MergeJoinIterator::keepUnmatchedLeft () const
 {
-	return _plan->_kind == (int) LEFT_OUTER  ||  _plan->_kind == (int) FULL_OUTER;
+	return _plan->_kind == (int) LEFT_OUTER  ||  _plan->_kind == (int) FULL_OUTER
+			||  _plan->_kind == (int) LEFT_ANTI;
 } // MergeJoinIterator::keepUnmatchedLeft
 
 bool MergeJoinIterator::keepUnmatchedRight () const
 {
-	return _plan->_kind == (int) RIGHT_OUTER  ||  _plan->_kind == (int) FULL_OUTER;
+	return _plan->_kind == (int) RIGHT_OUTER  ||  _plan->_kind == (int) FULL_OUTER
+			||  _plan->_kind == (int) RIGHT_ANTI;
 } // MergeJoinIterator::keepUnmatchedRight
 
 uint64_t MergeJoinIterator::nullPadBytes (Record const & row, bool const rowIsLeft) const
@@ -1957,6 +2004,243 @@ Record * MergeJoinIterator::pump ()
 	}
 } // MergeJoinIterator::pump
 
+bool MergeJoinIterator::isExistence () const
+{
+	return _plan->_kind == (int) LEFT_SEMI
+			||  _plan->_kind == (int) RIGHT_SEMI
+			||  _plan->_kind == (int) LEFT_ANTI
+			||  _plan->_kind == (int) RIGHT_ANTI;
+} // MergeJoinIterator::isExistence
+
+bool MergeJoinIterator::isSemi () const
+{
+	return _plan->_kind == (int) LEFT_SEMI  ||  _plan->_kind == (int) RIGHT_SEMI;
+} // MergeJoinIterator::isSemi
+
+bool MergeJoinIterator::preservesLeft () const
+{
+	return _plan->_kind == (int) LEFT_SEMI  ||  _plan->_kind == (int) LEFT_ANTI;
+} // MergeJoinIterator::preservesLeft
+
+bool MergeJoinIterator::preservesRight () const
+{
+	return _plan->_kind == (int) RIGHT_SEMI  ||  _plan->_kind == (int) RIGHT_ANTI;
+} // MergeJoinIterator::preservesRight
+
+void MergeJoinIterator::addPreserved (KeyFold const & fold)
+{
+	if (fold.count == 0)
+		return;
+	if (_expected.count > ~(uint64_t) 0 - fold.count)
+		throw PlanError ("join pair count overflow");
+	_expected.sum1 += fold.sum1;
+	_expected.sum2 += fold.sum2;
+	_expected.count += fold.count;
+} // MergeJoinIterator::addPreserved
+
+bool MergeJoinIterator::sameEmitKey (Record const & row, bool const isLeft) const
+{
+	if ( ! _emitKeySet)
+		return false;
+	std::vector<int> const & keys = isLeft ? _plan->_leftKeys : _plan->_rightKeys;
+	uint64_t key1 = 0;
+	uint64_t key2 = 0;
+	hashKeys (row, keys, key1, key2);
+	return key1 == _emitKey1  &&  key2 == _emitKey2;
+} // MergeJoinIterator::sameEmitKey
+
+void MergeJoinIterator::rememberEmitKey (Record const & row, bool const isLeft)
+{
+	std::vector<int> const & keys = isLeft ? _plan->_leftKeys : _plan->_rightKeys;
+	hashKeys (row, keys, _emitKey1, _emitKey2);
+	_emitKeySet = true;
+} // MergeJoinIterator::rememberEmitKey
+
+Record * MergeJoinIterator::cloneOutput (Record const & row, bool const mutate)
+{
+	uint64_t const bytes = (uint64_t) row.accountedBytes ();
+	if ( ! room (bytes))
+		throw PlanError (kFit);
+	if (cs764_before_join_output != NULL)
+		cs764_before_join_output ();
+	mark ();
+	Record * const out = row.clone ();
+	try
+	{
+		if (mutate)
+			out->setFieldText (0, "MUTATED");
+		charge ((uint64_t) out->accountedBytes ());
+	}
+	catch (...)
+	{
+		delete out;
+		throw;
+	}
+	return out;
+} // MergeJoinIterator::cloneOutput
+
+void MergeJoinIterator::dropSide (bool const isLeft)
+{
+	if (isLeft)
+		dropLeft ();
+	else
+		dropRight ();
+} // MergeJoinIterator::dropSide
+
+void MergeJoinIterator::skipMatchingPreserved ()
+{
+	bool const left = preservesLeft ();
+	while (_leftRow != NULL  &&  _rightRow != NULL
+			&&  compareJoin (* _leftRow, * _rightRow, false) == 0)
+		dropSide (left);
+} // MergeJoinIterator::skipMatchingPreserved
+
+Record * MergeJoinIterator::stepSide (bool const isLeft, bool const matched)
+{
+	bool const preserved = isLeft ? preservesLeft () : preservesRight ();
+	bool keep = false;
+	if (preserved)
+		keep = isSemi () ? matched : ! matched;
+	// Fault 18 flips SEMI and ANTI. The other side still produces nothing.
+	if (preserved  &&  cs764_join_fault == 18)
+		keep = ! keep;
+	Record * const slot = isLeft ? _leftRow : _rightRow;
+	Record * const other = isLeft ? _rightRow : _leftRow;
+	bool const otherGone = other == NULL;
+	if (keep  &&  cs764_join_fault == 14  &&  otherGone)
+		keep = false;
+	if (keep  &&  cs764_join_fault == 17  &&  sameEmitKey (* slot, isLeft))
+		keep = false;
+	if (keep  &&  cs764_join_fault == 1  &&  ! _dropped)
+	{
+		_dropped = true;
+		keep = false;
+	}
+	if ( ! keep)
+	{
+		dropSide (isLeft);
+		return NULL;
+	}
+	bool const wrong = cs764_join_fault == 19  &&  other != NULL;
+	Record const & source = wrong ? * other : * slot;
+	bool const mutate = cs764_join_fault == 3  &&  ! _mutated;
+	Record * const out = cloneOutput (source, mutate);
+	if (mutate)
+		_mutated = true;
+	try
+	{
+		if (cs764_join_fault == 2  &&  ! _duplicated)
+		{
+			_duplicated = true;
+			mark ();
+			_repeatOut = out->clone ();
+			try
+			{
+				charge ((uint64_t) _repeatOut->accountedBytes ());
+			}
+			catch (...)
+			{
+				delete _repeatOut;
+				_repeatOut = NULL;
+				throw;
+			}
+		}
+		release ((uint64_t) out->accountedBytes ());
+	}
+	catch (...)
+	{
+		dropRecord (out);
+		throw;
+	}
+	rememberEmitKey (* slot, isLeft);
+	// Fault 16 emits this preserved row once per row of the other side.
+	bool const amplify = cs764_join_fault == 16  &&  other != NULL;
+	if (amplify)
+	{
+		if (isLeft)
+			_rightAdvance = true;
+		else
+			_leftAdvance = true;
+	}
+	else if (isLeft)
+		_leftAdvance = true;
+	else
+		_rightAdvance = true;
+	return out;
+} // MergeJoinIterator::stepSide
+
+Record * MergeJoinIterator::pumpExistence ()
+{
+	for (;;)
+	{
+		if (_repeatOut != NULL)
+		{
+			Record * const row = _repeatOut;
+			_repeatOut = NULL;
+			release ((uint64_t) row->accountedBytes ());
+			return row;
+		}
+		advancePending ();
+		ensureLeft ();
+		ensureRight ();
+		if (_leftRow == NULL  &&  _rightRow == NULL)
+		{
+			_expected.complete = true;
+			_done = true;
+			return NULL;
+		}
+		if (_leftRow != NULL  &&  _rightRow != NULL)
+		{
+			bool const firstOnly = cs764_join_fault == 5;
+			int const cmp = compareJoin (* _leftRow, * _rightRow, firstOnly);
+			bool const nullKey = keyNull (* _leftRow, _plan->_leftKeys)
+					||  keyNull (* _rightRow, _plan->_rightKeys);
+			bool const matched = cmp == 0  &&  ( ! nullKey  ||  cs764_join_fault == 4);
+			if (matched  &&  cs764_join_fault == 9  &&  ! _preSkipped)
+			{
+				_preSkipped = true;
+				skipMatchingPreserved ();
+				continue;
+			}
+			if (matched  &&  cs764_join_fault == 7  &&  ! _didSkip)
+			{
+				_didSkip = true;
+				skipMatchingPreserved ();
+				continue;
+			}
+			if (matched)
+			{
+				bool const side = preservesLeft ();
+				Record * const row = stepSide (side, true);
+				if (row != NULL)
+					return row;
+				continue;
+			}
+			if (cmp < 0  ||  cmp == 0)
+			{
+				Record * const row = stepSide (true, false);
+				if (row != NULL)
+					return row;
+				continue;
+			}
+			Record * const row = stepSide (false, false);
+			if (row != NULL)
+				return row;
+			continue;
+		}
+		if (_leftRow != NULL)
+		{
+			Record * const row = stepSide (true, false);
+			if (row != NULL)
+				return row;
+			continue;
+		}
+		Record * const row = stepSide (false, false);
+		if (row != NULL)
+			return row;
+	}
+} // MergeJoinIterator::pumpExistence
+
 Record * MergeJoinIterator::next ()
 {
 	TRACE (false);
@@ -1967,6 +2251,8 @@ Record * MergeJoinIterator::next ()
 	mark ();
 	try
 	{
+		if (isExistence ())
+			return pumpExistence ();
 		return pump ();
 	}
 	catch (...)

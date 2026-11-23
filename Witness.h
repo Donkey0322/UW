@@ -54,15 +54,17 @@ public:
 }; // class DistinctCheck
 
 // What MergeJoin shows the witness wrapped around its output.
-// expectedPairs is the cartesian product of the raw sorted inputs:
-// for each non-NULL key, (sum of left-row hashes) * (sum of right-row hashes).
-// It is not copied from the rows the reducer chose to emit.
+// expectedPairs is sealed from the raw inputs, not from the rows the
+// reducer chose to emit. Paired joins store the cartesian product.
+// SEMI and ANTI store one preserved row per input row, not m * n.
 class JoinCheck
 {
 public:
 	virtual ~JoinCheck () {}
 	virtual int joinLeftColumns () const = 0;
 	virtual WitnessRun const * expectedPairs () const = 0;
+	// 0: left columns then right columns. 1: left rows only. 2: right rows only.
+	virtual int joinOutputSide () const { return 0; }
 }; // class JoinCheck
 
 // Adds Record::fingerprint to the sums. The fingerprint is the encoded row

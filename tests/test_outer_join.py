@@ -396,10 +396,12 @@ def test_reject(binary):
     if "LIVE before=0 after=0" not in text:
         raise AssertionError(text)
     proc = run(binary, [
-        "join-tsv", path, path, out, "0", "0", "scan", "all", "none", "semi",
+        "join-tsv", path, path, out, "0", "0", "scan", "all", "none", "left-semi",
     ])
     text = proc.stdout + proc.stderr
-    if proc.returncode == 0 or "FULL_OUTER" not in text or "TEMPS 0" not in text:
+    if proc.returncode != 0 or "verified=1" not in text or "temps=0" not in text:
+        raise AssertionError(text)
+    if "live=0" not in text:
         raise AssertionError(text)
 
 

@@ -30,9 +30,10 @@ private:
 	int const _kind;
 }; // class MergeJoinPlan
 
-// Merge join for INNER, LEFT_OUTER, RIGHT_OUTER, and FULL_OUTER.
+// Merge join for INNER, the three outer joins, and the four semi/anti joins.
 // Inputs are already ordered on their own keys. The iterator does not
-// sort them again. One next() yields one output row.
+// sort them again. One next() yields one output row. SEMI and ANTI emit
+// the preserved side only and do not build the cartesian product.
 class MergeJoinIterator : public Iterator, public JoinCheck
 {
 public:
@@ -41,7 +42,10 @@ public:
 	~MergeJoinIterator ();
 	Record * next ();
 	int joinLeftColumns () const;
+	int joinOutputSide () const;
 	WitnessRun const * expectedPairs () const;
+	int leftReads () const { return _leftReads; }
+	int rightReads () const { return _rightReads; }
 	uint64_t accountedPeak () const { return _peak; }
 	int spillFiles () const { return _spills; }
 	Iterator * leftInput () const { return _left; }
@@ -116,6 +120,18 @@ private:
 	void flushFinished ();
 	void contribute (KeyFold const & left, KeyFold const & right);
 	void contributeUnmatched (bool const isLeft, KeyFold const & fold);
+	void addPreserved (KeyFold const & fold);
+	bool isExistence () const;
+	bool isSemi () const;
+	bool preservesLeft () const;
+	bool preservesRight () const;
+	bool sameEmitKey (Record const & row, bool const isLeft) const;
+	void rememberEmitKey (Record const & row, bool const isLeft);
+	Record * cloneOutput (Record const & row, bool const mutate);
+	void dropSide (bool const isLeft);
+	void skipMatchingPreserved ();
+	Record * stepSide (bool const isLeft, bool const matched);
+	Record * pumpExistence ();
 	uint64_t outputBytesFor (Record const & left, Record const & right) const;
 	uint64_t outputBytes (Record const & right) const;
 	uint64_t outputUpper (uint64_t const rightAccounted) const;
@@ -193,6 +209,11 @@ private:
 	bool _unmatchDuped;
 	bool _leftAdvance;
 	bool _rightAdvance;
+	bool _emitKeySet;
+	int _leftReads;
+	int _rightReads;
+	uint64_t _emitKey1;
+	uint64_t _emitKey2;
 	int _leftColumns;
 	int _rightColumns;
 	int _spills;

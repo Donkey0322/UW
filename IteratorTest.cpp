@@ -2851,13 +2851,24 @@ static void testJoinRejects ()
 	try
 	{
 		delete semiJoin->init ();
+		semi = true;
 	}
-	catch (PlanError const & error)
+	catch (PlanError const &)
 	{
-		semi = strcmp (error.message (),
-				"only INNER, LEFT_OUTER, RIGHT_OUTER, and FULL_OUTER merge joins are implemented") == 0;
+		semi = false;
 	}
 	delete semiJoin;
+	Plan * const antiJoin = new MergeJoinPlan (new TickPlan (), new TickPlan (),
+			std::vector<int> (1, 0), std::vector<int> (1, 0), RIGHT_ANTI);
+	try
+	{
+		delete antiJoin->init ();
+	}
+	catch (PlanError const &)
+	{
+		semi = false;
+	}
+	delete antiJoin;
 
 	bool setOp = false;
 	Plan * const intersect = new MergeJoinPlan (new TickPlan (), new TickPlan (), INTERSECT);
@@ -2993,6 +3004,48 @@ static void testJoinEarlyDeleteRerunAndInterleave ()
 			same && secondStill && eof && rows == 2 && againEof
 			&& Record::liveCount () == recordsBefore);
 } // testJoinEarlyDeleteRerunAndInterleave
+
+static void testSemiEarlyRerun ()
+{
+	std::vector<std::string> leftValues;
+	leftValues.push_back ("a");
+	leftValues.push_back ("a");
+	leftValues.push_back ("c");
+	std::vector<std::string> rightValues;
+	rightValues.push_back ("a");
+	rightValues.push_back ("b");
+	int const recordsBefore = Record::liveCount ();
+	Plan * const plan = new MergeJoinPlan (
+			new ScriptPlan (leftValues, false, 1),
+			new ScriptPlan (rightValues, false, 1),
+			std::vector<int> (1, 0), std::vector<int> (1, 0), LEFT_SEMI);
+	Iterator * first = plan->init ();
+	Iterator * second = plan->init ();
+	Record * const one = first->next ();
+	Record * const two = second->next ();
+	bool const same = one != NULL && two != NULL && one->compare (* two) == 0;
+	delete one;
+	delete first;
+	delete two;
+	Record * const more = second->next ();
+	bool const secondStill = more != NULL;
+	delete more;
+	bool const eof = second->next () == NULL && second->next () == NULL;
+	delete second;
+	Iterator * const again = plan->init ();
+	int rows = 0;
+	while (Record * row = again->next ())
+	{
+		delete row;
+		++ rows;
+	}
+	bool const againEof = again->next () == NULL;
+	delete again;
+	delete plan;
+	finish ("semi_early_delete_rerun_interleave",
+			same && secondStill && eof && rows == 2 && againEof
+			&& Record::liveCount () == recordsBefore);
+} // testSemiEarlyRerun
 
 static void testJoinUnsortedAndFixed ()
 {
@@ -3170,6 +3223,7 @@ int main ()
 	testJoinChildNextCleansUp ();
 	testJoinOutputAllocFails ();
 	testJoinEarlyDeleteRerunAndInterleave ();
+	testSemiEarlyRerun ();
 	testJoinUnsortedAndFixed ();
 	testJoinWitnessIsolation ();
 
