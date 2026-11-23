@@ -117,7 +117,11 @@ MergeJoinPlan::MergeJoinPlan (Plan * const left, Plan * const right,
 	  _setOperation (false), _kind ((int) type)
 {
 	TRACE (false);
-	if (_kind == (int) INNER)
+	bool const implemented = _kind == (int) INNER
+			||  _kind == (int) LEFT_OUTER
+			||  _kind == (int) RIGHT_OUTER
+			||  _kind == (int) FULL_OUTER;
+	if (implemented)
 	{
 		if (_leftKeys.size () != _rightKeys.size ())
 			throw PlanError ("join key counts differ");
@@ -159,8 +163,11 @@ Iterator * MergeJoinPlan::init () const
 	TRACE (false);
 	if (_setOperation)
 		throw PlanError ("set operation is not implemented");
-	if (_kind != (int) INNER)
-		throw PlanError ("only INNER merge join is implemented");
+	if (_kind != (int) INNER
+			&&  _kind != (int) LEFT_OUTER
+			&&  _kind != (int) RIGHT_OUTER
+			&&  _kind != (int) FULL_OUTER)
+		throw PlanError ("only INNER, LEFT_OUTER, RIGHT_OUTER, and FULL_OUTER merge joins are implemented");
 
 	// The constructor already rejected empty, mismatched, and out-of-range
 	// keys when the schema is known, including an empty table. Unknown
@@ -201,9 +208,13 @@ MergeJoinIterator::MergeJoinIterator (MergeJoinPlan const * const plan,
 	  _spilling (false), _emitting (false),
 	  _leftDone (false), _rightDone (false), _done (false), _failed (false),
 	  _dropped (false), _duplicated (false), _mutated (false),
-	  _skipGroup (false), _didSkip (false), _loadDropped (false),
+	  _skipGroup (false), _didSkip (false), 	  _loadDropped (false),
 	  _preSkipped (false),
+	  _unmatchDropped (false),
+	  _unmatchDuped (false),
+	  _leftAdvance (false), _rightAdvance (false),
 	  _leftColumns (plan->_left == NULL ? -1 : plan->_left->columnCount ()),
+	  _rightColumns (plan->_right == NULL ? -1 : plan->_right->columnCount ()),
 	  _spills (0), _index (0),
 	  _accounted (0), _peak (0), _groupBytes (0), _dirBytes (0),
 	  _writerBytes (0), _readerBytes (0), _outputNeed (0), _maxRight (0),
@@ -354,6 +365,13 @@ Record * MergeJoinIterator::readSide (Iterator * const input,
 	}
 	// Every accepted input row is observed before the caller matches, skips,
 	// or loads a group.
+	if (input == _left)
+	{
+		if (_leftColumns < 0)
+			_leftColumns = row->columns ();
+	}
+	else if (_rightColumns < 0)
+		_rightColumns = row->columns ();
 	observeIncoming (input == _left, * row, previous);
 	return row;
 } // MergeJoinIterator::readSide
@@ -452,11 +470,14 @@ void MergeJoinIterator::hashKeys (Record const & row, std::vector<int> const & k
 } // MergeJoinIterator::hashKeys
 
 MergeJoinIterator::KeyFold MergeJoinIterator::foldRow (Record const & row,
-		std::vector<int> const & keys) const
+		std::vector<int> const & keys, bool const isLeft) const
 {
 	KeyFold fold;
 	hashKeys (row, keys, fold.key1, fold.key2);
-	row.fingerprint (fold.sum1, fold.sum2);
+	// Same side tag the output witness mixes into this half of a result.
+	// fingerprint() stays untagged for sort, DISTINCT, and COUNT.
+	row.fingerprintRange (0, row.columns (), fold.sum1, fold.sum2,
+			isLeft ? 'L' : 'R');
 	fold.count = 1;
 	fold.nullKey = keyNull (row, keys);
 	return fold;
@@ -553,13 +574,30 @@ void MergeJoinIterator::flushFinished ()
 	KeyFold left;
 	while (popFinished (_obsLeft, left))
 	{
+		if (left.nullKey)
+		{
+			if (keepUnmatchedLeft ())
+				contributeUnmatched (true, left);
+			continue;
+		}
 		KeyFold right;
 		if (takeMatch (_obsRight, left, right))
 			contribute (left, right);
+		else if (keepUnmatchedLeft ())
+			contributeUnmatched (true, left);
 	}
 	KeyFold right;
 	while (popFinished (_obsRight, right))
-		(void) right;
+	{
+		if (right.nullKey)
+		{
+			if (keepUnmatchedRight ())
+				contributeUnmatched (false, right);
+			continue;
+		}
+		if (keepUnmatchedRight ())
+			contributeUnmatched (false, right);
+	}
 } // MergeJoinIterator::flushFinished
 
 void MergeJoinIterator::closeKey (bool const isLeft, KeyFold done,
@@ -567,6 +605,15 @@ void MergeJoinIterator::closeKey (bool const isLeft, KeyFold done,
 {
 	SideObs & self = isLeft ? _obsLeft : _obsRight;
 	SideObs & other = isLeft ? _obsRight : _obsLeft;
+	// A NULL key matches nothing, including the same NULL key on the other
+	// side. Seal it as unmatched instead of pairing the two groups.
+	if (done.nullKey)
+	{
+		bool const keep = isLeft ? keepUnmatchedLeft () : keepUnmatchedRight ();
+		if (keep)
+			contributeUnmatched (isLeft, done);
+		return;
+	}
 	KeyFold match;
 	if (takeMatch (other, done, match))
 	{
@@ -593,7 +640,10 @@ void MergeJoinIterator::closeKey (bool const isLeft, KeyFold done,
 		parkFold (self, done);
 		return;
 	}
-	// The other side is already past this key, or it has ended. No pairs.
+	// The other side is already past this key, or it has ended.
+	bool const keep = isLeft ? keepUnmatchedLeft () : keepUnmatchedRight ();
+	if (keep)
+		contributeUnmatched (isLeft, done);
 } // MergeJoinIterator::closeKey
 
 void MergeJoinIterator::observeIncoming (bool const isLeft, Record const & row,
@@ -601,7 +651,7 @@ void MergeJoinIterator::observeIncoming (bool const isLeft, Record const & row,
 {
 	SideObs & self = isLeft ? _obsLeft : _obsRight;
 	std::vector<int> const & keys = isLeft ? _plan->_leftKeys : _plan->_rightKeys;
-	KeyFold const one = foldRow (row, keys);
+	KeyFold const one = foldRow (row, keys, isLeft);
 	if ( ! self.curOpen)
 	{
 		self.cur = one;
@@ -657,6 +707,32 @@ void MergeJoinIterator::contribute (KeyFold const & left, KeyFold const & right)
 	_expected.sum2 += left.sum2 * right.sum2;
 	_expected.count += pairs;
 } // MergeJoinIterator::contribute
+
+void MergeJoinIterator::contributeUnmatched (bool const isLeft, KeyFold const & fold)
+{
+	if (fold.count == 0)
+		return;
+	int const padColumns = isLeft ? _rightColumns : _leftColumns;
+	if (padColumns < 0)
+		throw PlanError ("join schema is unknown");
+	uint64_t pad1 = 0;
+	uint64_t pad2 = 0;
+	// The pad stands in for the other side, so it uses that side's tag.
+	Record::fingerprintNulls (padColumns, pad1, pad2, isLeft ? 'R' : 'L');
+	if (_expected.count > ~(uint64_t) 0 - fold.count)
+		throw PlanError ("join pair count overflow");
+	if (isLeft)
+	{
+		_expected.sum1 += fold.sum1 * pad1;
+		_expected.sum2 += fold.sum2 * pad2;
+	}
+	else
+	{
+		_expected.sum1 += pad1 * fold.sum1;
+		_expected.sum2 += pad2 * fold.sum2;
+	}
+	_expected.count += fold.count;
+} // MergeJoinIterator::contributeUnmatched
 
 uint64_t MergeJoinIterator::outputBytesFor (Record const & left, Record const & right) const
 {
@@ -1345,10 +1421,14 @@ Record * MergeJoinIterator::concat (Record const & left, Record const & right,
 		cs764_before_join_output ();
 	std::vector<TsvField> fields;
 	fields.reserve (left.tsvFields ().size () + right.tsvFields ().size ());
-	for (size_t i = 0;  i < left.tsvFields ().size ();  ++ i)
-		fields.push_back (left.tsvFields () [i]);
-	for (size_t i = 0;  i < right.tsvFields ().size ();  ++ i)
-		fields.push_back (right.tsvFields () [i]);
+	// Fault 13 reverses the output to right columns then left columns.
+	bool const swap = cs764_join_fault == 13;
+	Record const & first = swap ? right : left;
+	Record const & second = swap ? left : right;
+	for (size_t i = 0;  i < first.tsvFields ().size ();  ++ i)
+		fields.push_back (first.tsvFields () [i]);
+	for (size_t i = 0;  i < second.tsvFields ().size ();  ++ i)
+		fields.push_back (second.tsvFields () [i]);
 	if (mutate  &&  ! fields.empty ())
 	{
 		fields [0].null = false;
@@ -1607,6 +1687,167 @@ bool MergeJoinIterator::advanceLeft ()
 	return true;
 } // MergeJoinIterator::advanceLeft
 
+bool MergeJoinIterator::keepUnmatchedLeft () const
+{
+	return _plan->_kind == (int) LEFT_OUTER  ||  _plan->_kind == (int) FULL_OUTER;
+} // MergeJoinIterator::keepUnmatchedLeft
+
+bool MergeJoinIterator::keepUnmatchedRight () const
+{
+	return _plan->_kind == (int) RIGHT_OUTER  ||  _plan->_kind == (int) FULL_OUTER;
+} // MergeJoinIterator::keepUnmatchedRight
+
+uint64_t MergeJoinIterator::nullPadBytes (Record const & row, bool const rowIsLeft) const
+{
+	int const pad = rowIsLeft ? _rightColumns : _leftColumns;
+	if (pad < 0)
+		return ~(uint64_t) 0;
+	uint64_t const field = (uint64_t) sizeof (TsvField);
+	uint64_t const cols = (uint64_t) row.columns () + (uint64_t) pad;
+	if (cols > ~(uint64_t) 0 / field)
+		return ~(uint64_t) 0;
+	uint64_t bytes = (uint64_t) sizeof (Record) + cols * field;
+	for (int i = 0;  i < row.columns ();  ++ i)
+	{
+		uint64_t const heap = row.columnHeap (i);
+		if (heap > ~(uint64_t) 0 - bytes)
+			return ~(uint64_t) 0;
+		bytes += heap;
+	}
+	return bytes;
+} // MergeJoinIterator::nullPadBytes
+
+Record * MergeJoinIterator::padOutput (Record const & row, bool const rowIsLeft)
+{
+	int const pad = rowIsLeft ? _rightColumns : _leftColumns;
+	int const realColumns = rowIsLeft ? _leftColumns : _rightColumns;
+	if (pad < 0  ||  realColumns < 0)
+		throw PlanError ("join schema is unknown");
+	uint64_t const bytes = nullPadBytes (row, rowIsLeft);
+	if (bytes == ~(uint64_t) 0  ||  ! room (bytes))
+		throw PlanError (kFit);
+	if (cs764_before_join_output != NULL)
+		cs764_before_join_output ();
+	std::vector<TsvField> fields;
+	fields.reserve ((size_t) row.columns () + (size_t) pad);
+	bool const swap = cs764_join_fault == 13;
+	bool const nullsFirst = swap ? rowIsLeft : ! rowIsLeft;
+	if (nullsFirst)
+	{
+		for (int i = 0;  i < pad;  ++ i)
+		{
+			TsvField field;
+			field.null = true;
+			fields.push_back (field);
+		}
+	}
+	for (size_t i = 0;  i < row.tsvFields ().size ();  ++ i)
+		fields.push_back (row.tsvFields () [i]);
+	if ( ! nullsFirst)
+	{
+		for (int i = 0;  i < pad;  ++ i)
+		{
+			TsvField field;
+			field.null = true;
+			fields.push_back (field);
+		}
+	}
+	if (cs764_join_fault == 12)
+	{
+		for (size_t i = 0;  i < fields.size ();  ++ i)
+		{
+			if ( ! fields [i].null)
+				continue;
+			fields [i].null = false;
+			fields [i].text.clear ();
+			break;
+		}
+	}
+	if (cs764_join_fault == 15  &&  ! fields.empty ())
+		fields.pop_back ();
+	mark ();
+	Record * const out = new Record (std::move (fields));
+	try
+	{
+		charge ((uint64_t) out->accountedBytes ());
+	}
+	catch (...)
+	{
+		delete out;
+		throw;
+	}
+	return out;
+} // MergeJoinIterator::padOutput
+
+Record * MergeJoinIterator::takeUnmatched (bool const isLeft)
+{
+	Record * const slot = isLeft ? _leftRow : _rightRow;
+	if (slot == NULL)
+		return NULL;
+	bool const otherDone = isLeft ? (_rightRow == NULL) : (_leftRow == NULL);
+	bool const keep = isLeft ? keepUnmatchedLeft () : keepUnmatchedRight ();
+	bool const dropTail = cs764_join_fault == 14  &&  otherDone;
+	bool const dropOne = cs764_join_fault == 10  &&  ! _unmatchDropped;
+	if ( ! keep  ||  dropTail  ||  dropOne)
+	{
+		if (dropOne)
+			_unmatchDropped = true;
+		if (isLeft)
+			dropLeft ();
+		else
+			dropRight ();
+		return NULL;
+	}
+	Record * const out = padOutput (* slot, isLeft);
+	try
+	{
+		if (cs764_join_fault == 11  &&  ! _unmatchDuped)
+		{
+			_unmatchDuped = true;
+			mark ();
+			_repeatOut = out->clone ();
+			try
+			{
+				charge ((uint64_t) _repeatOut->accountedBytes ());
+			}
+			catch (...)
+			{
+				delete _repeatOut;
+				_repeatOut = NULL;
+				throw;
+			}
+		}
+		release ((uint64_t) out->accountedBytes ());
+	}
+	catch (...)
+	{
+		dropRecord (out);
+		throw;
+	}
+	// Leave this input charged and unread-past. The following next() reads
+	// the next row, while this row is still here for the order check and
+	// the observer. Reading it now would also keep `out` and that next row.
+	if (isLeft)
+		_leftAdvance = true;
+	else
+		_rightAdvance = true;
+	return out;
+} // MergeJoinIterator::takeUnmatched
+
+void MergeJoinIterator::advancePending ()
+{
+	if (_leftAdvance)
+	{
+		_leftAdvance = false;
+		dropLeft ();
+	}
+	if (_rightAdvance)
+	{
+		_rightAdvance = false;
+		dropRight ();
+	}
+} // MergeJoinIterator::advancePending
+
 bool MergeJoinIterator::prime ()
 {
 	ensureLeft ();
@@ -1646,47 +1887,73 @@ Record * MergeJoinIterator::pump ()
 			_emitting = false;
 			continue;
 		}
-		if ( ! prime ())
+		// The unmatched row returned by the previous next() is still in its
+		// slot. Read past it now, after that output has been given back.
+		advancePending ();
+		ensureLeft ();
+		ensureRight ();
+		if (_leftRow != NULL  &&  _rightRow != NULL)
 		{
-			flushCross ();
-			Record * const held = takeQueued ();
-			if (held != NULL)
-				return held;
-			if (_failed)
-				return NULL;
-			_expected.complete = true;
-			_done = true;
+			bool const firstOnly = cs764_join_fault == 5;
+			int const cmp = compareJoin (* _leftRow, * _rightRow, firstOnly);
+			bool const nullKey = keyNull (* _leftRow, _plan->_leftKeys)
+					||  keyNull (* _rightRow, _plan->_rightKeys);
+			// Equal NULL keys are not a match. Fault 4 forces the old
+			// cartesian so the witness can see that mistake.
+			if (cmp == 0  &&  ( ! nullKey  ||  cs764_join_fault == 4))
+			{
+				if (cs764_join_fault == 9  &&  ! _preSkipped)
+				{
+					_preSkipped = true;
+					while (_leftRow != NULL
+							&&  compareJoin (* _leftRow, * _rightRow, false) == 0)
+						dropLeft ();
+					continue;
+				}
+				loadGroup ();
+				_emitting = true;
+				if (cs764_join_fault == 7  &&  ! _didSkip)
+				{
+					_skipGroup = true;
+					_didSkip = true;
+				}
+				continue;
+			}
+			if (cmp < 0  ||  cmp == 0)
+			{
+				Record * const row = takeUnmatched (true);
+				if (row != NULL)
+					return row;
+				continue;
+			}
+			Record * const row = takeUnmatched (false);
+			if (row != NULL)
+				return row;
+			continue;
+		}
+		if (_leftRow != NULL)
+		{
+			Record * const row = takeUnmatched (true);
+			if (row != NULL)
+				return row;
+			continue;
+		}
+		if (_rightRow != NULL)
+		{
+			Record * const row = takeUnmatched (false);
+			if (row != NULL)
+				return row;
+			continue;
+		}
+		flushCross ();
+		Record * const held = takeQueued ();
+		if (held != NULL)
+			return held;
+		if (_failed)
 			return NULL;
-		}
-		bool const firstOnly = cs764_join_fault == 5;
-		int const cmp = compareJoin (* _leftRow, * _rightRow, firstOnly);
-		if (cmp < 0)
-		{
-			dropLeft ();
-			continue;
-		}
-		if (cmp > 0)
-		{
-			dropRight ();
-			continue;
-		}
-		if (cs764_join_fault == 9  &&  ! _preSkipped)
-		{
-			// Reducer-only: skip this match before the group is loaded.
-			// The rows were already observed when they were read.
-			_preSkipped = true;
-			while (_leftRow != NULL
-					&&  compareJoin (* _leftRow, * _rightRow, false) == 0)
-				dropLeft ();
-			continue;
-		}
-		loadGroup ();
-		_emitting = true;
-		if (cs764_join_fault == 7  &&  ! _didSkip)
-		{
-			_skipGroup = true;
-			_didSkip = true;
-		}
+		_expected.complete = true;
+		_done = true;
+		return NULL;
 	}
 } // MergeJoinIterator::pump
 

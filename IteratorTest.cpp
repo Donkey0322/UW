@@ -2804,6 +2804,19 @@ static void testJoinRejects ()
 	FILE * const file = fopen (path, "w");
 	fputs ("a\tb\n", file);
 	fclose (file);
+	bool negative = false;
+	try
+	{
+		std::vector<int> keys;
+		keys.push_back (-1);
+		Plan * const plan = new MergeJoinPlan (new ScanPlan (path), new ScanPlan (path),
+				keys, keys, RIGHT_OUTER);
+		delete plan;
+	}
+	catch (PlanError const & error)
+	{
+		negative = strcmp (error.message (), "invalid join key") == 0;
+	}
 	bool outOfRange = false;
 	try
 	{
@@ -2825,12 +2838,26 @@ static void testJoinRejects ()
 	try
 	{
 		delete leftJoin->init ();
+		outer = true;
+	}
+	catch (PlanError const &)
+	{
+		outer = false;
+	}
+	delete leftJoin;
+	bool semi = false;
+	Plan * const semiJoin = new MergeJoinPlan (new TickPlan (), new TickPlan (),
+			std::vector<int> (1, 0), std::vector<int> (1, 0), LEFT_SEMI);
+	try
+	{
+		delete semiJoin->init ();
 	}
 	catch (PlanError const & error)
 	{
-		outer = strcmp (error.message (), "only INNER merge join is implemented") == 0;
+		semi = strcmp (error.message (),
+				"only INNER, LEFT_OUTER, RIGHT_OUTER, and FULL_OUTER merge joins are implemented") == 0;
 	}
-	delete leftJoin;
+	delete semiJoin;
 
 	bool setOp = false;
 	Plan * const intersect = new MergeJoinPlan (new TickPlan (), new TickPlan (), INTERSECT);
@@ -2845,7 +2872,7 @@ static void testJoinRejects ()
 	delete intersect;
 
 	finish ("join_rejects_bad_keys_and_other_types",
-			emptyKeys && differ && outOfRange && outer && setOp
+			emptyKeys && differ && negative && outOfRange && outer && semi && setOp
 			&& TickIterator::live == ticksBefore);
 } // testJoinRejects
 

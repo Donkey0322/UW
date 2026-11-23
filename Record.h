@@ -87,11 +87,18 @@ public:
 	void encode (std::string & out) const;     // full row, including nulls and lengths
 	// Same bytes as encode(), folded into two hashes. Does not build that string.
 	void fingerprint (uint64_t & hash1, uint64_t & hash2) const;
-	// Same encoding as fingerprint(), limited to [begin, begin + count).
-	// A join witness hashes the left columns and the right columns of one
-	// output row without copying them into two records.
+	// Same encoding as fingerprint(), limited to [begin, begin + count),
+	// with `side` mixed before that encoding. A join witness hashes the
+	// left columns and the right columns of one output row without copying
+	// them into two records. 'L' and 'R' are the join side tags. Sort,
+	// DISTINCT, and COUNT use fingerprint() and do not pass a side.
 	void fingerprintRange (int const begin, int const count,
-			uint64_t & hash1, uint64_t & hash2) const;
+			uint64_t & hash1, uint64_t & hash2, unsigned char const side) const;
+	// Hash of a TSV row of `columns` NULL fields. Same bytes as
+	// fingerprintRange on that placeholder, including `side`, without
+	// retaining the row.
+	static void fingerprintNulls (int const columns,
+			uint64_t & hash1, uint64_t & hash2, unsigned char const side);
 	void setFieldText (int const column, char const * const text);
 
 	// Test hook. 0 disarms it. Summary and clone throw bad_alloc before

@@ -30,8 +30,9 @@ private:
 	int const _kind;
 }; // class MergeJoinPlan
 
-// INNER merge join. Inputs are already ordered on their own keys.
-// The iterator does not sort them again. One next() yields one pair.
+// Merge join for INNER, LEFT_OUTER, RIGHT_OUTER, and FULL_OUTER.
+// Inputs are already ordered on their own keys. The iterator does not
+// sort them again. One next() yields one output row.
 class MergeJoinIterator : public Iterator, public JoinCheck
 {
 public:
@@ -61,6 +62,11 @@ private:
 			std::vector<int> const & keys, bool const firstOnly) const;
 	bool keyNull (Record const & row, std::vector<int> const & keys) const;
 	bool reducerMatch (Record const & left, Record const & right) const;
+	bool keepUnmatchedLeft () const;
+	bool keepUnmatchedRight () const;
+	uint64_t nullPadBytes (Record const & row, bool const rowIsLeft) const;
+	Record * padOutput (Record const & row, bool const rowIsLeft);
+	Record * takeUnmatched (bool const isLeft);
 	// One full-key bucket. The expected summary is the product of these
 	// sums, sealed from the input groups. A second full key is the only
 	// time the vectors below are used.
@@ -97,7 +103,8 @@ private:
 	};
 	void hashKeys (Record const & row, std::vector<int> const & keys,
 			uint64_t & hash1, uint64_t & hash2) const;
-	KeyFold foldRow (Record const & row, std::vector<int> const & keys) const;
+	KeyFold foldRow (Record const & row, std::vector<int> const & keys,
+			bool const isLeft) const;
 	void observeIncoming (bool const isLeft, Record const & row,
 			Record const * const previous);
 	void endSide (bool const isLeft, Record const * const previous);
@@ -108,6 +115,7 @@ private:
 	void releaseFolds (SideObs & side);
 	void flushFinished ();
 	void contribute (KeyFold const & left, KeyFold const & right);
+	void contributeUnmatched (bool const isLeft, KeyFold const & fold);
 	uint64_t outputBytesFor (Record const & left, Record const & right) const;
 	uint64_t outputBytes (Record const & right) const;
 	uint64_t outputUpper (uint64_t const rightAccounted) const;
@@ -125,6 +133,8 @@ private:
 	void ensureRight ();
 	void dropLeft ();
 	void dropRight ();
+	// An unmatched row stays in its slot until the next next() reads past it.
+	void advancePending ();
 	void drain ();
 	uint64_t growthBytes () const;
 	uint64_t sideBytes () const;
@@ -179,7 +189,12 @@ private:
 	bool _didSkip;
 	bool _loadDropped;
 	bool _preSkipped;
+	bool _unmatchDropped;
+	bool _unmatchDuped;
+	bool _leftAdvance;
+	bool _rightAdvance;
 	int _leftColumns;
+	int _rightColumns;
 	int _spills;
 	size_t _index;
 	uint64_t _accounted;

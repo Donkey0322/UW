@@ -497,12 +497,15 @@ void Record::fingerprint (uint64_t & hash1, uint64_t & hash2) const
 } // Record::fingerprint
 
 void Record::fingerprintRange (int const begin, int const count,
-		uint64_t & hash1, uint64_t & hash2) const
+		uint64_t & hash1, uint64_t & hash2, unsigned char const side) const
 {
 	if ( ! _tsv  ||  begin < 0  ||  count < 0
 			||  (size_t) begin + (size_t) count > _fields.size ())
 		throw PlanError ("invalid join schema");
 	EncodeHash sink;
+	// The side byte is part of the hash, not a factor applied afterwards.
+	// A later multiply would stay commutative across a left/right swap.
+	sink.byte (side);
 	sink.byte ('T');
 	sink.u32 ((uint32_t) count);
 	for (int i = 0;  i < count;  ++ i)
@@ -521,6 +524,21 @@ void Record::fingerprintRange (int const begin, int const count,
 	hash1 = sink.first;
 	hash2 = sink.second;
 } // Record::fingerprintRange
+
+void Record::fingerprintNulls (int const columns, uint64_t & hash1, uint64_t & hash2,
+		unsigned char const side)
+{
+	if (columns < 0)
+		throw PlanError ("invalid join schema");
+	EncodeHash sink;
+	sink.byte (side);
+	sink.byte ('T');
+	sink.u32 ((uint32_t) columns);
+	for (int i = 0;  i < columns;  ++ i)
+		sink.byte ('N');
+	hash1 = sink.first;
+	hash2 = sink.second;
+} // Record::fingerprintNulls
 
 static bool writeAll (FILE * const file, void const * const data, size_t const size)
 {

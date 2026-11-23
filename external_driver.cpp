@@ -56,6 +56,118 @@ Iterator * OpaquePlan::init () const
 	}
 } // OpaquePlan::init
 
+// peekNext(0) is NeedRoom. A wider room then reports the child size, or
+// stays Unknown when the source still cannot say.
+class RoomPlan : public Plan
+{
+public:
+	RoomPlan (Plan * const input, bool const stayUnknown)
+		: _input (input), _stayUnknown (stayUnknown) {}
+	~RoomPlan () { delete _input; }
+	Iterator * init () const;
+	int columnCount () const { return _input == NULL ? -1 : _input->columnCount (); }
+private:
+	Plan * const _input;
+	bool const _stayUnknown;
+};
+
+class RoomIterator : public Iterator
+{
+public:
+	RoomIterator (Iterator * const input, bool const stayUnknown)
+		: _input (input), _stayUnknown (stayUnknown) {}
+	~RoomIterator () { delete _input; }
+	Record * next () { return _input->next (); }
+	InputPeek peekNext (uint64_t const room)
+	{
+		if (room == 0)
+			return InputPeek::needRoom ();
+		if (_stayUnknown)
+			return InputPeek::unknown ();
+		return _input->peekNext (room);
+	}
+private:
+	Iterator * const _input;
+	bool const _stayUnknown;
+};
+
+Iterator * RoomPlan::init () const
+{
+	Iterator * const child = _input->init ();
+	try
+	{
+		return new RoomIterator (child, _stayUnknown);
+	}
+	catch (...)
+	{
+		delete child;
+		throw;
+	}
+} // RoomPlan::init
+
+// Throws from init or from the first next(), after the child is owned.
+class BoomPlan : public Plan
+{
+public:
+	BoomPlan (Plan * const input, bool const atInit)
+		: _input (input), _atInit (atInit) {}
+	~BoomPlan () { delete _input; }
+	Iterator * init () const;
+	int columnCount () const { return _input == NULL ? -1 : _input->columnCount (); }
+private:
+	Plan * const _input;
+	bool const _atInit;
+};
+
+class BoomIterator : public Iterator
+{
+public:
+	explicit BoomIterator (Iterator * const input) : _input (input), _threw (false) {}
+	~BoomIterator () { delete _input; }
+	Record * next ()
+	{
+		if ( ! _threw)
+		{
+			_threw = true;
+			throw PlanError ("child next failed");
+		}
+		return _input->next ();
+	}
+private:
+	Iterator * const _input;
+	bool _threw;
+};
+
+class EmptyUnknownIterator : public Iterator
+{
+public:
+	Record * next () { return NULL; }
+};
+
+class EmptyUnknownPlan : public Plan
+{
+public:
+	EmptyUnknownPlan () {}
+	Iterator * init () const { return new EmptyUnknownIterator (); }
+	int columnCount () const { return -1; }
+};
+
+Iterator * BoomPlan::init () const
+{
+	if (_atInit)
+		throw PlanError ("child init failed");
+	Iterator * const child = _input->init ();
+	try
+	{
+		return new BoomIterator (child);
+	}
+	catch (...)
+	{
+		delete child;
+		throw;
+	}
+} // BoomPlan::init
+
 // Independent new/new[] counter. AddressSanitizer replaces operator new, so
 // the counter is compiled out of sanitized builds and those runs report
 // alloc_tracked=0. Phase 4 is the SortIterator or ScanIterator object. That
@@ -881,8 +993,15 @@ static void joinDirAssignThrows ()
 	throw std::bad_alloc ();
 } // joinDirAssignThrows
 
+static int g_outputSkip = 0;
+
 static void joinOutputThrows ()
 {
+	if (g_outputSkip > 0)
+	{
+		-- g_outputSkip;
+		return;
+	}
 	throw std::bad_alloc ();
 } // joinOutputThrows
 
@@ -892,6 +1011,7 @@ static void clearJoinHooks ()
 	cs764_join_io_fault = 0;
 	cs764_before_join_dir_assign = NULL;
 	cs764_before_join_output = NULL;
+	g_outputSkip = 0;
 } // clearJoinHooks
 
 static uint64_t sortRuns (Iterator * const input)
@@ -902,11 +1022,27 @@ static uint64_t sortRuns (Iterator * const input)
 	return sort != NULL ? sort->initialRunCount () : 0;
 } // sortRuns
 
+static JoinType parseJoinType (char const * const text)
+{
+	if (text == NULL  ||  strcmp (text, "inner") == 0)
+		return INNER;
+	if (strcmp (text, "left") == 0)
+		return LEFT_OUTER;
+	if (strcmp (text, "right") == 0)
+		return RIGHT_OUTER;
+	if (strcmp (text, "full") == 0)
+		return FULL_OUTER;
+	if (strcmp (text, "semi") == 0)
+		return LEFT_SEMI;
+	throw PlanError ("unknown join type");
+} // parseJoinType
+
 static int joinTsv (char const * const leftPath, char const * const rightPath,
 		char const * const outPath, char const * const leftKeys,
 		char const * const rightKeys, bool const sorted, bool const alloc,
 		unsigned const limit, int const fault, int const ioFault, bool const dirFail,
-		bool const outputFail, char const * const opaque)
+		bool const outputFail, char const * const opaque, JoinType const kind,
+		int const boomSide, bool const boomInit)
 {
 	cs764_join_fault = fault;
 	cs764_join_io_fault = ioFault;
@@ -914,10 +1050,28 @@ static int joinTsv (char const * const leftPath, char const * const rightPath,
 	cs764_before_join_output = outputFail ? joinOutputThrows : NULL;
 	bool opaqueLeft = false;
 	bool opaqueRight = false;
-	if (opaque != NULL)
+	bool unknownLeft = false;
+	bool unknownRight = false;
+	int roomMode = 0;
+	if (opaque != NULL  &&  strcmp (opaque, "noschema-left") == 0)
+		unknownLeft = true;
+	else if (opaque != NULL  &&  strcmp (opaque, "noschema-right") == 0)
+		unknownRight = true;
+	else if (opaque != NULL  &&  strcmp (opaque, "none") != 0)
 	{
-		opaqueLeft = strcmp (opaque, "left") == 0  ||  strcmp (opaque, "both") == 0;
-		opaqueRight = strcmp (opaque, "right") == 0  ||  strcmp (opaque, "both") == 0;
+		char const * spec = opaque;
+		if (strncmp (spec, "need-", 5) == 0)
+		{
+			roomMode = 1;
+			spec += 5;
+		}
+		else if (strncmp (spec, "stuck-", 6) == 0)
+		{
+			roomMode = 2;
+			spec += 6;
+		}
+		opaqueLeft = strcmp (spec, "left") == 0  ||  strcmp (spec, "both") == 0;
+		opaqueRight = strcmp (spec, "right") == 0  ||  strcmp (spec, "both") == 0;
 		if ( ! opaqueLeft  &&  ! opaqueRight)
 			return fail ("unknown opaque side");
 	}
@@ -927,20 +1081,47 @@ static int joinTsv (char const * const leftPath, char const * const rightPath,
 	std::vector<int> const rightKey = parseKeys (rightKeys);
 	Plan * left = new ScanPlan (leftPath);
 	Plan * right = new ScanPlan (rightPath);
+	if (unknownLeft)
+	{
+		delete left;
+		left = new EmptyUnknownPlan ();
+	}
+	if (unknownRight)
+	{
+		delete right;
+		right = new EmptyUnknownPlan ();
+	}
 	if (sorted)
 	{
 		// The sort witness needs the scan witness's input summary.
-		left = new SortPlan (new WitnessPlan (left), leftKey);
-		right = new SortPlan (new WitnessPlan (right), rightKey);
+		if ( ! unknownLeft)
+			left = new SortPlan (new WitnessPlan (left), leftKey);
+		if ( ! unknownRight)
+			right = new SortPlan (new WitnessPlan (right), rightKey);
 	}
-	if (opaqueLeft)
-		left = new OpaquePlan (left);
-	if (opaqueRight)
-		right = new OpaquePlan (right);
+	if (roomMode != 0)
+	{
+		bool const stay = roomMode == 2;
+		if (opaqueLeft)
+			left = new RoomPlan (left, stay);
+		if (opaqueRight)
+			right = new RoomPlan (right, stay);
+	}
+	else
+	{
+		if (opaqueLeft)
+			left = new OpaquePlan (left);
+		if (opaqueRight)
+			right = new OpaquePlan (right);
+	}
+	if (boomSide == 1)
+		left = new BoomPlan (left, boomInit);
+	else if (boomSide == 2)
+		right = new BoomPlan (right, boomInit);
 	left = new WitnessPlan (left);
 	right = new WitnessPlan (right);
 	WitnessPlan * const wrapped = new WitnessPlan (
-			new MergeJoinPlan (left, right, leftKey, rightKey, INNER));
+			new MergeJoinPlan (left, right, leftKey, rightKey, kind));
 	if (alloc)
 		allocStart ();
 	Iterator * it = NULL;
@@ -962,6 +1143,15 @@ static int joinTsv (char const * const leftPath, char const * const rightPath,
 			if ( ! wrote)
 				throw PlanError ("cannot write output");
 			++ rows;
+		}
+		if (limit == 0)
+		{
+			Record * const extra = it->next ();
+			if (extra != NULL)
+			{
+				delete extra;
+				throw PlanError ("join repeated EOF returned a row");
+			}
 		}
 		if (fflush (out) != 0)
 			throw PlanError ("cannot write output");
@@ -1006,6 +1196,8 @@ static int joinTsv (char const * const leftPath, char const * const rightPath,
 		clearJoinHooks ();
 		if (tempDirs () != tempsBefore)
 			return fail ("temporary files leaked");
+		printf ("LIVE before=%d after=%d\n", liveBefore, Record::liveCount ());
+		fflush (stdout);
 		return fail (error.message ());
 	}
 	catch (std::bad_alloc const &)
@@ -1092,18 +1284,20 @@ int main (int argc, char * argv [])
 					(unsigned) strtoul (argv [4], NULL, 10));
 		if ((strcmp (argv [1], "join-tsv") == 0
 				|| strcmp (argv [1], "join-tsv-alloc") == 0)
-				&&  (argc == 9  ||  argc == 10))
+				&&  (argc == 9  ||  argc == 10  ||  argc == 11))
 		{
 			unsigned limit = 0;
 			if (strcmp (argv [8], "all") != 0)
 				limit = (unsigned) strtoul (argv [8], NULL, 10);
+			char const * const opaque = argc >= 10 ? argv [9] : NULL;
+			JoinType const kind = argc == 11 ? parseJoinType (argv [10]) : INNER;
 			return joinTsv (argv [2], argv [3], argv [4], argv [5], argv [6],
 					strcmp (argv [7], "sort") == 0,
 					strcmp (argv [1], "join-tsv-alloc") == 0,
 					limit, 0, 0, false, false,
-					argc == 10 ? argv [9] : NULL);
+					opaque, kind, 0, false);
 		}
-		if (strcmp (argv [1], "join-fault") == 0  &&  argc == 8)
+		if (strcmp (argv [1], "join-fault") == 0  &&  (argc == 8  ||  argc == 9))
 		{
 			int fault = 0;
 			if (strcmp (argv [7], "drop") == 0)
@@ -1124,12 +1318,25 @@ int main (int argc, char * argv [])
 				fault = 8;
 			else if (strcmp (argv [7], "preskip") == 0)
 				fault = 9;
+			else if (strcmp (argv [7], "dropunmatch") == 0)
+				fault = 10;
+			else if (strcmp (argv [7], "dupunmatch") == 0)
+				fault = 11;
+			else if (strcmp (argv [7], "badpad") == 0)
+				fault = 12;
+			else if (strcmp (argv [7], "swap") == 0)
+				fault = 13;
+			else if (strcmp (argv [7], "droptail") == 0)
+				fault = 14;
+			else if (strcmp (argv [7], "shortpad") == 0)
+				fault = 15;
 			else
 				return fail ("unknown join fault");
+			JoinType const kind = argc == 9 ? parseJoinType (argv [8]) : INNER;
 			return joinTsv (argv [2], argv [3], argv [4], argv [5], argv [6],
-					false, false, 0, fault, 0, false, false, NULL);
+					false, false, 0, fault, 0, false, false, NULL, kind, 0, false);
 		}
-		if (strcmp (argv [1], "join-io") == 0  &&  argc == 8)
+		if (strcmp (argv [1], "join-io") == 0  &&  (argc == 8  ||  argc == 9))
 		{
 			int io = 0;
 			bool dirFail = false;
@@ -1141,13 +1348,35 @@ int main (int argc, char * argv [])
 				dirFail = true;
 			else
 				return fail ("unknown join io fault");
+			JoinType const kind = argc == 9 ? parseJoinType (argv [8]) : INNER;
 			return joinTsv (argv [2], argv [3], argv [4], argv [5], argv [6],
-					false, false, 0, 0, io, dirFail, false, NULL);
+					false, false, 0, 0, io, dirFail, false, NULL, kind, 0, false);
 		}
-		if (strcmp (argv [1], "join-output-fail") == 0  &&  argc == 7)
+		if (strcmp (argv [1], "join-output-fail") == 0
+				&&  (argc == 7  ||  argc == 8  ||  argc == 9))
 		{
+			JoinType const kind = argc >= 8 ? parseJoinType (argv [7]) : INNER;
+			g_outputSkip = argc == 9 ? atoi (argv [8]) : 0;
 			return joinTsv (argv [2], argv [3], argv [4], argv [5], argv [6],
-					false, false, 0, 0, 0, false, true, NULL);
+					false, false, 0, 0, 0, false, true, NULL, kind, 0, false);
+		}
+		if (strcmp (argv [1], "join-child-fail") == 0  &&  argc == 9)
+		{
+			int side = 0;
+			if (strcmp (argv [7], "left") == 0)
+				side = 1;
+			else if (strcmp (argv [7], "right") == 0)
+				side = 2;
+			else
+				return fail ("unknown child side");
+			bool atInit = false;
+			if (strcmp (argv [8], "init") == 0)
+				atInit = true;
+			else if (strcmp (argv [8], "next") != 0)
+				return fail ("unknown child point");
+			return joinTsv (argv [2], argv [3], argv [4], argv [5], argv [6],
+					false, false, 0, 0, 0, false, false, NULL, FULL_OUTER,
+					side, atInit);
 		}
 		if (strcmp (argv [1], "oversize") == 0  &&  argc == 3)
 		{
