@@ -66,12 +66,7 @@ The notes below this status section record how each operator was built. The in-m
 
 ## Build, run, and test
 
-Compilation is `g++ -g -Og -D_DEBUG -Wall -std=c++11 -pedantic`. `-std=c++11` replaces `-ansi` because the public tests use C++11 brace initialization for key lists. The Makefile compiles a one-line program whose text is `#include <cstdio>`, produced with `printf '\043include <cstdio>\n'` so the `#` is not eaten or left as a backslash. Only when that probe fails, and the SDK copy of the header exists, does the Makefile add `-I$(xcrun --show-sdk-path)/usr/include/c++/v1`. A compiler that already finds `<cstdio>` does not get the extra flag. The public Makefile does not run that probe, so on this machine it needs the same include:
-
-```bash
-make test ENGINE="$PWD" TESTS="t01 t02 t03" \
-    ENGINE_FLAGS="-std=c++11 -I$(xcrun --show-sdk-path)/usr/include/c++/v1"
-```
+Compilation is `g++ -g -Og -D_DEBUG -Wall -std=c++11 -pedantic`. `-std=c++11` replaces `-ansi` because the public tests use C++11 brace initialization for key lists. The Makefile compiles a one-line program whose text is `#include <cstdio>`, produced with `printf '\043include <cstdio>\n'` so the `#` is not eaten or left as a backslash. Only when that probe fails, and the SDK copy of the header exists, does the Makefile add `-I$(xcrun --show-sdk-path)/usr/include/c++/v1`. A compiler that already finds `<cstdio>` does not get the extra flag. `tools/run_public_tests.py` does not probe the SDK itself. `make test-public` passes the flags this Makefile already computed, so the path is not written into the runner.
 
 ```bash
 make
@@ -79,14 +74,32 @@ make
 ./Test.exe --input input.txt --size 8 --count 1000 --output sorted.txt
 ./Test.exe --help
 
+make test-regression
+make test-public
+make test-public TESTS="t02 t09"
 make test
+make test-public-sanitizer
 make test-sanitizer
 make clean
 ```
 
-`make test` builds `Test.exe`, `IteratorTest.exe`, and `Query.exe`, runs the iterator tests, then the operator suites and `tests/test_query01.py` through `tests/test_query06.py`. It does not write `output.txt` in the project directory. The fixed-length Python tests compare the program's output with `sorted()` from the Python standard library. The TSV tests check the multiset of full rows and that the requested keys are in order, with NULL before every string. They do not require a particular order among equal keys, except for one explicit stability case. A failure exits non-zero. `make test-queries` runs only the six query files. `make queries` builds `Query.exe`. `make query1` through `make query6` run the files in `queries/data/` and write header-free TSV under `queries/out/`.
+`make` and `make queries` need `g++` with C++11. The Python checks need `python3` and its standard library only. They do not need pytest or Ruff.
 
-`make test-sanitizer` is separate. It compiles with `-fsanitize=address,undefined -fno-sanitize-recover=undefined -fno-omit-frame-pointer -O1` and runs the same tests. `-fno-sanitize-recover=undefined` is there because this compiler's UndefinedBehaviorSanitizer otherwise prints the diagnostic and still exits 0. The recipe also runs an empty AddressSanitizer probe with `ASAN_OPTIONS=detect_leaks=1`. On the machine used for this phase, that probe reports `detect_leaks is not supported`. A clean sanitizer run therefore does **not** mean leaks were checked. Do not treat leak detection as passed unless the probe says otherwise and a leak-enabled run of the real tests is clean.
+`make test-regression` is the previous `make test` body. It builds `Test.exe`, `IteratorTest.exe`, and `Query.exe`, runs the iterator tests, then the operator suites and `tests/test_query01.py` through `tests/test_query06.py`. It does not write `output.txt` in the project directory. The fixed-length Python tests compare the program's output with `sorted()` from the Python standard library. The TSV tests check the multiset of full rows and that the requested keys are in order, with NULL before every string. They do not require a particular order among equal keys, except for one explicit stability case. A failure exits non-zero. `make test-queries` runs only the six query files. `make queries` builds `Query.exe`. `make query1` through `make query6` run the files in `queries/data/` and write header-free TSV under `queries/out/`.
+
+`make test` runs `test-regression` and then the 19 official tests, in that order, including under `make -j test`. Either failure makes `make test` non-zero. The two suites are not run at the same time, because some checks count a shared temporary directory.
+
+## Official public tests
+
+The released suite is stored unmodified in `tests/public/`. `tests/public/ORIGIN.md` and `tests/public/SHA256SUMS` are repository files, not files from that package. `SHA256SUMS` is the SHA-256 of each official file. The runner refuses to start when a stored file does not match. Nothing in the run reads the original download, and a clean checkout does not need a pre-existing `build/` directory.
+
+These 19 tests cover basic scan, sort, duplicate removal, grouping, merge join, set operations, and filter. Passing them does not mean the rubric is complete. `FAIL`, `UNSP` / `UNSUPPORTED`, a missing test, a repeated result, an unknown result, or a non-zero `make` status is a failure. A line that only says `N of N tests passed` is not treated as success. A `TESTS` prefix that matches nothing fails before any test runs; it is not skipped and it does not expand to the full suite. `TESTS="t02 t09"` runs the tests whose names start with those prefixes.
+
+`make test-public-sanitizer` builds the suite and the engine with the same AddressSanitizer and UndefinedBehaviorSanitizer flags as `make test-sanitizer`. Its work directory is `build/public-tests/sanitizer`. The ordinary run uses `build/public-tests/plain`. Each run writes `runner-stdout.txt`, `runner-stderr.txt`, and `runner-summary.txt` in that work directory, and the suite writes `out/` and its own `build/` there. Those directories are removed by `make clean`. `make clean` does not remove `tests/public/`, `queries/data/`, or the CSV files under `bench/`.
+
+Leak detection is still not a pass when the probe reports that LeakSanitizer is unsupported. An operator-new failure injection that AddressSanitizer did not run is still not a pass. A sanitized graceful run still writes `bench/graceful/boundary-sanitizer.csv` and does not replace `bench/graceful/boundary.csv`.
+
+`make test-sanitizer` compiles with `-fsanitize=address,undefined -fno-sanitize-recover=undefined -fno-omit-frame-pointer -O1`, runs the same regression tests, and then runs the official suite under those flags. `-fno-sanitize-recover=undefined` is there because this compiler's UndefinedBehaviorSanitizer otherwise prints the diagnostic and still exits 0. The recipe also runs an empty AddressSanitizer probe with `ASAN_OPTIONS=detect_leaks=1`. On the machine used for this phase, that probe reports `detect_leaks is not supported`. A clean sanitizer run therefore does **not** mean leaks were checked. Do not treat leak detection as passed unless the probe says otherwise and a leak-enabled run of the real tests is clean.
 
 `./Test.exe` with no arguments still generates 100000 records of 8 bytes with seed 1 and writes `output.txt`. That default is the demo, not the test suite.
 

@@ -1,0 +1,2 @@
+# Keep the vendored official bytes. Do not rewrite newlines on checkout.
+* -text

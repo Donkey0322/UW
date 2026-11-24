@@ -66,7 +66,14 @@ SPILL800=build/query-m4096-p800/Query.exe
 QUERY_TEST_ARGS=--query-bin="$(CURDIR)/Query.exe" \
 		--spill128="$(CURDIR)/$(SPILL128)" --spill800="$(CURDIR)/$(SPILL800)"
 
-.PHONY : test test-sanitizer clean queries query1 query2 query3 query4 query5 query6 test-queries
+.PHONY : test test-regression test-public test-public-sanitizer \
+	test-sanitizer test-sanitizer-regression clean queries \
+	query1 query2 query3 query4 query5 query6 test-queries
+
+# Official tests run from the vendored suite. Flags already include the SDK
+# probe above. Plain and sanitizer keep separate work directories.
+PUBLIC_RUNNER = python3 "$(CURDIR)/tools/run_public_tests.py" \
+	--engine "$(CURDIR)" --cxx "g++" --make "$(MAKE)"
 
 Query.exe : Makefile $(QUERY_SRCS) $(QUERY_ENGINE) $(HDRS) $(QUERY_HDRS) PlanTypes.h
 	g++ $(CPPFLAGS) -o Query.exe $(QUERY_SRCS) $(QUERY_ENGINE)
@@ -125,9 +132,10 @@ test-queries : Query.exe $(SPILL128) $(SPILL800)
 	python3 tests/test_query06.py $(QUERY_TEST_ARGS) || status=$$?; \
 	exit $$status
 
-test : Test.exe IteratorTest.exe Query.exe $(SPILL128) $(SPILL800)
+test-regression : Test.exe IteratorTest.exe Query.exe $(SPILL128) $(SPILL800)
 	status=0; \
 	./IteratorTest.exe || status=$$?; \
+	python3 tests/test_public_runner.py || status=$$?; \
 	python3 tests/test_in_memory_sort.py "$(CURDIR)/Test.exe" || status=$$?; \
 	python3 tests/test_tsv_sort.py "$(CURDIR)/Test.exe" || status=$$?; \
 	python3 tests/test_external_sort.py --flags="$(CPPFLAGS)" || status=$$?; \
@@ -151,7 +159,17 @@ test : Test.exe IteratorTest.exe Query.exe $(SPILL128) $(SPILL800)
 	python3 tests/test_query06.py $(QUERY_TEST_ARGS) || status=$$?; \
 	exit $$status
 
-test-sanitizer :
+# One recipe, so -j cannot overlap this suite with the regression suite.
+test : test-regression
+	$(PUBLIC_RUNNER) --flags "$(CPPFLAGS)" --work "$(CURDIR)/build/public-tests/plain"
+
+test-public :
+	$(PUBLIC_RUNNER) --flags "$(CPPFLAGS)" --work "$(CURDIR)/build/public-tests/plain" $(if $(TESTS),--tests $(TESTS),)
+
+test-public-sanitizer :
+	$(PUBLIC_RUNNER) --flags "$(SAN_FLAGS)" --work "$(CURDIR)/build/public-tests/sanitizer" $(if $(TESTS),--tests $(TESTS),)
+
+test-sanitizer-regression :
 	mkdir -p build/san
 	echo 'int main(){return 0;}' | g++ -fsanitize=address -x c++ - -o build/san/leak-probe
 	ASAN_OPTIONS=detect_leaks=1 ./build/san/leak-probe > build/san/leak-probe.out 2>&1; \
@@ -182,6 +200,7 @@ test-sanitizer :
 	g++ -Ibuild/san/p800 $(SAN_FLAGS) -o build/san/Query-p800.exe $(QUERY_SRCS) $(QUERY_ENGINE)
 	status=0; \
 	./build/san/IteratorTest.exe || status=$$?; \
+	python3 tests/test_public_runner.py || status=$$?; \
 	python3 tests/test_in_memory_sort.py "$(CURDIR)/build/san/Test.exe" || status=$$?; \
 	python3 tests/test_tsv_sort.py "$(CURDIR)/build/san/Test.exe" || status=$$?; \
 	python3 tests/test_external_sort.py --flags="$(SAN_FLAGS)" || status=$$?; \
@@ -204,6 +223,9 @@ test-sanitizer :
 	python3 tests/test_query05.py --sanitizer --query-bin="$(CURDIR)/build/san/Query.exe" --spill128="$(CURDIR)/build/san/Query-p128.exe" --spill800="$(CURDIR)/build/san/Query-p800.exe" || status=$$?; \
 	python3 tests/test_query06.py --sanitizer --query-bin="$(CURDIR)/build/san/Query.exe" --spill128="$(CURDIR)/build/san/Query-p128.exe" --spill800="$(CURDIR)/build/san/Query-p800.exe" || status=$$?; \
 	exit $$status
+
+test-sanitizer : test-sanitizer-regression
+	$(PUBLIC_RUNNER) --flags "$(SAN_FLAGS)" --work "$(CURDIR)/build/public-tests/sanitizer"
 
 trace : Test.exe Makefile
 	@date > trace
@@ -237,6 +259,7 @@ ci :
 co :
 	co $(REV) -l $(HDRS) $(SRCS) $(DOCS) $(SCRS)
 
+# Products only. tests/public, queries/data, and bench CSVs are not products.
 clean :
 	@rm -f $(OBJS) IteratorTest.o Test.exe IteratorTest.exe Query.exe Test.exe.stackdump trace output.txt
 	@rm -rf build queries/out
