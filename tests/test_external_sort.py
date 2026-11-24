@@ -33,6 +33,7 @@ SOURCES = [
     "InStream.cpp",
     "Aggregate.cpp",
     "MergeJoin.cpp",
+    "Filter.cpp",
 ]
 
 PASSED = 0

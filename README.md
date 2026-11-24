@@ -64,7 +64,7 @@ The paragraph above is the instructor's description of the starter code. The in-
 - External sort, disk spill, and multi-pass merging.
 - Graceful degradation past one in-memory merge.
 - Duplicate removal, grouping, `COUNT`, and `COUNT_DISTINCT`. Those `SortPlan` / `InStreamPlan` modes throw.
-- A complete `Filter`. Its constructor exists and `init()` throws. Joins and set operations are in the later sections.
+- Joins, set operations, and `Filter` are in the later sections.
 - Asynchronous read-ahead, cache-sized runs, and offset-value coding.
 - The query list in the instructor section above (joins, grouping, counts, nested `not exists`).
 
@@ -379,9 +379,31 @@ The working set is the same per-operator `MEMORY_SIZE` ledger and the same alloc
 python3 tests/test_set_operations.py --flags="$(CPPFLAGS)"
 ```
 
-`make test` and `make test-sanitizer` run that file after the semi and anti tests. Official `t15`, `t16`, and `t17` are `UNION`, `INTERSECT`, and `DIFFERENCE`. `Filter`, `COUNT_DISTINCT`, query plans, sort tuning, and fixed-length set input are not implemented.
+`make test` and `make test-sanitizer` run that file after the semi and anti tests. Official `t15`, `t16`, and `t17` are `UNION`, `INTERSECT`, and `DIFFERENCE`. `COUNT_DISTINCT`, query plans, sort tuning, and fixed-length set input are not implemented. `Filter` is the next section.
 
 The alloc counter used by `join-tsv-alloc` follows each block by pointer. A record `next()` returns to the join is moved into the join's set, including a record the sort allocated in its own set and then handed over. A scan line freed before `next()` returns stays out of the join's set. Allocations the join makes itself, including the output row and the group buffer, stay in the peak. The counter does not drop every phase-0 block, and it does not subtract a fixed `sizeof` from the peak. The join object (phase 5), a scan or sort object (phase 4), and a witness clone (phase 3) are still outside the set. AddressSanitizer replaces `operator new`, so a sanitized run reports the counter as off and checks the ledger only.
+
+## Filter
+
+`FilterPlan(input, column, op, value)` keeps every input row whose column matches, in the input order. A kept row is that same record: every field and the payload stay as they were, and duplicate rows stay duplicated. It does not sort.
+
+The nine operators are `EQ`, `NE`, `LT`, `LE`, `GT`, `GE`, `CONTAINS`, `IS_NULL`, and `NOT_NULL`. Comparisons use the sort's byte order on the whole field. They do not parse numbers, ignore case, or trim spaces. `"10"` is less than `"2"`, and `"01"` is not `"1"`. `EQ "Ann"` does not match `Anna`. `CONTAINS` is a case-sensitive literal substring, not a regular expression and not SQL `LIKE`. `%`, `_`, and `\` are ordinary characters. `CONTAINS ""` is true for every non-NULL string, including an empty field.
+
+A NULL passes only `IS_NULL`. It does not pass `NE`, `CONTAINS`, or any of the six comparisons. `NOT_NULL` keeps every non-NULL value. `IS_NULL` and `NOT_NULL` ignore `value`, including a null pointer. The other seven operators accept `""` and reject a null pointer with `filter value is missing`. The two characters `\N` are a literal; they are not turned into a NULL comparison.
+
+`columnCount()` is the child's width. A missing input, a negative column, an operator outside these nine, or a column past a known width is rejected when the plan is built, including an empty table. If allocating the `FilterPlan` object itself fails, the caller still owns the input and deletes it. Once the constructor has started, a failure deletes that input, including a failure while storing the literal, and the caller must not delete it again. An unknown width is checked on every row that is actually read. A fixed-length record is column 0, never NULL, and is compared as its full byte string. The TSV scanner rejects an empty field before a filter sees it. A record that already holds an empty string is a normal non-NULL value: `EQ ""` matches only that field, and `CONTAINS ""` matches it. `init()` does not read the filter's rows ahead. `next()` returns the first match and does not pull the row after it. A rejected row is deleted immediately. Repeated EOF returns NULL and does not read the child again. Stopping early leaves `verified` false. A child read, flush, or check error is returned as that error, including when every row was rejected. One plan can be run again, and two iterators from it do not share a position. After a failure, a later `next()` stays failed.
+
+The literal is stored once. Working memory does not grow with the number of input or output rows: the operator holds the literal and, while `next()` is running, the one child row it has not returned.
+
+`peekNext` is `Unknown` until the filter has reached real EOF, then `Eof`. The child's peek, remaining-size walk, and count projection are not forwarded, because the next child row may be rejected. Those size and projection calls stay unsupported. `Sort` and `COUNT` already accept `Unknown` and may spill conservatively. That spill is not avoided by inventing a size.
+
+The filter witness is not the sort's ascending check and not a join summary. The official constructor is still `WitnessPlan(input)`. The observer sees each raw input row before the reducer keeps, drops, or changes it, and it computes the passing rows on its own. It may use the same field view and byte comparison. It does not call the reducer's predicate or read the reducer's output. It keeps a count and a full-row fingerprint sum of every input row, plus a count and an order-sensitive fingerprint fold of the rows that should pass. When the child is a witness, the raw sum has to match that witness, so a row skipped before the observer is not skipped in both. A missing or unfinished summary is not a success. At real EOF the output witness checks the count, the full rows, and that order-sensitive fold. The fold can still collide. An intermediate witness publishes the rows it actually forwarded, so `Filter`, then `Witness`, then `Sort` or `COUNT`, then `Witness` still checks each operator. Official `t18` is `EQ` on `Ann`. Official `t19` is `IS_NULL`.
+
+```
+python3 tests/test_filter.py --flags="$(CPPFLAGS)"
+```
+
+`make test` and `make test-sanitizer` run that file after the set-operation tests.
 
 ## Known limitations
 
@@ -389,7 +411,7 @@ The alloc counter used by `join-tsv-alloc` follows each block by pointer. A reco
 - Run read and write byte counts are `fread` and `fwrite` totals, not physical disk transfers.
 - This phase does not tune graceful degradation. It does not add read-ahead, cache-sized runs, or offset-value coding.
 - The witness fingerprint can collide. It is not a proof that two multisets are equal. The multiset sum is commutative, so an off-by-one in one row can cancel an opposite off-by-one in another. COUNT output is folded with a multiply-xor so that pair does not compare equal. A collision can still happen. The expected DISTINCT summary also treats two adjacent rows with the same fingerprint as one unique row, so a collision fails a correct result instead of accepting a wrong one. The Python oracle compares the full rows.
-- `COUNT_DISTINCT` and `FilterPlan` throw `PlanError`. They do not produce an empty result. `UNION`, `INTERSECT`, and `DIFFERENCE` are implemented on TSV. A fixed-length record still throws `MergeJoin supports TSV records only`. `DISTINCT` on a key list that does not cover every column also throws, rather than deduplicating on the named columns only. `COUNT` with an empty key list throws as well. `INNER`, the three outer joins, `LEFT_SEMI`, `RIGHT_SEMI`, `LEFT_ANTI`, `RIGHT_ANTI`, and the three set operations are implemented. Query plans and sort tuning are not.
+- `COUNT_DISTINCT` throws `PlanError`. It does not produce an empty result. `UNION`, `INTERSECT`, and `DIFFERENCE` are implemented on TSV. A fixed-length record still throws `MergeJoin supports TSV records only`. `DISTINCT` on a key list that does not cover every column also throws, rather than deduplicating on the named columns only. `COUNT` with an empty key list throws as well. `INNER`, the three outer joins, `LEFT_SEMI`, `RIGHT_SEMI`, `LEFT_ANTI`, `RIGHT_ANTI`, the three set operations, and `Filter` are implemented. Query plans and sort tuning are not. A `Filter` in front of `Sort` or `COUNT` reports `Unknown` for the next row, so that sort may spill even when the filtered rows would have fit.
 - The join witness adds 64-bit products of row hashes. Different pairings can collide, and a wrapped sum can overflow without being detected as a collision. It is not a proof of the cartesian product. The Python oracle compares the full rows.
 - DISTINCT removes duplicates while producing the final ordered output. COUNT aggregates on that same final stream. Intermediate runs still contain the original rows, so a run can be larger than the distinct or grouped result. The final pass keeps the open group's key charged in the sort's ledger.
 - Fixed-length records are still one byte string compared with `memcmp`. TSV keys are the selected columns, NULL first, then raw string order.

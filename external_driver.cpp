@@ -14,10 +14,13 @@
 #include "Record.h"
 #include "RunStore.h"
 #include "InStream.h"
+#include "Filter.h"
 #include "MergeJoin.h"
 #include "Scan.h"
 #include "Sort.h"
 #include "Witness.h"
+
+extern "C" int cs764_filter_fault;
 
 // Forwards every row and the schema. peekNext stays the default Unknown,
 // including at EOF, so a join cannot learn the next row's size.
@@ -238,6 +241,7 @@ static int g_phase = 0;
 static bool g_tracking = false;
 static int g_newSerial = 0;
 static int g_newFailAt = 0;
+static int g_outstanding = 0;
 
 extern "C" void (* cs764_alloc_phase_hook) (int);
 extern "C" void (* cs764_transfer_owned) (void *);
@@ -357,6 +361,7 @@ void * operator new (std::size_t bytes)
 	void * const pointer = malloc (bytes);
 	if (pointer == NULL)
 		throw std::bad_alloc ();
+	++ g_outstanding;
 	trackAdd (pointer, bytes);
 	return pointer;
 } // operator new
@@ -368,6 +373,8 @@ void * operator new [] (std::size_t bytes)
 
 void operator delete (void * const pointer) noexcept
 {
+	if (pointer != NULL)
+		-- g_outstanding;
 	trackRemove (pointer);
 	free (pointer);
 } // operator delete
@@ -438,10 +445,16 @@ static int newFailAvailable ()
 {
 	return 1;
 } // newFailAvailable
+
+static int outstandingNew ()
+{
+	return g_outstanding;
+} // outstandingNew
 #else
 static void armNewFail (int const) {}
 static void disarmNewFail () {}
 static int newFailAvailable () { return 0; }
+static int outstandingNew () { return -1; }
 static void allocStart () {}
 static int allocTracked () { return 0; }
 static unsigned long long allocWorkingPeak () { return 0; }
@@ -1679,12 +1692,1179 @@ static int setExercise (char const * const leftPath, char const * const rightPat
 	return 0;
 } // setExercise
 
+class ListIterator : public Iterator
+{
+public:
+	explicit ListIterator (std::vector<Record *> rows)
+		: _rows (rows), _index (0) {}
+	~ListIterator ()
+	{
+		for (size_t i = 0;  i < _rows.size ();  ++ i)
+			delete _rows [i];
+	}
+	Record * next ()
+	{
+		if (_index >= _rows.size ())
+			return NULL;
+		Record * const row = _rows [_index];
+		_rows [_index] = NULL;
+		++ _index;
+		return row;
+	}
+private:
+	std::vector<Record *> _rows;
+	size_t _index;
+};
+
+class ListPlan : public Plan
+{
+public:
+	ListPlan (std::vector<Record *> rows, int const columns)
+		: _rows (rows), _columns (columns) {}
+	~ListPlan ()
+	{
+		for (size_t i = 0;  i < _rows.size ();  ++ i)
+			delete _rows [i];
+	}
+	Iterator * init () const
+	{
+		std::vector<Record *> copy;
+		try
+		{
+			for (size_t i = 0;  i < _rows.size ();  ++ i)
+				copy.push_back (_rows [i]->clone ());
+			return new ListIterator (copy);
+		}
+		catch (...)
+		{
+			for (size_t i = 0;  i < copy.size ();  ++ i)
+				delete copy [i];
+			throw;
+		}
+	}
+	int columnCount () const { return _columns; }
+private:
+	std::vector<Record *> _rows;
+	int const _columns;
+};
+
+static Record * fieldRecord (char const * const text, bool const isNull)
+{
+	TsvField field;
+	field.null = isNull;
+	if ( ! isNull  &&  text != NULL)
+		field.text = text;
+	std::vector<TsvField> fields;
+	fields.push_back (field);
+	return new Record (std::move (fields));
+} // fieldRecord
+
+class HideSchemaIterator : public Iterator
+{
+public:
+	explicit HideSchemaIterator (Iterator * const input) : _input (input) {}
+	~HideSchemaIterator () { delete _input; }
+	Record * next () { return _input->next (); }
+private:
+	Iterator * const _input;
+};
+
+class HideSchemaPlan : public Plan
+{
+public:
+	explicit HideSchemaPlan (Plan * const input) : _input (input) {}
+	~HideSchemaPlan () { delete _input; }
+	Iterator * init () const
+	{
+		Iterator * const child = _input->init ();
+		try
+		{
+			return new HideSchemaIterator (child);
+		}
+		catch (...)
+		{
+			delete child;
+			throw;
+		}
+	}
+	int columnCount () const { return -1; }
+private:
+	Plan * const _input;
+};
+
+static char const * filterLiteral (char const * const text)
+{
+	if (text != NULL  &&  strcmp (text, "NULLPTR") == 0)
+		return NULL;
+	return text;
+} // filterLiteral
+
+static bool parseFilterOp (char const * const text, int & op)
+{
+	if (text == NULL)
+		return false;
+	if (strcmp (text, "eq") == 0) { op = (int) EQ; return true; }
+	if (strcmp (text, "ne") == 0) { op = (int) NE; return true; }
+	if (strcmp (text, "lt") == 0) { op = (int) LT; return true; }
+	if (strcmp (text, "le") == 0) { op = (int) LE; return true; }
+	if (strcmp (text, "gt") == 0) { op = (int) GT; return true; }
+	if (strcmp (text, "ge") == 0) { op = (int) GE; return true; }
+	if (strcmp (text, "contains") == 0) { op = (int) CONTAINS; return true; }
+	if (strcmp (text, "isnull") == 0) { op = (int) IS_NULL; return true; }
+	if (strcmp (text, "notnull") == 0) { op = (int) NOT_NULL; return true; }
+	// Kept as an int so the plan can reject it without loading an invalid Op.
+	if (strcmp (text, "bad") == 0) { op = 99; return true; }
+	return false;
+} // parseFilterOp
+
+static int filterFaultCode (char const * const name)
+{
+	if (name == NULL)
+		return -1;
+	if (strcmp (name, "prefix") == 0) return 1;
+	if (strcmp (name, "reverse") == 0) return 2;
+	if (strcmp (name, "nenull") == 0) return 3;
+	if (strcmp (name, "containseq") == 0) return 4;
+	if (strcmp (name, "emptymiss") == 0) return 5;
+	if (strcmp (name, "swapnull") == 0) return 6;
+	if (strcmp (name, "drop") == 0) return 7;
+	if (strcmp (name, "dup") == 0) return 8;
+	if (strcmp (name, "mutate") == 0) return 9;
+	if (strcmp (name, "swap") == 0) return 10;
+	if (strcmp (name, "preskip") == 0) return 11;
+	if (strcmp (name, "droplast") == 0) return 12;
+	if (strcmp (name, "keepfail") == 0) return 13;
+	return -1;
+} // filterFaultCode
+
+static void writeFilterRow (FILE * const file, Record const & row)
+{
+	if ( ! row.isTsv ())
+	{
+		if (row.fixedBytes () != NULL  &&  row.size () > 0)
+			fwrite (row.fixedBytes (), 1, row.size (), file);
+		fputc ('\n', file);
+		return;
+	}
+	std::vector<TsvField> const & fields = row.tsvFields ();
+	for (size_t i = 0;  i < fields.size ();  ++ i)
+	{
+		if (i != 0)
+			fputc ('\t', file);
+		if (fields [i].null)
+			fputs ("\\N", file);
+		else if ( ! fields [i].text.empty ())
+			fwrite (fields [i].text.data (), 1, fields [i].text.size (), file);
+	}
+	fputc ('\n', file);
+} // writeFilterRow
+
+static std::string filterRowText (Record const & row)
+{
+	std::string text;
+	if ( ! row.isTsv ())
+	{
+		if (row.fixedBytes () != NULL  &&  row.size () > 0)
+			text.append (reinterpret_cast <char const *> (row.fixedBytes ()), row.size ());
+		return text;
+	}
+	std::vector<TsvField> const & fields = row.tsvFields ();
+	for (size_t i = 0;  i < fields.size ();  ++ i)
+	{
+		if (i != 0)
+			text.push_back ('\t');
+		if (fields [i].null)
+			text.append ("\\N");
+		else
+			text.append (fields [i].text);
+	}
+	return text;
+} // filterRowText
+
+static FilterIterator * filterOf (Iterator * const it)
+{
+	FilterIterator * const direct = dynamic_cast <FilterIterator *> (it);
+	if (direct != NULL)
+		return direct;
+	WitnessIterator * const witness = dynamic_cast <WitnessIterator *> (it);
+	if (witness == NULL)
+		return NULL;
+	return dynamic_cast <FilterIterator *> (witness->input ());
+} // filterOf
+
+static int reportFilter (char const * const opText, int const column, char const * const point,
+		int const rows, unsigned long long const reads, int const peak,
+		unsigned long long const runs, int const verified,
+		int const liveBefore, int const itersBefore, char const * const error)
+{
+	int const liveAfter = Record::liveCount ();
+	int const itersAfter = FilterIterator::liveCount ();
+	printf ("OP %s\n", opText != NULL ? opText : "?");
+	printf ("COLUMN %d\n", column);
+	printf ("POINT %s\n", point != NULL ? point : "?");
+	printf ("ROWS %d\n", rows);
+	printf ("READS %llu\n", reads);
+	printf ("PEAK %d\n", peak);
+	printf ("RUNS %llu\n", runs);
+	printf ("VERIFIED %d\n", verified);
+	printf ("LIVE before=%d after=%d\n", liveBefore, liveAfter);
+	printf ("ITERS before=%d after=%d\n", itersBefore, itersAfter);
+	fflush (stdout);
+	if (liveAfter != liveBefore  ||  itersAfter != itersBefore)
+		return fail ("cleanup failed");
+	if (error != NULL)
+		return fail (error);
+	printf ("RESULT ok\n");
+	fflush (stdout);
+	return 0;
+} // reportFilter
+
+static Plan * ownWitness (Plan * const input)
+{
+	try
+	{
+		return new WitnessPlan (input);
+	}
+	catch (...)
+	{
+		delete input;
+		throw;
+	}
+} // ownWitness
+
+// Holds the FilterPlan block until the constructor finishes. operator new
+// can throw before the constructor starts; that path has not taken input.
+// A constructor that starts and then throws deletes input itself.
+class FilterStorage
+{
+public:
+	FilterStorage () : _memory (NULL) {}
+	~FilterStorage ()
+	{
+		if (_memory != NULL)
+			::operator delete (_memory);
+	}
+	void allocate ()
+	{
+		_memory = ::operator new (sizeof (FilterPlan));
+	}
+	void * get () const { return _memory; }
+	FilterPlan * handoff ()
+	{
+		FilterPlan * const plan = static_cast <FilterPlan *> (_memory);
+		_memory = NULL;
+		return plan;
+	}
+private:
+	void * _memory;
+};
+
+static Plan * ownFilter (Plan * const input, int const column, int const op, char const * const value)
+{
+	FilterStorage storage;
+	try
+	{
+		storage.allocate ();
+	}
+	catch (...)
+	{
+		delete input;
+		throw;
+	}
+	try
+	{
+		new (storage.get ()) FilterPlan (input, column, op, value);
+	}
+	catch (...)
+	{
+		// The constructor already deleted input. Storage releases the block.
+		throw;
+	}
+	return storage.handoff ();
+} // ownFilter
+
+class CountedIterator : public Iterator
+{
+public:
+	CountedIterator () { ++ _live; ++ _born; }
+	~CountedIterator () { -- _live; ++ _dead; }
+	Record * next () { return NULL; }
+	static int live () { return _live; }
+	static int born () { return _born; }
+	static int dead () { return _dead; }
+	static void reset () { _live = 0; _born = 0; _dead = 0; }
+private:
+	static int _live;
+	static int _born;
+	static int _dead;
+};
+
+int CountedIterator::_live = 0;
+int CountedIterator::_born = 0;
+int CountedIterator::_dead = 0;
+
+class CountedPlan : public Plan
+{
+public:
+	CountedPlan () { ++ _live; ++ _born; }
+	~CountedPlan () { -- _live; ++ _dead; }
+	Iterator * init () const { return new CountedIterator (); }
+	int columnCount () const { return 1; }
+	static int live () { return _live; }
+	static int born () { return _born; }
+	static int dead () { return _dead; }
+	static void reset () { _live = 0; _born = 0; _dead = 0; }
+private:
+	static int _live;
+	static int _born;
+	static int _dead;
+};
+
+int CountedPlan::_live = 0;
+int CountedPlan::_born = 0;
+int CountedPlan::_dead = 0;
+
+static Plan * buildWitnessFilter (Plan * const input, int const column, int const op,
+		char const * const value)
+{
+	Plan * const inner = ownWitness (input);
+	Plan * const filter = ownFilter (inner, column, op, value);
+	return ownWitness (filter);
+} // buildWitnessFilter
+
+static int consumeFilter (Plan * plan, char const * const outPath, int const limit,
+		char const * const opText, int const column, char const * const point,
+		int const liveBefore, int const itersBefore)
+{
+	Iterator * it = NULL;
+	FILE * file = NULL;
+	int rows = 0;
+	unsigned long long reads = 0;
+	int peak = 0;
+	int verified = 0;
+	unsigned long long runs = 0;
+	std::string error;
+	try
+	{
+		if (outPath != NULL  &&  outPath [0] != '\0')
+		{
+			file = fopen (outPath, "w");
+			if (file == NULL)
+				throw PlanError ("cannot write filter output");
+		}
+		it = plan->init ();
+		while (limit <= 0  ||  rows < limit)
+		{
+			Record * const row = it->next ();
+			if (row == NULL)
+				break;
+			if (file != NULL)
+			{
+				writeFilterRow (file, * row);
+				fflush (file);
+			}
+			delete row;
+			++ rows;
+		}
+	}
+	catch (PlanError const & err)
+	{
+		error = err.message ();
+	}
+	catch (std::bad_alloc const &)
+	{
+		error = "bad_alloc";
+	}
+	if (it != NULL)
+	{
+		WitnessPlan * const top = dynamic_cast <WitnessPlan *> (plan);
+		WitnessIterator * const topIt = dynamic_cast <WitnessIterator *> (it);
+		if (top != NULL  &&  topIt != NULL
+				&&  top->sortVerified ()  &&  topIt->sortVerified ())
+			verified = 1;
+		FilterIterator * const filter = filterOf (it);
+		if (filter != NULL)
+		{
+			reads = filter->childReads ();
+			peak = filter->peakLive ();
+			Iterator * child = filter->input ();
+			SortIterator * sort = dynamic_cast <SortIterator *> (child);
+			if (sort == NULL)
+			{
+				WitnessIterator * const mid = dynamic_cast <WitnessIterator *> (child);
+				if (mid != NULL)
+					sort = dynamic_cast <SortIterator *> (mid->input ());
+			}
+			if (sort != NULL)
+				runs = sort->initialRunCount ();
+		}
+	}
+	if (file != NULL)
+		fclose (file);
+	delete it;
+	it = NULL;
+	delete plan;
+	plan = NULL;
+	return reportFilter (opText, column, point, rows, reads, peak, runs, verified,
+			liveBefore, itersBefore, error.empty () ? NULL : error.c_str ());
+} // consumeFilter
+
+static std::vector<std::string> drainFilterText (Iterator & it, FILE * const file)
+{
+	std::vector<std::string> rows;
+	for (;;)
+	{
+		Record * const row = it.next ();
+		if (row == NULL)
+			break;
+		rows.push_back (filterRowText (* row));
+		if (file != NULL)
+			writeFilterRow (file, * row);
+		delete row;
+	}
+	return rows;
+} // drainFilterText
+
+static int filterExercise (char const * const path, char const * const outPath,
+		int const column, int const op, char const * const opText, char const * const value,
+		char const * const mode)
+{
+	int const liveBefore = Record::liveCount ();
+	int const itersBefore = FilterIterator::liveCount ();
+	Plan * plan = NULL;
+	Iterator * first = NULL;
+	Iterator * second = NULL;
+	FILE * file = NULL;
+	std::string error;
+	int verified = 0;
+	unsigned long long reads = 0;
+	int peak = 0;
+	int rows = 0;
+	bool stable = false;
+	bool matched = false;
+	try
+	{
+		plan = buildWitnessFilter (new ScanPlan (path), column, op, value);
+		file = fopen (outPath, "w");
+		if (file == NULL)
+			throw PlanError ("cannot write filter output");
+		if (strcmp (mode, "eof") == 0)
+		{
+			first = plan->init ();
+			std::vector<std::string> const got = drainFilterText (* first, file);
+			rows = (int) got.size ();
+			Record * const again = first->next ();
+			if (again != NULL)
+				throw PlanError ("filter reread after EOF");
+			FilterIterator * const filter = filterOf (first);
+			unsigned long long const after = filter != NULL ? filter->childReads () : 0;
+			Record * const third = first->next ();
+			if (third != NULL)
+				throw PlanError ("filter reread after EOF");
+			unsigned long long const still = filter != NULL ? filter->childReads () : 1;
+			stable = again == NULL  &&  third == NULL  &&  after == still;
+			reads = still;
+			if (filter != NULL)
+				peak = filter->peakLive ();
+			WitnessPlan * const top = dynamic_cast <WitnessPlan *> (plan);
+			WitnessIterator * const topIt = dynamic_cast <WitnessIterator *> (first);
+			if (top != NULL  &&  topIt != NULL
+					&&  top->sortVerified ()  &&  topIt->sortVerified ())
+				verified = 1;
+			matched = stable;
+		}
+		else if (strcmp (mode, "rerun") == 0)
+		{
+			first = plan->init ();
+			std::vector<std::string> const left = drainFilterText (* first, NULL);
+			delete first;
+			first = NULL;
+			second = plan->init ();
+			std::vector<std::string> const right = drainFilterText (* second, file);
+			rows = (int) right.size ();
+			matched = left == right;
+			WitnessPlan * const top = dynamic_cast <WitnessPlan *> (plan);
+			WitnessIterator * const topIt = dynamic_cast <WitnessIterator *> (second);
+			if (top != NULL  &&  topIt != NULL
+					&&  top->sortVerified ()  &&  topIt->sortVerified ())
+				verified = 1;
+			FilterIterator * const filter = filterOf (second);
+			if (filter != NULL)
+			{
+				reads = filter->childReads ();
+				peak = filter->peakLive ();
+			}
+		}
+		else if (strcmp (mode, "interleave") == 0)
+		{
+			first = plan->init ();
+			second = plan->init ();
+			std::vector<std::string> left;
+			std::vector<std::string> right;
+			for (;;)
+			{
+				Record * const a = first->next ();
+				Record * const b = second->next ();
+				if (a == NULL  &&  b == NULL)
+					break;
+				if (a == NULL  ||  b == NULL)
+				{
+					delete a;
+					delete b;
+					throw PlanError ("filter iterators diverged");
+				}
+				left.push_back (filterRowText (* a));
+				right.push_back (filterRowText (* b));
+				writeFilterRow (file, * a);
+				delete a;
+				delete b;
+			}
+			rows = (int) left.size ();
+			matched = left == right;
+			WitnessPlan * const top = dynamic_cast <WitnessPlan *> (plan);
+			WitnessIterator * const topIt = dynamic_cast <WitnessIterator *> (first);
+			WitnessIterator * const other = dynamic_cast <WitnessIterator *> (second);
+			if (top != NULL  &&  topIt != NULL  &&  other != NULL
+					&&  top->sortVerified ()  &&  topIt->sortVerified ()
+					&&  other->sortVerified ())
+				verified = 1;
+			FilterIterator * const filter = filterOf (first);
+			if (filter != NULL)
+			{
+				reads = filter->childReads ();
+				peak = filter->peakLive ();
+			}
+		}
+		else
+			throw PlanError ("unknown filter exercise");
+		if ( ! matched)
+			throw PlanError ("filter exercise mismatch");
+	}
+	catch (PlanError const & err)
+	{
+		error = err.message ();
+	}
+	catch (std::bad_alloc const &)
+	{
+		error = "bad_alloc";
+	}
+	if (file != NULL)
+		fclose (file);
+	delete first;
+	delete second;
+	delete plan;
+	int const status = reportFilter (opText, column, mode, rows, reads, peak, 0, verified,
+			liveBefore, itersBefore, error.empty () ? NULL : error.c_str ());
+	if (status == 0)
+	{
+		printf ("MATCH 1\n");
+		fflush (stdout);
+	}
+	return status;
+} // filterExercise
+
+static int filterAllocScan (char const * const path, int const column, int const op,
+		char const * const opText, char const * const value)
+{
+	int const recordsBefore = Record::liveCount ();
+	int const itersBefore = FilterIterator::liveCount ();
+	int const allocBefore = outstandingNew ();
+	if ( ! newFailAvailable ())
+	{
+		Plan * plan = NULL;
+		Iterator * it = NULL;
+		try
+		{
+			plan = buildWitnessFilter (new ScanPlan (path), column, op, value);
+			it = plan->init ();
+			for (Record * row = it->next ();  row != NULL;  row = it->next ())
+				delete row;
+		}
+		catch (...)
+		{
+			delete it;
+			delete plan;
+			return fail ("filter alloc scan threw");
+		}
+		delete it;
+		delete plan;
+		if (Record::liveCount () != recordsBefore
+				||  FilterIterator::liveCount () != itersBefore)
+			return fail ("alloc scan leaked");
+		printf ("OP %s\nCOLUMN %d\nPOINT alloc-scan\n", opText, column);
+		printf ("ALLOCSCAN tracked=0 failures=0 cleaned=1\n");
+		printf ("ALLOCS before=%d after=%d\n", allocBefore, outstandingNew ());
+		printf ("NOTE operator-new failure scan was not run\n");
+		printf ("LIVE before=%d after=%d\n", recordsBefore, Record::liveCount ());
+		printf ("ITERS before=%d after=%d\n", itersBefore, FilterIterator::liveCount ());
+		fflush (stdout);
+		return 0;
+	}
+	for (int n = 1;  n < 4000;  ++ n)
+	{
+		int const liveNow = Record::liveCount ();
+		int const itersNow = FilterIterator::liveCount ();
+		int const allocNow = outstandingNew ();
+		armNewFail (n);
+		Plan * plan = NULL;
+		Iterator * it = NULL;
+		bool finished = false;
+		try
+		{
+			plan = buildWitnessFilter (new ScanPlan (path), column, op, value);
+			it = plan->init ();
+			for (;;)
+			{
+				Record * const row = it->next ();
+				if (row == NULL)
+				{
+					finished = true;
+					break;
+				}
+				delete row;
+			}
+		}
+		catch (std::bad_alloc const &)
+		{
+		}
+		catch (PlanError const &)
+		{
+		}
+		disarmNewFail ();
+		delete it;
+		it = NULL;
+		delete plan;
+		plan = NULL;
+		if (Record::liveCount () != liveNow
+				||  FilterIterator::liveCount () != itersNow
+				||  outstandingNew () != allocNow)
+		{
+			printf ("ALLOCSCAN tracked=1 failures=%d cleaned=0 at=%d\n", n - 1, n);
+			printf ("LIVE before=%d after=%d\n", liveNow, Record::liveCount ());
+			printf ("ALLOCS before=%d after=%d\n", allocNow, outstandingNew ());
+			fflush (stdout);
+			return fail ("alloc scan leaked");
+		}
+		if (finished)
+		{
+			if (Record::liveCount () != recordsBefore
+					||  FilterIterator::liveCount () != itersBefore
+					||  outstandingNew () != allocBefore)
+				return fail ("alloc scan leaked");
+			printf ("OP %s\nCOLUMN %d\nPOINT alloc-scan\n", opText, column);
+			printf ("ALLOCSCAN tracked=1 failures=%d cleaned=1\n", n - 1);
+			printf ("ALLOCS before=%d after=%d\n", allocBefore, outstandingNew ());
+			printf ("NOTE scan covered plan literal and iterator allocation\n");
+			printf ("LIVE before=%d after=%d\n", recordsBefore, Record::liveCount ());
+			printf ("ITERS before=%d after=%d\n", itersBefore, FilterIterator::liveCount ());
+			fflush (stdout);
+			return 0;
+		}
+	}
+	return fail ("alloc scan did not finish");
+} // filterAllocScan
+
+static void resetCounted ()
+{
+	CountedPlan::reset ();
+	CountedIterator::reset ();
+} // resetCounted
+
+static int countMismatch (char const * const point, char const * const stage,
+		int const planBorn, int const planDead, int const planLive,
+		int const iterBorn, int const iterDead, int const iterLive)
+{
+	printf ("POINT %s\n", point);
+	printf ("STAGE %s\n", stage);
+	printf ("CHILD born=%d dead=%d live=%d\n",
+			CountedPlan::born (), CountedPlan::dead (), CountedPlan::live ());
+	printf ("ITER born=%d dead=%d live=%d\n",
+			CountedIterator::born (), CountedIterator::dead (), CountedIterator::live ());
+	printf ("FILTER_ITERS %d\n", FilterIterator::liveCount ());
+	fflush (stdout);
+	if (CountedPlan::born () != planBorn  ||  CountedPlan::dead () != planDead
+			||  CountedPlan::live () != planLive
+			||  CountedIterator::born () != iterBorn
+			||  CountedIterator::dead () != iterDead
+			||  CountedIterator::live () != iterLive
+			||  FilterIterator::liveCount () != 0)
+		return fail ("cleanup failed");
+	return 0;
+} // countMismatch
+
+static Plan * countedWitness ()
+{
+	return new WitnessPlan (new CountedPlan ());
+} // countedWitness
+
+static int filterCleanup ()
+{
+	char longLiteral [81];
+	memset (longLiteral, 'Q', 80);
+	longLiteral [80] = '\0';
+
+	if (newFailAvailable ())
+	{
+		resetCounted ();
+		Plan * const witness = countedWitness ();
+		armNewFail (1);
+		try
+		{
+			Plan * const filter = ownFilter (witness, 0, (int) EQ, "x");
+			disarmNewFail ();
+			delete filter;
+			return fail ("object allocation did not fail");
+		}
+		catch (std::bad_alloc const &)
+		{
+			disarmNewFail ();
+		}
+		if (countMismatch ("object-alloc", "released", 1, 1, 0, 0, 0, 0) != 0)
+			return 1;
+		printf ("ERROR bad_alloc\n");
+
+		resetCounted ();
+		Plan * const literalWitness = countedWitness ();
+		armNewFail (2);
+		try
+		{
+			Plan * const filter = ownFilter (literalWitness, 0, (int) EQ, longLiteral);
+			disarmNewFail ();
+			delete filter;
+			return fail ("literal allocation did not fail");
+		}
+		catch (std::bad_alloc const &)
+		{
+			disarmNewFail ();
+		}
+		if (countMismatch ("literal-alloc", "released", 1, 1, 0, 0, 0, 0) != 0)
+			return 1;
+		printf ("ERROR bad_alloc\n");
+
+		resetCounted ();
+		Plan * filter = ownFilter (countedWitness (), 0, (int) EQ, "x");
+		armNewFail (3);
+		try
+		{
+			Iterator * const it = filter->init ();
+			disarmNewFail ();
+			delete it;
+			delete filter;
+			return fail ("iterator allocation did not fail");
+		}
+		catch (std::bad_alloc const &)
+		{
+			disarmNewFail ();
+		}
+		if (countMismatch ("iterator-alloc", "held", 1, 0, 1, 1, 1, 0) != 0)
+		{
+			delete filter;
+			return 1;
+		}
+		delete filter;
+		filter = NULL;
+		if (countMismatch ("iterator-alloc", "released", 1, 1, 0, 1, 1, 0) != 0)
+			return 1;
+		printf ("ERROR bad_alloc\n");
+	}
+	else
+	{
+		printf ("NOTE operator-new failure injection was not run\n");
+		fflush (stdout);
+	}
+
+	resetCounted ();
+	try
+	{
+		Plan * const filter = ownFilter (countedWitness (), -1, (int) EQ, "x");
+		delete filter;
+		return fail ("invalid column was accepted");
+	}
+	catch (PlanError const & err)
+	{
+		if (countMismatch ("invalid-column", "released", 1, 1, 0, 0, 0, 0) != 0)
+			return 1;
+		printf ("ERROR %s\n", err.message ());
+	}
+
+	resetCounted ();
+	try
+	{
+		Plan * const filter = ownFilter (countedWitness (), 0, (int) EQ, NULL);
+		delete filter;
+		return fail ("missing literal was accepted");
+	}
+	catch (PlanError const & err)
+	{
+		if (countMismatch ("missing-value", "released", 1, 1, 0, 0, 0, 0) != 0)
+			return 1;
+		printf ("ERROR %s\n", err.message ());
+	}
+
+	printf ("RESULT ok\n");
+	fflush (stdout);
+	return 0;
+} // filterCleanup
+
+static int filterCommand (int argc, char * argv [])
+{
+	if (argc < 2  ||  strncmp (argv [1], "filter-", 7) != 0)
+		return -1;
+	cs764_filter_fault = 0;
+	char const * const mode = argv [1];
+	int const liveBefore = Record::liveCount ();
+	int const itersBefore = FilterIterator::liveCount ();
+	try
+	{
+		if (strcmp (mode, "filter-run") == 0  &&  argc == 8)
+		{
+			int op;
+			if ( ! parseFilterOp (argv [5], op))
+				return fail ("unknown filter operator");
+			int const column = atoi (argv [4]);
+			int const limit = atoi (argv [7]);
+			Plan * plan = NULL;
+			try
+			{
+				plan = buildWitnessFilter (new ScanPlan (argv [2]), column, op,
+						filterLiteral (argv [6]));
+			}
+			catch (PlanError const & err)
+			{
+				return reportFilter (argv [5], column, "constructor", 0, 0, 0, 0, 0,
+						liveBefore, itersBefore, err.message ());
+			}
+			return consumeFilter (plan, argv [3], limit, argv [5], column, "run",
+					liveBefore, itersBefore);
+		}
+		if (strcmp (mode, "filter-fault") == 0  &&  argc == 8)
+		{
+			int op;
+			if ( ! parseFilterOp (argv [5], op))
+				return fail ("unknown filter operator");
+			int const fault = filterFaultCode (argv [7]);
+			if (fault < 0)
+				return fail ("unknown filter fault");
+			int const column = atoi (argv [4]);
+			cs764_filter_fault = fault;
+			Plan * const plan = buildWitnessFilter (new ScanPlan (argv [2]), column, op,
+					filterLiteral (argv [6]));
+			int const status = consumeFilter (plan, argv [3], 0, argv [5], column, argv [7],
+					liveBefore, itersBefore);
+			cs764_filter_fault = 0;
+			return status;
+		}
+		if (strcmp (mode, "filter-child") == 0  &&  argc == 9)
+		{
+			int op;
+			if ( ! parseFilterOp (argv [5], op))
+				return fail ("unknown filter operator");
+			int const column = atoi (argv [4]);
+			bool const atInit = strcmp (argv [7], "init") == 0;
+			int const succeed = atoi (argv [8]);
+			char const * point = "child-next";
+			if (atInit)
+				point = "child-init";
+			else if (strcmp (argv [7], "after") == 0)
+				point = "child-next-after";
+			else if (strcmp (argv [7], "eof") == 0)
+				point = "child-eof";
+			Plan * const scan = new ScanPlan (argv [2]);
+			Plan * boom = NULL;
+			try
+			{
+				boom = new BoomPlan (scan, atInit, succeed);
+			}
+			catch (...)
+			{
+				delete scan;
+				throw;
+			}
+			Plan * const plan = buildWitnessFilter (boom, column, op, filterLiteral (argv [6]));
+			return consumeFilter (plan, argv [3], 0, argv [5], column, point,
+					liveBefore, itersBefore);
+		}
+		if (strcmp (mode, "filter-exercise") == 0  &&  argc == 8)
+		{
+			int op;
+			if ( ! parseFilterOp (argv [5], op))
+				return fail ("unknown filter operator");
+			return filterExercise (argv [2], argv [3], atoi (argv [4]), op, argv [5],
+					filterLiteral (argv [6]), argv [7]);
+		}
+		if (strcmp (mode, "filter-cleanup") == 0  &&  argc == 2)
+			return filterCleanup ();
+		if (strcmp (mode, "filter-alloc") == 0  &&  argc == 6)
+		{
+			int op;
+			if ( ! parseFilterOp (argv [4], op))
+				return fail ("unknown filter operator");
+			return filterAllocScan (argv [2], atoi (argv [3]), op, argv [4],
+					filterLiteral (argv [5]));
+		}
+		if (strcmp (mode, "filter-unknown") == 0  &&  argc == 7)
+		{
+			int op;
+			if ( ! parseFilterOp (argv [5], op))
+				return fail ("unknown filter operator");
+			int const column = atoi (argv [4]);
+			Plan * const scan = new ScanPlan (argv [2]);
+			Plan * hidden = NULL;
+			try
+			{
+				hidden = new HideSchemaPlan (scan);
+			}
+			catch (...)
+			{
+				delete scan;
+				throw;
+			}
+			Plan * const plan = buildWitnessFilter (hidden, column, op, filterLiteral (argv [6]));
+			return consumeFilter (plan, argv [3], 0, argv [5], column, "unknown-schema",
+					liveBefore, itersBefore);
+		}
+		if (strcmp (mode, "filter-fixed") == 0  &&  argc == 8)
+		{
+			int op;
+			if ( ! parseFilterOp (argv [5], op))
+				return fail ("unknown filter operator");
+			unsigned const count = (unsigned) strtoul (argv [3], NULL, 10);
+			unsigned const size = (unsigned) strtoul (argv [4], NULL, 10);
+			int const column = atoi (argv [6]);
+			Plan * plan = NULL;
+			try
+			{
+				plan = buildWitnessFilter (
+						new ScanPlan ((RowCount) count, (RowSize) size, NULL),
+						column, op, filterLiteral (argv [7]));
+			}
+			catch (PlanError const & err)
+			{
+				return reportFilter (argv [5], column, "fixed", 0, 0, 0, 0, 0,
+						liveBefore, itersBefore, err.message ());
+			}
+			return consumeFilter (plan, argv [2], 0, argv [5], column, "fixed",
+					liveBefore, itersBefore);
+		}
+		if (strcmp (mode, "filter-sort") == 0  &&  argc == 8)
+		{
+			int op;
+			if ( ! parseFilterOp (argv [5], op))
+				return fail ("unknown filter operator");
+			int const column = atoi (argv [4]);
+			int const key = atoi (argv [7]);
+			std::vector<int> keys;
+			keys.push_back (key);
+			Plan * const filter = buildWitnessFilter (new ScanPlan (argv [2]), column, op,
+					filterLiteral (argv [6]));
+			Plan * const mid = ownWitness (filter);
+			Plan * sorted = NULL;
+			try
+			{
+				sorted = new SortPlan (mid, keys, PLAIN, ALL_ROWS);
+			}
+			catch (...)
+			{
+				// SortPlan deletes mid when its constructor throws.
+				throw;
+			}
+			Plan * const plan = ownWitness (sorted);
+			return consumeFilter (plan, argv [3], 0, argv [5], column, "sort",
+					liveBefore, itersBefore);
+		}
+		if (strcmp (mode, "filter-count") == 0  &&  argc == 8)
+		{
+			int op;
+			if ( ! parseFilterOp (argv [5], op))
+				return fail ("unknown filter operator");
+			int const column = atoi (argv [4]);
+			int const key = atoi (argv [7]);
+			std::vector<int> keys;
+			keys.push_back (key);
+			Plan * const filter = buildWitnessFilter (new ScanPlan (argv [2]), column, op,
+					filterLiteral (argv [6]));
+			Plan * const mid = ownWitness (filter);
+			Plan * counted = NULL;
+			try
+			{
+				counted = new SortPlan (mid, keys, COUNT, ALL_ROWS);
+			}
+			catch (...)
+			{
+				// SortPlan deletes mid when its constructor throws.
+				throw;
+			}
+			Plan * const plan = ownWitness (counted);
+			return consumeFilter (plan, argv [3], 0, argv [5], column, "count",
+					liveBefore, itersBefore);
+		}
+		if (strcmp (mode, "filter-double") == 0  &&  argc == 10)
+		{
+			int firstOp;
+			int secondOp;
+			if ( ! parseFilterOp (argv [5], firstOp)  ||  ! parseFilterOp (argv [8], secondOp))
+				return fail ("unknown filter operator");
+			int const firstColumn = atoi (argv [4]);
+			int const secondColumn = atoi (argv [7]);
+			Plan * const inner = buildWitnessFilter (new ScanPlan (argv [2]), firstColumn, firstOp,
+					filterLiteral (argv [6]));
+			Plan * const outer = buildWitnessFilter (inner, secondColumn, secondOp,
+					filterLiteral (argv [9]));
+			std::string const label = std::string (argv [5]) + "+" + argv [8];
+			return consumeFilter (outer, argv [3], 0, label.c_str (), firstColumn, "double",
+					liveBefore, itersBefore);
+		}
+		if (strcmp (mode, "filter-join") == 0  &&  argc == 8)
+		{
+			int op;
+			if ( ! parseFilterOp (argv [6], op))
+				return fail ("unknown filter operator");
+			int const column = atoi (argv [5]);
+			std::vector<int> keys;
+			keys.push_back (0);
+			Plan * const left = buildWitnessFilter (new ScanPlan (argv [2]), column, op,
+					filterLiteral (argv [7]));
+			Plan * const right = ownWitness (new ScanPlan (argv [3]));
+			Plan * joined = NULL;
+			try
+			{
+				joined = new MergeJoinPlan (left, right, keys, keys, INNER);
+			}
+			catch (...)
+			{
+				delete left;
+				delete right;
+				throw;
+			}
+			Plan * const plan = ownWitness (joined);
+			return consumeFilter (plan, argv [4], 0, argv [6], column, "join",
+					liveBefore, itersBefore);
+		}
+		if (strcmp (mode, "filter-outer") == 0  &&  argc == 8)
+		{
+			int op;
+			if ( ! parseFilterOp (argv [6], op))
+				return fail ("unknown filter operator");
+			int const column = atoi (argv [5]);
+			std::vector<int> keys;
+			keys.push_back (0);
+			Plan * const left = ownWitness (new ScanPlan (argv [2]));
+			Plan * const right = ownWitness (new ScanPlan (argv [3]));
+			Plan * joined = NULL;
+			try
+			{
+				joined = new MergeJoinPlan (left, right, keys, keys, FULL_OUTER);
+			}
+			catch (...)
+			{
+				delete left;
+				delete right;
+				throw;
+			}
+			Plan * const filtered = ownFilter (ownWitness (joined), column, op,
+					filterLiteral (argv [7]));
+			Plan * const plan = ownWitness (filtered);
+			return consumeFilter (plan, argv [4], 0, argv [6], column, "outer",
+					liveBefore, itersBefore);
+		}
+		if (strcmp (mode, "filter-empty-key") == 0  &&  argc == 7)
+		{
+			int op;
+			if ( ! parseFilterOp (argv [4], op))
+				return fail ("unknown filter operator");
+			int const column = atoi (argv [3]);
+			int const key = atoi (argv [6]);
+			std::vector<int> keys;
+			keys.push_back (key);
+			Plan * const filter = buildWitnessFilter (new ScanPlan (argv [2]), column, op,
+					filterLiteral (argv [5]));
+			try
+			{
+				Plan * const sorted = new SortPlan (filter, keys, PLAIN, ALL_ROWS);
+				delete sorted;
+				return fail ("out of range sort key was accepted");
+			}
+			catch (PlanError const & err)
+			{
+				return reportFilter (argv [4], column, "empty-key", 0, 0, 0, 0, 0,
+						liveBefore, itersBefore, err.message ());
+			}
+		}
+		if (strcmp (mode, "filter-mem") == 0  &&  argc == 6)
+		{
+			int op;
+			if ( ! parseFilterOp (argv [4], op))
+				return fail ("unknown filter operator");
+			int const column = atoi (argv [3]);
+			std::vector<Record *> rows;
+			rows.push_back (fieldRecord ("", false));
+			rows.push_back (fieldRecord ("Ann", false));
+			rows.push_back (fieldRecord (NULL, true));
+			rows.push_back (fieldRecord ("Anna", false));
+			Plan * const list = new ListPlan (rows, 1);
+			Plan * plan = NULL;
+			try
+			{
+				plan = buildWitnessFilter (list, column, op, filterLiteral (argv [5]));
+			}
+			catch (PlanError const & err)
+			{
+				return reportFilter (argv [4], column, "memory", 0, 0, 0, 0, 0,
+						liveBefore, itersBefore, err.message ());
+			}
+			return consumeFilter (plan, argv [2], 0, argv [4], column, "memory",
+					liveBefore, itersBefore);
+		}
+		if (strcmp (mode, "filter-spill") == 0  &&  argc == 7)
+		{
+			int op;
+			if ( ! parseFilterOp (argv [5], op))
+				return fail ("unknown filter operator");
+			int const column = atoi (argv [4]);
+			std::vector<int> keys;
+			keys.push_back (0);
+			// The sort is the filter's child. A witness around the sort would
+			// demand an input summary the raw scan does not have.
+			Plan * const scan = new ScanPlan (argv [2]);
+			Plan * sorted = NULL;
+			try
+			{
+				sorted = new SortPlan (scan, keys, PLAIN, ALL_ROWS);
+			}
+			catch (...)
+			{
+				throw;
+			}
+			Plan * const filter = ownFilter (sorted, column, op, filterLiteral (argv [6]));
+			Plan * const plan = ownWitness (filter);
+			return consumeFilter (plan, argv [3], 0, argv [5], column, "spill",
+					liveBefore, itersBefore);
+		}
+	}
+	catch (PlanError const & err)
+	{
+		return reportFilter ("?", -1, mode, 0, 0, 0, 0, 0,
+				liveBefore, itersBefore, err.message ());
+	}
+	catch (std::bad_alloc const &)
+	{
+		return reportFilter ("?", -1, mode, 0, 0, 0, 0, 0,
+				liveBefore, itersBefore, "bad_alloc");
+	}
+	return -1;
+} // filterCommand
+
 int main (int argc, char * argv [])
 {
 	try
 	{
 		if (argc < 2)
 			return fail ("missing mode");
+		{
+			int const filterStatus = filterCommand (argc, argv);
+			if (filterStatus >= 0)
+				return filterStatus;
+		}
 		if (strcmp (argv [1], "probe") == 0)
 			return probe ();
 		if (strcmp (argv [1], "roundtrip") == 0)

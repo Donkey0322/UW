@@ -70,6 +70,19 @@ public:
 	virtual bool joinChecksSet () const { return false; }
 }; // class JoinCheck
 
+// Filter output is not key-sorted and it is not a join. The observer fills
+// both runs before the reducer keeps, drops, or changes a row. rawSummary
+// is every input row. expectedPass is the rows that should survive, folded
+// in input order. A fingerprint collision can still make two different
+// sequences look alike.
+class FilterCheck
+{
+public:
+	virtual ~FilterCheck () {}
+	virtual WitnessRun const * rawSummary () const = 0;
+	virtual WitnessRun const * expectedPass () const = 0;
+}; // class FilterCheck
+
 // Adds Record::fingerprint to the sums. The fingerprint is the encoded row
 // (kind, column count, NULL tags, lengths, bytes) and does not allocate a
 // copy of that encoding.
@@ -114,6 +127,8 @@ public:
 	bool sortVerified () const { return _verified; }
 	// A copy of the rows this execution has emitted so far. The caller owns it.
 	WitnessRun * releaseRun ();
+	// The run this execution has emitted. Valid while the iterator exists.
+	WitnessRun const & emittedRun () const { return _run; }
 private:
 	void verify ();
 	void addEmitted (Record const & row);
@@ -128,6 +143,7 @@ private:
 	uint64_t _fold2;
 	WitnessRun const * _inputRun;
 	JoinCheck const * _join;
+	FilterCheck const * _filter;
 	bool _checking;
 	bool _distinct;
 	bool _aggregate;

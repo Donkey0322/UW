@@ -29,6 +29,7 @@ SOURCES = [
     "InStream.cpp",
     "Aggregate.cpp",
     "MergeJoin.cpp",
+    "Filter.cpp",
     "RunStore.cpp",
 ]
 

@@ -62,7 +62,7 @@ Iterator * WitnessPlan::init () const
 WitnessIterator::WitnessIterator (WitnessPlan const * const plan, int const epoch)
 	: _plan (plan), _epoch (epoch), _input (plan->_input->init ()),
 	  _fold1 (0), _fold2 (0),
-	  _inputRun (NULL), _join (NULL), _checking (false), _distinct (false),
+	  _inputRun (NULL), _join (NULL), _filter (NULL), _checking (false), _distinct (false),
 	  _aggregate (false), _wholeRecord (false),
 	  _previous (NULL), _verified (false), _failed (false)
 {
@@ -72,6 +72,11 @@ WitnessIterator::WitnessIterator (WitnessPlan const * const plan, int const epoc
 	// EOF alone does not verify it, and its output is not the input multiset.
 	_join = dynamic_cast <JoinCheck const *> (_input);
 	if (_join != NULL)
+		_checking = true;
+
+	// A filter is not a sort and not a join. Its rows stay in input order.
+	_filter = dynamic_cast <FilterCheck const *> (_input);
+	if (_filter != NULL)
 		_checking = true;
 
 	WitnessedOperator const * const op =
@@ -107,7 +112,7 @@ WitnessRun * WitnessIterator::releaseRun ()
 void WitnessIterator::addEmitted (Record const & row)
 {
 	witnessMixRow (row, _run.sum1, _run.sum2);
-	if (_aggregate)
+	if (_aggregate  ||  _filter != NULL)
 	{
 		uint64_t hash1 = 0;
 		uint64_t hash2 = 0;
@@ -227,6 +232,22 @@ void WitnessIterator::verify ()
 		if (expected->sum1 != _fold1  ||  expected->sum2 != _fold2)
 			throw PlanError ("witness: join contents changed");
 	}
+	else if (_filter != NULL)
+	{
+		// Order-sensitive fold of the rows that should have passed. This is
+		// not the sort multiset and not a join product. A missing or unfinished
+		// observer summary is not treated as a match.
+		WitnessRun const * const raw = _filter->rawSummary ();
+		WitnessRun const * const expected = _filter->expectedPass ();
+		if (raw == NULL  ||  expected == NULL
+				||  ! raw->complete  ||  raw->failed
+				||  ! expected->complete  ||  expected->failed)
+			throw PlanError ("witness: filter summary is incomplete");
+		if (expected->count != _run.count)
+			throw PlanError ("witness: filter output count changed");
+		if (expected->sum1 != _fold1  ||  expected->sum2 != _fold2)
+			throw PlanError ("witness: filter output summary changed");
+	}
 	else
 	{
 		// Incomplete covers a nested witness that threw before EOF, and a sort
@@ -286,7 +307,8 @@ Record * WitnessIterator::next ()
 	try
 	{
 		bool const setOutput = _join != NULL  &&  _join->joinChecksSet ();
-		if (_checking  &&  _join == NULL  &&  _previous != NULL)
+		// Filter output is not checked for ascending keys.
+		if (_checking  &&  _filter == NULL  &&  _join == NULL  &&  _previous != NULL)
 		{
 			std::vector<int> const * const keys = _wholeRecord ? NULL : & _keys;
 			// compareKeys does not touch SortIterator's counters.
@@ -308,7 +330,7 @@ Record * WitnessIterator::next ()
 				throw PlanError ("witness: duplicate row");
 		}
 		addEmitted (* row);
-		if (_checking  &&  (_join == NULL  ||  setOutput))
+		if (_checking  &&  _filter == NULL  &&  (_join == NULL  ||  setOutput))
 		{
 			// The clone outlives this call. Keep it out of the sort's phase
 			// so a later adopt does not treat it as the pending record.
