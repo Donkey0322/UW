@@ -23,6 +23,12 @@ extern "C" void (* cs764_alloc_phase_hook) (int);
 extern "C" int cs764_join_fault = 0;
 // 1: spill write throws. 2: spill read throws.
 extern "C" int cs764_join_io_fault = 0;
+// 1 fails the first group-buffer expansion. 2 fails the next one.
+// Neither value is an operator-new serial.
+extern "C" int cs764_join_grow_fail = 0;
+// 1 fails a spill handoff before the new row is adopted.
+// 2 fails a group switch before the lookahead slot adopts the row.
+extern "C" int cs764_join_handoff_fail = 0;
 extern "C" void (* cs764_before_join_dir_assign) () = NULL;
 extern "C" void (* cs764_before_join_output) () = NULL;
 // The allocation driver sets this. A null hook leaves ownership with the
@@ -276,7 +282,7 @@ MergeJoinIterator::MergeJoinIterator (MergeJoinPlan const * const plan,
 	  _spills (0), _index (0),
 	  _accounted (0), _peak (0), _groupBytes (0), _dirBytes (0),
 	  _writerBytes (0), _readerBytes (0), _outputNeed (0), _maxRight (0),
-	  _tempReady (false), _ownChildren (false)
+	  _tempReady (false), _ownChildren (false), _growAttempts (0)
 {
 	TRACE (false);
 	_queued [0] = NULL;
@@ -1178,6 +1184,12 @@ void MergeJoinIterator::growSlot ()
 	try
 	{
 		mark ();
+		if (cs764_join_grow_fail != 0)
+		{
+			++ _growAttempts;
+			if (_growAttempts == cs764_join_grow_fail)
+				throw std::bad_alloc ();
+		}
 		_group.reserve (newCap);
 	}
 	catch (...)
@@ -1290,22 +1302,14 @@ void MergeJoinIterator::finishWriter ()
 	_cursor = NULL;
 } // MergeJoinIterator::finishWriter
 
+// Success: _cursor owns row and the previous cursor is released.
+// Failure: the caller still owns row. _cursor is unchanged, and this
+// function does not delete row.
 void MergeJoinIterator::writeKeep (Record * const row)
 {
 	if (cs764_join_io_fault == 1)
-	{
-		dropRecord (row);
 		throw PlanError ("cannot write run");
-	}
-	try
-	{
-		_writer->write (* row);
-	}
-	catch (...)
-	{
-		dropRecord (row);
-		throw;
-	}
+	_writer->write (* row);
 	dropRecord (_cursor);
 	_cursor = row;
 } // MergeJoinIterator::writeKeep
@@ -1383,8 +1387,22 @@ void MergeJoinIterator::prepareForRightRow ()
 	spillInMemory ();
 } // MergeJoinIterator::prepareForRightRow
 
+// Success: the group or _cursor owns row.
+// Failure: the caller still owns row. Paths that used to delete it here
+// now leave that to the caller, so a catch cannot delete it a second time.
+// The caller releases the ledger when it actually deletes the row.
 void MergeJoinIterator::pushGroup (Record * const row)
 {
+	if (cs764_join_handoff_fail == 1  &&  ! _spilling  &&  ! _group.empty ())
+	{
+		// The retained group is spilled first. This row is the handoff and
+		// is not adopted.
+		spillInMemory ();
+		if (_writer == NULL)
+			openWriter (* row);
+		_spilling = true;
+		throw std::bad_alloc ();
+	}
 	if (_spilling)
 	{
 		if (_writer == NULL)
@@ -1405,10 +1423,7 @@ void MergeJoinIterator::pushGroup (Record * const row)
 		return;
 	}
 	if (side == ~(uint64_t) 0  ||  ! room (side))
-	{
-		dropRecord (row);
 		throw PlanError (kFit);
-	}
 	spillInMemory ();
 	if (_writer == NULL)
 		openWriter (* row);
@@ -1418,13 +1433,26 @@ void MergeJoinIterator::pushGroup (Record * const row)
 
 void MergeJoinIterator::loadGroup ()
 {
+	// first leaves _rightRow before noteOutput and pushGroup. Each later row
+	// is also local until pushGroup adopts it, the lookahead slot adopts it,
+	// or fault 8 parks it in skipped. pushGroup and writeKeep do not delete
+	// on failure, so only the owner that still holds the pointer deletes it.
 	bool const firstOnly = cs764_join_fault == 5;
-	Record * const first = _rightRow;
+	Record * first = _rightRow;
 	_rightRow = NULL;
 	_outputNeed = 0;
 	_maxRight = 0;
-	noteOutput (* first);
-	pushGroup (first);
+	try
+	{
+		noteOutput (* first);
+		pushGroup (first);
+		first = NULL;
+	}
+	catch (...)
+	{
+		dropRecord (first);
+		throw;
+	}
 	Record * skipped = NULL;
 	try
 	{
@@ -1436,7 +1464,7 @@ void MergeJoinIterator::loadGroup ()
 					: (_spilling
 							? (Record const *) _cursor
 							: (Record const *) _group.back ());
-			Record * const next = readSide (_right, _plan->_rightKeys, previous);
+			Record * next = readSide (_right, _plan->_rightKeys, previous);
 			if (next == NULL)
 			{
 				dropRecord (skipped);
@@ -1444,24 +1472,38 @@ void MergeJoinIterator::loadGroup ()
 				_rightDone = true;
 				break;
 			}
-			int const cmp = compareSame (* previous, * next, _plan->_rightKeys, firstOnly);
-			dropRecord (skipped);
-			skipped = NULL;
-			if (cmp != 0)
+			try
 			{
-				_rightRow = next;
-				break;
+				int const cmp = compareSame (* previous, * next, _plan->_rightKeys, firstOnly);
+				dropRecord (skipped);
+				skipped = NULL;
+				if (cmp != 0)
+				{
+					// Group switch. The row is not the lookahead until stored.
+					if (cs764_join_handoff_fail == 2)
+						throw std::bad_alloc ();
+					_rightRow = next;
+					next = NULL;
+					break;
+				}
+				// The row was observed in readSide, before this load-drop fault.
+				noteOutput (* next);
+				bool const haveReducerRow = _spilling  ||  ! _group.empty ();
+				if (cs764_join_fault == 8  &&  ! _loadDropped  &&  haveReducerRow)
+				{
+					_loadDropped = true;
+					skipped = next;
+					next = NULL;
+					continue;
+				}
+				pushGroup (next);
+				next = NULL;
 			}
-			// The row was observed in readSide, before this load-drop fault.
-			noteOutput (* next);
-			bool const haveReducerRow = _spilling  ||  ! _group.empty ();
-			if (cs764_join_fault == 8  &&  ! _loadDropped  &&  haveReducerRow)
+			catch (...)
 			{
-				_loadDropped = true;
-				skipped = next;
-				continue;
+				dropRecord (next);
+				throw;
 			}
-			pushGroup (next);
 		}
 	}
 	catch (...)

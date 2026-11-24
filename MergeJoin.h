@@ -274,6 +274,7 @@ private:
 	SideObs _obsRight;
 	bool _tempReady;
 	bool _ownChildren;
+	int _growAttempts;
 	std::string _dir;
 	char _filePath [512];
 	WitnessRun _expected;

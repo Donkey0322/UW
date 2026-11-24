@@ -135,7 +135,10 @@ private:
 
 	WitnessPlan const * const _plan;
 	int const _epoch;
-	Iterator * const _input;
+	// Assigned only after construction succeeds. A throw before that leaves this
+	// null; the constructor's guard deletes the child, because this destructor
+	// does not run.
+	Iterator * _input;
 	WitnessRun _run;
 	// Non-commutative fold of COUNT output rows. The published _run stays a
 	// commutative multiset so a sort above this witness can check it.

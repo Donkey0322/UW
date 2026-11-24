@@ -47,26 +47,23 @@ A naive in-memory bubble sort is implemented. I use the Write plan to write the 
 
 The paragraph above is the instructor's description of the starter code. The in-memory bubble sort has since been replaced; see the status section below. Plan names are unchanged: `Scan`, `Sort`, `Filter`, `InStream`, `Witness`, `MergeJoin`. `Filter::next` returns `Record *`. Filter, InStream, and MergeJoin construct with the official signatures and throw `PlanError` instead of returning an empty result.
 
-## Implementation status
+## Current status
 
-### Done in this phase
+External sort, `DISTINCT`, `COUNT`, the eight merge joins, `UNION` / `INTERSECT` / `DIFFERENCE`, and the nine `Filter` operators are implemented. Their contracts are in the sections below. Query plans 1–6 are implemented in `queries/` and are not a claim that the whole rubric is finished.
 
-- In-memory sort is a hand-written bottom-up merge sort. It does not call `std::sort` or `std::stable_sort`.
-- The sort orders `Record *` and keeps every duplicate. There is no distinct operator.
-- Each `SortIterator` keeps its own input count, output count, produced count, and key-comparison count.
-- The driver accepts `--count`, `--size`, `--input`, `--output`, `--seed`, and `--help`.
-- The fixed-length execution plan is still Scan → Sort → Write. TSV runs are Scan → Witness → Sort → Witness → Write.
-- `ScanPlan(path)` reads a TSV table. `SortPlan(input, keys)` sorts those columns in memory. `WitnessPlan` checks a plain sort. `WritePlan` writes TSV without a header.
-- `make test` runs the fixed-length tests, `tests/test_tsv_sort.py`, `tests/test_external_sort.py`, `tests/test_distinct.py`, and `tests/test_count.py`. `make test-sanitizer` rebuilds both with AddressSanitizer and UndefinedBehaviorSanitizer.
+Still open, and not treated as done:
 
-### Not done
+- Graceful degradation into and beyond one merge step is not tuned, and the comparison count is not claimed to meet `log2(N!)`.
+- Asynchronous read-ahead, cache-sized runs, offset-value coding, and `HashJoin` are not implemented.
+- `COUNT_DISTINCT` as one operator is not implemented. Query 6 uses two existing operators instead.
+- Queries 7 and 8 (two distinct counts, and the nested `NOT EXISTS`) are not implemented.
+- Official tests `t01`–`t19` cover the operators they name. Passing them does not mean the rubric is complete.
 
-- External sort, disk spill, and multi-pass merging.
-- Graceful degradation past one in-memory merge.
-- Duplicate removal, grouping, `COUNT`, and `COUNT_DISTINCT`. Those `SortPlan` / `InStreamPlan` modes throw.
-- Joins, set operations, and `Filter` are in the later sections.
-- Asynchronous read-ahead, cache-sized runs, and offset-value coding.
-- The query list in the instructor section above (joins, grouping, counts, nested `not exists`).
+`MEMORY_SIZE` is the accounted working memory of one operator that keeps a ledger (`Sort`, and the join when it holds a group or spills). It is not a single budget for every operator in a pipeline, and it is not a cap on allocator overhead or process RSS. A filter in front of a sort reports `Unknown` for the next row, so that sort may spill even when the filtered rows would have fit.
+
+### Early sort notes
+
+The notes below this status section record how each operator was built. The in-memory sort is a hand-written bottom-up merge sort. It does not call `std::sort` or `std::stable_sort`. Later sections add external runs, duplicate removal, grouping, joins, and filters; those are no longer missing.
 
 ## Build, run, and test
 
@@ -88,7 +85,7 @@ make test-sanitizer
 make clean
 ```
 
-`make test` builds `Test.exe` and `IteratorTest.exe`, runs the iterator tests, then runs `tests/test_in_memory_sort.py` and `tests/test_tsv_sort.py`. It does not write `output.txt` in the project directory. The fixed-length Python tests compare the program's output with `sorted()` from the Python standard library. The TSV tests check the multiset of full rows and that the requested keys are in order, with NULL before every string. They do not require a particular order among equal keys, except for one explicit stability case. A failure exits non-zero.
+`make test` builds `Test.exe`, `IteratorTest.exe`, and `Query.exe`, runs the iterator tests, then the operator suites and `tests/test_query01.py` through `tests/test_query06.py`. It does not write `output.txt` in the project directory. The fixed-length Python tests compare the program's output with `sorted()` from the Python standard library. The TSV tests check the multiset of full rows and that the requested keys are in order, with NULL before every string. They do not require a particular order among equal keys, except for one explicit stability case. A failure exits non-zero. `make test-queries` runs only the six query files. `make queries` builds `Query.exe`. `make query1` through `make query6` run the files in `queries/data/` and write header-free TSV under `queries/out/`.
 
 `make test-sanitizer` is separate. It compiles with `-fsanitize=address,undefined -fno-sanitize-recover=undefined -fno-omit-frame-pointer -O1` and runs the same tests. `-fno-sanitize-recover=undefined` is there because this compiler's UndefinedBehaviorSanitizer otherwise prints the diagnostic and still exits 0. The recipe also runs an empty AddressSanitizer probe with `ASAN_OPTIONS=detect_leaks=1`. On the machine used for this phase, that probe reports `detect_leaks is not supported`. A clean sanitizer run therefore does **not** mean leaks were checked. Do not treat leak detection as passed unless the probe says otherwise and a leak-enabled run of the real tests is clean.
 
@@ -379,7 +376,7 @@ The working set is the same per-operator `MEMORY_SIZE` ledger and the same alloc
 python3 tests/test_set_operations.py --flags="$(CPPFLAGS)"
 ```
 
-`make test` and `make test-sanitizer` run that file after the semi and anti tests. Official `t15`, `t16`, and `t17` are `UNION`, `INTERSECT`, and `DIFFERENCE`. `COUNT_DISTINCT`, query plans, sort tuning, and fixed-length set input are not implemented. `Filter` is the next section.
+`make test` and `make test-sanitizer` run that file after the semi and anti tests. Official `t15`, `t16`, and `t17` are `UNION`, `INTERSECT`, and `DIFFERENCE`. One-operator `COUNT_DISTINCT`, sort tuning, and fixed-length set input are not implemented. `Filter` is the next section. Query plans 1–6 are in the query section below.
 
 The alloc counter used by `join-tsv-alloc` follows each block by pointer. A record `next()` returns to the join is moved into the join's set, including a record the sort allocated in its own set and then handed over. A scan line freed before `next()` returns stays out of the join's set. Allocations the join makes itself, including the output row and the group buffer, stay in the peak. The counter does not drop every phase-0 block, and it does not subtract a fixed `sizeof` from the peak. The join object (phase 5), a scan or sort object (phase 4), and a witness clone (phase 3) are still outside the set. AddressSanitizer replaces `operator new`, so a sanitized run reports the counter as off and checks the ledger only.
 
@@ -405,13 +402,64 @@ python3 tests/test_filter.py --flags="$(CPPFLAGS)"
 
 `make test` and `make test-sanitizer` run that file after the set-operation tests.
 
+## Query plans
+
+`Query.exe` lives under `queries/` so the official harness, which compiles every root `*.cpp` without `main`, does not pick it up. Paths are arguments. The demo files are not hard-coded.
+
+```bash
+make queries
+make query1
+make query2
+make query3
+make query4
+make query5
+make query6
+make test-queries
+
+./Query.exe --query 1 --students PATH --enrollment PATH --output PATH
+./Query.exe --query 4 --students PATH --enrollment PATH --courses PATH --output PATH
+./Query.exe --query 6 --values PATH --output PATH
+```
+
+Queries 2 and 3 use the same inputs as query 1. Query 5 uses `--values` and `--output`, like query 6. `--limit N` stops after N output rows (or before any row when N is 0), destroys the iterator, and does not print `verified 1`. The result file is TSV with no header. Status and errors go to stderr. A failure exits non-zero.
+
+Input schemas, header included, `\N` meaning NULL:
+
+| File | Columns |
+| --- | --- |
+| students | 0 id, 1 name, 2 year |
+| enrollment | 0 id, 1 no, 2 grade |
+| courses | 0 no, 1 name |
+| values | 0 A, 1 B, then any payload columns |
+
+Comparisons are the existing full-byte order. They do not parse numbers. A NULL join key matches nothing. A NULL grouping key is one group.
+
+| Query | Plan | Output |
+| --- | --- | --- |
+| 1 | Sort each side on id, `INNER` merge join | students columns, then enrollment columns |
+| 2 | `Filter` year `EQ` `junior`, `Filter` grade `EQ` `D`, sort each side on id, `INNER` merge join | same as query 1 |
+| 3 | Sort each side on id, `LEFT_OUTER` merge join | same as query 1; unmatched students have NULL in every enrollment column |
+| 4 | Sort students and enrollment on id, `INNER` join, sort that result on column 4, sort courses on column 0, `INNER` join with left key `{4}` and right key `{0}` | students, enrollment, then courses |
+| 5 | `Sort` `COUNT`, keys `{1}`, counted column `0` | B, decimal count |
+| 6 | `Sort` `COUNT`, keys `{1,0}`, `countedColumn=ALL_ROWS`, then `InStream` `COUNT`, keys `{0}`, counted column `1` | B, decimal count of distinct non-NULL A |
+
+The first join in query 4 is ordered by student id. Column 4 is `e.no`. That is not an order on course number, so the second merge join is not valid until that column is sorted. Courses are sorted on their own `no`. Duplicate course numbers stay in the bag: each matching enrollment row pairs with each matching course row.
+
+Query 6 does not filter NULL A first and does not `DISTINCT` the whole input row. The first operator's keys are B then A, so extra payload columns collapse and each distinct `(B, A)` becomes one row: `0 B`, `1 A`, `2` the raw multiplicity of that pair. The second operator groups that output by column 0 and counts column 1. It does not count column 2, and it does not use the original input positions. NULL A contributes no distinct value, but the row remains, so a group whose A values are all NULL is emitted with count 0. NULL B is one group. `"01"` and `"1"` are different values. An empty input emits no row.
+
+Each sort and each join that spills accounts its own `MEMORY_SIZE`. The pipeline does not share one budget. Query 2 places a filter in front of each sort, and that filter's peek is `Unknown`, so those sorts may spill under the default budget.
+
+`tests/test_query01.py` through `tests/test_query06.py` each build their own cases. `tests/query_common.py` only shares process setup and the oracles. Queries 1–4 compare a nested-loop bag (`Counter` of full rows, not a set) with the engine output. Queries 5 and 6 compare the full ordered result: a dictionary of non-NULL A for query 5, and a dictionary of sets of non-NULL A for query 6. The oracles do not read engine output. Every successful run requires `verified 1`, the operator-output witness count, and `input-verified 0`. The pure input witnesses are not required to be verified. Failures (bad arguments, a query outside 1–6, a missing path, a missing file, malformed TSV, an output directory) must be non-zero and must not print `verified 1`. `--limit` must not print it either, and temporary directories created by that run must be gone when the process exits.
+
+`make test` and `make test-sanitizer` run these six files. The small-budget runs are separate binaries with `MEMORY_SIZE` 4096 and `HDD_PAGE_SIZE` 128 or 800. `MemHierarchy.h` in the repository is not edited for that. Plan-build `operator new` injection is compiled only when AddressSanitizer is not replacing `operator new`. A sanitized run prints that the injection was not run and does not count it as passed. LeakSanitizer remains unsupported on this platform and is not a pass.
+
 ## Known limitations
 
 - `MEMORY_SIZE` bounds one sort's accounted working memory. It does not bound allocator overhead, other operators, or the process RSS. TSV input that fits is sorted in memory. A source that cannot report the next row's size still spills a non-empty batch before reading another row.
 - Run read and write byte counts are `fread` and `fwrite` totals, not physical disk transfers.
 - This phase does not tune graceful degradation. It does not add read-ahead, cache-sized runs, or offset-value coding.
 - The witness fingerprint can collide. It is not a proof that two multisets are equal. The multiset sum is commutative, so an off-by-one in one row can cancel an opposite off-by-one in another. COUNT output is folded with a multiply-xor so that pair does not compare equal. A collision can still happen. The expected DISTINCT summary also treats two adjacent rows with the same fingerprint as one unique row, so a collision fails a correct result instead of accepting a wrong one. The Python oracle compares the full rows.
-- `COUNT_DISTINCT` throws `PlanError`. It does not produce an empty result. `UNION`, `INTERSECT`, and `DIFFERENCE` are implemented on TSV. A fixed-length record still throws `MergeJoin supports TSV records only`. `DISTINCT` on a key list that does not cover every column also throws, rather than deduplicating on the named columns only. `COUNT` with an empty key list throws as well. `INNER`, the three outer joins, `LEFT_SEMI`, `RIGHT_SEMI`, `LEFT_ANTI`, `RIGHT_ANTI`, the three set operations, and `Filter` are implemented. Query plans and sort tuning are not. A `Filter` in front of `Sort` or `COUNT` reports `Unknown` for the next row, so that sort may spill even when the filtered rows would have fit.
+- `COUNT_DISTINCT` throws `PlanError`. It does not produce an empty result. Query 6 does not use that mode. `UNION`, `INTERSECT`, and `DIFFERENCE` are implemented on TSV. A fixed-length record still throws `MergeJoin supports TSV records only`. `DISTINCT` on a key list that does not cover every column also throws, rather than deduplicating on the named columns only. `COUNT` with an empty key list throws as well. `INNER`, the three outer joins, `LEFT_SEMI`, `RIGHT_SEMI`, `LEFT_ANTI`, `RIGHT_ANTI`, the three set operations, `Filter`, and query plans 1–6 are implemented. Queries 7 and 8, `HashJoin`, and sort tuning are not. A `Filter` in front of `Sort` or `COUNT` reports `Unknown` for the next row, so that sort may spill even when the filtered rows would have fit. Passing official `t01`–`t19` does not mean the rubric is complete.
 - The join witness adds 64-bit products of row hashes. Different pairings can collide, and a wrapped sum can overflow without being detected as a collision. It is not a proof of the cartesian product. The Python oracle compares the full rows.
 - DISTINCT removes duplicates while producing the final ordered output. COUNT aggregates on that same final stream. Intermediate runs still contain the original rows, so a run can be larger than the distinct or grouped result. The final pass keeps the open group's key charged in the sort's ledger.
 - Fixed-length records are still one byte string compared with `memcmp`. TSV keys are the selected columns, NULL first, then raw string order.

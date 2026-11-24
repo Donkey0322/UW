@@ -1,6 +1,11 @@
+#include <new>
 #include <string.h>
 
 #include "Witness.h"
+
+// When non-zero, the witness constructor throws while copying sort keys,
+// after the child iterator exists and before this object is constructed.
+extern "C" int cs764_witness_key_fail = 0;
 
 // Defined in Sort.cpp. Null unless an allocation test is running.
 // Phase 3 is this witness's saved row. It is not the record handed to Sort.
@@ -59,41 +64,77 @@ Iterator * WitnessPlan::init () const
 	return new WitnessIterator (this, _epoch);
 } // WitnessPlan::init
 
+namespace
+{
+
+// Owns the child until the constructor finishes. init () throwing never
+// creates this object, so an uninitialized child is not deleted here.
+class IteratorOwner
+{
+public:
+	explicit IteratorOwner (Iterator * const iterator) : _iterator (iterator) {}
+	~IteratorOwner () { delete _iterator; }
+	Iterator * get () const { return _iterator; }
+	Iterator * release ()
+	{
+		Iterator * const iterator = _iterator;
+		_iterator = NULL;
+		return iterator;
+	}
+private:
+	Iterator * _iterator;
+	IteratorOwner (IteratorOwner const &);
+	IteratorOwner & operator = (IteratorOwner const &);
+};
+
+} // namespace
+
 WitnessIterator::WitnessIterator (WitnessPlan const * const plan, int const epoch)
-	: _plan (plan), _epoch (epoch), _input (plan->_input->init ()),
+	: _plan (plan), _epoch (epoch), _input (NULL),
 	  _fold1 (0), _fold2 (0),
 	  _inputRun (NULL), _join (NULL), _filter (NULL), _checking (false), _distinct (false),
 	  _aggregate (false), _wholeRecord (false),
 	  _previous (NULL), _verified (false), _failed (false)
 {
+	// Child init () is the constructor argument. If it throws, this guard is
+	// never created and _input is still null, so nothing deletes it twice.
+	IteratorOwner child (plan->_input->init ());
 	TRACE (false);
 
 	// A join is not a sort. This has to run before the sort early-return.
 	// EOF alone does not verify it, and its output is not the input multiset.
-	_join = dynamic_cast <JoinCheck const *> (_input);
+	_join = dynamic_cast <JoinCheck const *> (child.get ());
 	if (_join != NULL)
 		_checking = true;
 
 	// A filter is not a sort and not a join. Its rows stay in input order.
-	_filter = dynamic_cast <FilterCheck const *> (_input);
+	_filter = dynamic_cast <FilterCheck const *> (child.get ());
 	if (_filter != NULL)
 		_checking = true;
 
 	WitnessedOperator const * const op =
 			dynamic_cast <WitnessedOperator const *> (plan->_input);
 	if (op == NULL  ||  ! op->checksSortedOutput ())
+	{
+		_input = child.release ();
 		return;
+	}
 
 	_checking = true;
 	_distinct = op->removesDuplicates ();
 	_aggregate = op->aggregates ();
 	_wholeRecord = op->sortsWholeRecord ();
+	// sortedKeys () copies a vector and can throw. The guard still owns the
+	// child; this object's destructor will not run.
+	if (cs764_witness_key_fail != 0)
+		throw std::bad_alloc ();
 	_keys = op->sortedKeys ();
 	// A sort has already drained its input witness. InStream fills the
 	// pointer only when its own input reaches EOF, so verify () reads it again.
-	DistinctCheck const * const check = dynamic_cast <DistinctCheck const *> (_input);
+	DistinctCheck const * const check = dynamic_cast <DistinctCheck const *> (child.get ());
 	if (check != NULL)
 		_inputRun = check->inputSummary ();
+	_input = child.release ();
 } // WitnessIterator::WitnessIterator
 
 WitnessIterator::~WitnessIterator ()

@@ -2,5 +2,6 @@
 *.exe
 *.dSYM/
 /build/
+/queries/out/
 /output.txt
 /trace

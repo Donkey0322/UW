@@ -53,9 +53,79 @@ Test.exe : Makefile $(OBJS)
 IteratorTest.exe : Makefile IteratorTest.o defs.o Assert.o Record.o Iterator.o Scan.o Sort.o Write.o Witness.o RunStore.o InStream.o Aggregate.o MergeJoin.o Filter.o
 	g++ $(CPPFLAGS) -o IteratorTest.exe IteratorTest.o defs.o Assert.o Record.o Iterator.o Scan.o Sort.o Write.o Witness.o RunStore.o InStream.o Aggregate.o MergeJoin.o Filter.o
 
-.PHONY : test test-sanitizer clean
+QUERY_SRCS=queries/QueryMain.cpp queries/QueryBuild.cpp \
+		queries/q01.cpp queries/q02.cpp queries/q03.cpp \
+		queries/q04.cpp queries/q05.cpp queries/q06.cpp
+QUERY_ENGINE=defs.cpp Assert.cpp Record.cpp Iterator.cpp Scan.cpp Sort.cpp \
+		Write.cpp Witness.cpp InStream.cpp MergeJoin.cpp Aggregate.cpp \
+		RunStore.cpp Filter.cpp
+QUERY_BIN=./Query.exe
+QUERY_HDRS=queries/QueryPlans.h
+SPILL128=build/query-m4096-p128/Query.exe
+SPILL800=build/query-m4096-p800/Query.exe
+QUERY_TEST_ARGS=--query-bin="$(CURDIR)/Query.exe" \
+		--spill128="$(CURDIR)/$(SPILL128)" --spill800="$(CURDIR)/$(SPILL800)"
 
-test : Test.exe IteratorTest.exe
+.PHONY : test test-sanitizer clean queries query1 query2 query3 query4 query5 query6 test-queries
+
+Query.exe : Makefile $(QUERY_SRCS) $(QUERY_ENGINE) $(HDRS) $(QUERY_HDRS) PlanTypes.h
+	g++ $(CPPFLAGS) -o Query.exe $(QUERY_SRCS) $(QUERY_ENGINE)
+
+build/query-m4096-p128/MemHierarchy.h : MemHierarchy.h
+	mkdir -p build/query-m4096-p128
+	sed -e 's/^#define MEMORY_SIZE.*/#define MEMORY_SIZE     4096UL/' \
+		-e 's/^#define HDD_PAGE_SIZE.*/#define HDD_PAGE_SIZE   128UL/' \
+		MemHierarchy.h > build/query-m4096-p128/MemHierarchy.h
+
+build/query-m4096-p800/MemHierarchy.h : MemHierarchy.h
+	mkdir -p build/query-m4096-p800
+	sed -e 's/^#define MEMORY_SIZE.*/#define MEMORY_SIZE     4096UL/' \
+		-e 's/^#define HDD_PAGE_SIZE.*/#define HDD_PAGE_SIZE   800UL/' \
+		MemHierarchy.h > build/query-m4096-p800/MemHierarchy.h
+
+$(SPILL128) : Makefile build/query-m4096-p128/MemHierarchy.h $(QUERY_SRCS) $(QUERY_ENGINE) $(HDRS) $(QUERY_HDRS) PlanTypes.h
+	g++ -Ibuild/query-m4096-p128 $(CPPFLAGS) -o $(SPILL128) $(QUERY_SRCS) $(QUERY_ENGINE)
+
+$(SPILL800) : Makefile build/query-m4096-p800/MemHierarchy.h $(QUERY_SRCS) $(QUERY_ENGINE) $(HDRS) $(QUERY_HDRS) PlanTypes.h
+	g++ -Ibuild/query-m4096-p800 $(CPPFLAGS) -o $(SPILL800) $(QUERY_SRCS) $(QUERY_ENGINE)
+
+queries : Query.exe
+
+query1 : Query.exe
+	mkdir -p queries/out
+	./Query.exe --query 1 --students queries/data/students.tsv --enrollment queries/data/enrollment.tsv --output queries/out/q01.tsv
+
+query2 : Query.exe
+	mkdir -p queries/out
+	./Query.exe --query 2 --students queries/data/students.tsv --enrollment queries/data/enrollment.tsv --output queries/out/q02.tsv
+
+query3 : Query.exe
+	mkdir -p queries/out
+	./Query.exe --query 3 --students queries/data/students.tsv --enrollment queries/data/enrollment.tsv --output queries/out/q03.tsv
+
+query4 : Query.exe
+	mkdir -p queries/out
+	./Query.exe --query 4 --students queries/data/students.tsv --enrollment queries/data/enrollment.tsv --courses queries/data/courses.tsv --output queries/out/q04.tsv
+
+query5 : Query.exe
+	mkdir -p queries/out
+	./Query.exe --query 5 --values queries/data/values.tsv --output queries/out/q05.tsv
+
+query6 : Query.exe
+	mkdir -p queries/out
+	./Query.exe --query 6 --values queries/data/values.tsv --output queries/out/q06.tsv
+
+test-queries : Query.exe $(SPILL128) $(SPILL800)
+	status=0; \
+	python3 tests/test_query01.py $(QUERY_TEST_ARGS) || status=$$?; \
+	python3 tests/test_query02.py $(QUERY_TEST_ARGS) || status=$$?; \
+	python3 tests/test_query03.py $(QUERY_TEST_ARGS) || status=$$?; \
+	python3 tests/test_query04.py $(QUERY_TEST_ARGS) || status=$$?; \
+	python3 tests/test_query05.py $(QUERY_TEST_ARGS) || status=$$?; \
+	python3 tests/test_query06.py $(QUERY_TEST_ARGS) || status=$$?; \
+	exit $$status
+
+test : Test.exe IteratorTest.exe Query.exe $(SPILL128) $(SPILL800)
 	status=0; \
 	./IteratorTest.exe || status=$$?; \
 	python3 tests/test_in_memory_sort.py "$(CURDIR)/Test.exe" || status=$$?; \
@@ -68,6 +138,12 @@ test : Test.exe IteratorTest.exe
 	python3 tests/test_semi_anti_join.py --flags="$(CPPFLAGS)" || status=$$?; \
 	python3 tests/test_set_operations.py --flags="$(CPPFLAGS)" || status=$$?; \
 	python3 tests/test_filter.py --flags="$(CPPFLAGS)" || status=$$?; \
+	python3 tests/test_query01.py $(QUERY_TEST_ARGS) || status=$$?; \
+	python3 tests/test_query02.py $(QUERY_TEST_ARGS) || status=$$?; \
+	python3 tests/test_query03.py $(QUERY_TEST_ARGS) || status=$$?; \
+	python3 tests/test_query04.py $(QUERY_TEST_ARGS) || status=$$?; \
+	python3 tests/test_query05.py $(QUERY_TEST_ARGS) || status=$$?; \
+	python3 tests/test_query06.py $(QUERY_TEST_ARGS) || status=$$?; \
 	exit $$status
 
 test-sanitizer :
@@ -89,6 +165,16 @@ test-sanitizer :
 		Witness.cpp InStream.cpp MergeJoin.cpp Aggregate.cpp RunStore.cpp Filter.cpp
 	g++ $(SAN_FLAGS) -o build/san/IteratorTest.exe \
 		defs.cpp Assert.cpp Record.cpp Iterator.cpp Scan.cpp Sort.cpp Write.cpp Witness.cpp RunStore.cpp InStream.cpp Aggregate.cpp MergeJoin.cpp Filter.cpp IteratorTest.cpp
+	g++ $(SAN_FLAGS) -o build/san/Query.exe $(QUERY_SRCS) $(QUERY_ENGINE)
+	mkdir -p build/san/p128 build/san/p800
+	sed -e 's/^#define MEMORY_SIZE.*/#define MEMORY_SIZE     4096UL/' \
+		-e 's/^#define HDD_PAGE_SIZE.*/#define HDD_PAGE_SIZE   128UL/' \
+		MemHierarchy.h > build/san/p128/MemHierarchy.h
+	sed -e 's/^#define MEMORY_SIZE.*/#define MEMORY_SIZE     4096UL/' \
+		-e 's/^#define HDD_PAGE_SIZE.*/#define HDD_PAGE_SIZE   800UL/' \
+		MemHierarchy.h > build/san/p800/MemHierarchy.h
+	g++ -Ibuild/san/p128 $(SAN_FLAGS) -o build/san/Query-p128.exe $(QUERY_SRCS) $(QUERY_ENGINE)
+	g++ -Ibuild/san/p800 $(SAN_FLAGS) -o build/san/Query-p800.exe $(QUERY_SRCS) $(QUERY_ENGINE)
 	status=0; \
 	./build/san/IteratorTest.exe || status=$$?; \
 	python3 tests/test_in_memory_sort.py "$(CURDIR)/build/san/Test.exe" || status=$$?; \
@@ -101,6 +187,12 @@ test-sanitizer :
 	python3 tests/test_semi_anti_join.py --flags="$(SAN_FLAGS)" || status=$$?; \
 	python3 tests/test_set_operations.py --flags="$(SAN_FLAGS)" || status=$$?; \
 	python3 tests/test_filter.py --flags="$(SAN_FLAGS)" || status=$$?; \
+	python3 tests/test_query01.py --sanitizer --query-bin="$(CURDIR)/build/san/Query.exe" --spill128="$(CURDIR)/build/san/Query-p128.exe" --spill800="$(CURDIR)/build/san/Query-p800.exe" || status=$$?; \
+	python3 tests/test_query02.py --sanitizer --query-bin="$(CURDIR)/build/san/Query.exe" --spill128="$(CURDIR)/build/san/Query-p128.exe" --spill800="$(CURDIR)/build/san/Query-p800.exe" || status=$$?; \
+	python3 tests/test_query03.py --sanitizer --query-bin="$(CURDIR)/build/san/Query.exe" --spill128="$(CURDIR)/build/san/Query-p128.exe" --spill800="$(CURDIR)/build/san/Query-p800.exe" || status=$$?; \
+	python3 tests/test_query04.py --sanitizer --query-bin="$(CURDIR)/build/san/Query.exe" --spill128="$(CURDIR)/build/san/Query-p128.exe" --spill800="$(CURDIR)/build/san/Query-p800.exe" || status=$$?; \
+	python3 tests/test_query05.py --sanitizer --query-bin="$(CURDIR)/build/san/Query.exe" --spill128="$(CURDIR)/build/san/Query-p128.exe" --spill800="$(CURDIR)/build/san/Query-p800.exe" || status=$$?; \
+	python3 tests/test_query06.py --sanitizer --query-bin="$(CURDIR)/build/san/Query.exe" --spill128="$(CURDIR)/build/san/Query-p128.exe" --spill800="$(CURDIR)/build/san/Query-p800.exe" || status=$$?; \
 	exit $$status
 
 trace : Test.exe Makefile
@@ -136,5 +228,5 @@ co :
 	co $(REV) -l $(HDRS) $(SRCS) $(DOCS) $(SCRS)
 
 clean :
-	@rm -f $(OBJS) IteratorTest.o Test.exe IteratorTest.exe Test.exe.stackdump trace output.txt
-	@rm -rf build
+	@rm -f $(OBJS) IteratorTest.o Test.exe IteratorTest.exe Query.exe Test.exe.stackdump trace output.txt
+	@rm -rf build queries/out
