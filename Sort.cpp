@@ -18,6 +18,9 @@
 // next() returning: adopt the record now handed to this sort. Phase 3 is
 // a witness's private copy and is not part of this budget.
 extern "C" void (* cs764_alloc_phase_hook) (int) = NULL;
+extern "C" void (* cs764_push_sort_owner) (void *) = NULL;
+extern "C" void (* cs764_pop_sort_owner) () = NULL;
+extern "C" void (* cs764_adopt_record) (Record *) = NULL;
 
 // The allocation test arms this so the next temporary-directory assignment
 // throws. Production leaves it null. The hook runs before that assignment
@@ -62,6 +65,20 @@ struct ChildPhase
 	~ChildPhase () { childAllocPhase (_leaving); }
 	int _leaving;
 }; // struct ChildPhase
+
+struct SortOwnerScope
+{
+	explicit SortOwnerScope (SortIterator * const self)
+	{
+		if (cs764_push_sort_owner != NULL)
+			cs764_push_sort_owner (self);
+	}
+	~SortOwnerScope ()
+	{
+		if (cs764_pop_sort_owner != NULL)
+			cs764_pop_sort_owner ();
+	}
+}; // struct SortOwnerScope
 
 static int g_liveSorts = 0;
 static size_t g_loadPointerReallocs = 0;
@@ -200,8 +217,10 @@ struct Cursor
 	Record * row;
 	uint64_t order;
 	uint64_t rowBytes;
+	// A resident leaf has no reader. The replacement row is already charged.
+	bool resident;
 
-	Cursor () : reader (NULL), row (NULL), order (0), rowBytes (0) {}
+	Cursor () : reader (NULL), row (NULL), order (0), rowBytes (0), resident (false) {}
 }; // struct Cursor
 
 class Batch
@@ -297,11 +316,102 @@ uint64_t auxiliaryBytes (size_t const n)
 	return (uint64_t) n * (uint64_t) sizeof (Record *);
 } // auxiliaryBytes
 
+// Winner/loser tree. Leaves sit on a power-of-two base. A negative leaf is
+// exhausted and loses without a key comparison. Replay walks one path.
+class Tournament
+{
+public:
+	Tournament () : _base (1), _winner (-1) {}
+
+	int winner () const { return _winner; }
+	uint64_t capacityBytes () const
+	{
+		return (uint64_t) _node.capacity () * (uint64_t) sizeof (int);
+	}
+
+	// slots is the charged length. The caller has already reserved that charge.
+	void prepare (size_t const slots, int const base)
+	{
+		_node.reserve (slots);
+		_node.assign (slots, -1);
+		_base = base;
+		_winner = -1;
+	}
+
+	void clear ()
+	{
+		std::vector<int> trash;
+		_node.swap (trash);
+		_base = 1;
+		_winner = -1;
+	}
+
+	void setLeaf (size_t const index, int const value)
+	{
+		_node [(size_t) _base + index] = value;
+	}
+
+	template <typename Play>
+	void rebuild (Play play)
+	{
+		for (int index = _base - 1;  index >= 1;  -- index)
+			_node [(size_t) index] = play (_node [(size_t) index * 2],
+					_node [(size_t) index * 2 + 1]);
+		_winner = _node [1];
+	}
+
+	template <typename Play>
+	void replay (size_t const leaf, Play play)
+	{
+		int index = _base + (int) leaf;
+		while (index > 1)
+		{
+			index /= 2;
+			_node [(size_t) index] = play (_node [(size_t) index * 2],
+					_node [(size_t) index * 2 + 1]);
+		}
+		_winner = _node [1];
+	}
+
+private:
+	std::vector<int> _node;
+	int _base;
+	int _winner;
+};
+
+struct TournamentShape
+{
+	int base;
+	size_t slots;
+	uint64_t bytes;
+};
+
+TournamentShape tournamentShape (size_t const leaves)
+{
+	TournamentShape shape;
+	shape.base = 1;
+	while ((size_t) shape.base < leaves)
+	{
+		if (shape.base > 0x3fffffff)
+			throw PlanError ("minimum merge working set does not fit in MEMORY_SIZE");
+		shape.base *= 2;
+	}
+	if (leaves == 0)
+		shape.base = 1;
+	shape.slots = (size_t) shape.base * 2;
+	shape.bytes = (uint64_t) shape.slots * (uint64_t) sizeof (int);
+	return shape;
+}
 struct SortIterator::SortExternal
 {
 	TempSpace temps;
 	std::vector<Cursor> cursors;
-	std::vector<size_t> heap;
+	std::vector<Record *> resident;
+	size_t residentPos;
+	Tournament tree;
+	uint64_t treeBytes;
+
+	SortExternal () : residentPos (0), treeBytes (0) {}
 
 	~SortExternal ()
 	{
@@ -311,6 +421,11 @@ struct SortIterator::SortExternal
 			cursors [i].row = NULL;
 			delete cursors [i].reader;
 			cursors [i].reader = NULL;
+		}
+		for (size_t i = 0;  i < resident.size ();  ++ i)
+		{
+			delete resident [i];
+			resident [i] = NULL;
 		}
 	}
 }; // SortIterator::SortExternal
@@ -405,8 +520,18 @@ SortIterator::SortIterator (SortPlan const * const plan) :
 	_comparisons (0), _fieldComparisons (0),
 	_runGenComparisons (0), _mergeComparisons (0),
 	_initialRuns (0), _mergeRounds (0),
-	_fanIn (0), _fanInLimit (0),
-	_bytesWritten (0), _bytesRead (0),
+	_fanIn (0), _fanInLimit (0), _intermediateFanIn (0),
+	_bytesWritten (0), _fwriteBytes (0), _bytesRead (0),
+	_choiceSpillRows (0), _choiceKeepRows (0),
+	_residentRows (0), _residentBytes (0),
+	_initialDiskRows (0), _initialDiskBytes (0),
+	_initialMinRows (~(uint64_t) 0), _initialMaxRows (0),
+	_initialMinBytes (~(uint64_t) 0), _initialMaxBytes (0),
+	_intermediateInRows (0), _intermediateInBytes (0),
+	_intermediateOutRows (0), _intermediateOutBytes (0),
+	_finalReadBytes (0),
+	_manifestRead (0), _manifestWrite (0),
+	_runDataRead (0), _runDataWrite (0),
 	_distinctComparisons (0), _removed (0), _holdBytes (0),
 	_hold (NULL), _emitNext (NULL), _emitCharged (false),
 	_distinctFinished (false), _defectUsed (false),
@@ -414,6 +539,7 @@ SortIterator::SortIterator (SortPlan const * const plan) :
 	_accounted (0), _peakAccounted (0),
 	_dirAccounted (0), _dirNoted (false),
 	_countingMerge (false),
+	_residentOrder (0), _residentPointerBytes (0),
 	_inputSummary (NULL),
 	_external (NULL),
 	_countKey (NULL), _countKeyBytes (0),
@@ -430,6 +556,7 @@ SortIterator::SortIterator (SortPlan const * const plan) :
 	// destructor.
 	try
 	{
+		SortOwnerScope const owned (this);
 		build ();
 	}
 	catch (...)
@@ -442,6 +569,9 @@ SortIterator::SortIterator (SortPlan const * const plan) :
 		_rows.clear ();
 		delete _external;
 		_external = NULL;
+		for (size_t i = 0;  i < _residentHold.size ();  ++ i)
+			delete _residentHold [i];
+		_residentHold.clear ();
 		delete _inputSummary;
 		_inputSummary = NULL;
 		throw;
@@ -470,7 +600,13 @@ SortIterator::~SortIterator ()
 	{
 		for (size_t i = 0;  i < _external->cursors.size ();  ++ i)
 			if (_external->cursors [i].reader != NULL)
+			{
+				_finalReadBytes += _external->cursors [i].reader->bytesRead ();
+				_runDataRead += _external->cursors [i].reader->bytesRead ();
 				_bytesRead += _external->cursors [i].reader->bytesRead ();
+			}
+		if (_external->treeBytes != 0)
+			releaseAccounted (_external->treeBytes);
 	}
 	delete _external;
 	_external = NULL;
@@ -549,6 +685,7 @@ void heapSiftDown (std::vector<size_t> & heap, size_t pos, Before before)
 
 } // namespace
 
+
 static bool distinctEmitDefect (SortDefect const defect)
 {
 	return defect == SortDistinctOmit
@@ -574,23 +711,25 @@ Record * SortIterator::pullSorted (bool & charged)
 		return row;
 	}
 
-	if (_external->heap.empty ())
+	if (_external->tree.winner () < 0)
 		return NULL;
 
-	size_t const best = _external->heap [0];
-	_external->heap [0] = _external->heap.back ();
-	_external->heap.pop_back ();
-	auto const before = [&] (size_t const left, size_t const right) -> bool
+	size_t const best = (size_t) _external->tree.winner ();
+	auto const play = [&] (int const left, int const right) -> int
 	{
-		Cursor & a = _external->cursors [left];
-		Cursor & b = _external->cursors [right];
+		if (left < 0)
+			return right;
+		if (right < 0)
+			return left;
+		Cursor & a = _external->cursors [(size_t) left];
+		Cursor & b = _external->cursors [(size_t) right];
 		int const cmp = compareRows (* a.row, * b.row);
 		if (cmp != 0)
-			return cmp < 0;
-		return a.order < b.order;
+			return cmp < 0 ? left : right;
+		if (a.order != b.order)
+			return a.order < b.order ? left : right;
+		return left < right ? left : right;
 	};
-	if ( ! _external->heap.empty ())
-		heapSiftDown (_external->heap, 0, before);
 
 	Cursor & chosen = _external->cursors [best];
 	Record * const out = chosen.row;
@@ -602,9 +741,24 @@ Record * SortIterator::pullSorted (bool & charged)
 	// Both objects are alive across that allocation. The caller's delete of
 	// out happens after this return, which is after the peak has been recorded.
 	Record * incoming = NULL;
+	bool incomingCharged = false;
 	try
 	{
-		incoming = chosen.reader->next ();
+		if (chosen.resident)
+		{
+			while (_external->residentPos < _external->resident.size ()
+					&&  _external->resident [_external->residentPos] == NULL)
+				++ _external->residentPos;
+			if (_external->residentPos < _external->resident.size ())
+			{
+				incoming = _external->resident [_external->residentPos];
+				_external->resident [_external->residentPos] = NULL;
+				++ _external->residentPos;
+				incomingCharged = true;
+			}
+		}
+		else
+			incoming = chosen.reader->next ();
 	}
 	catch (...)
 	{
@@ -615,7 +769,7 @@ Record * SortIterator::pullSorted (bool & charged)
 	if (incoming != NULL)
 	{
 		uint64_t const bytes = (uint64_t) incoming->accountedBytes ();
-		if ( ! charge (bytes))
+		if ( ! incomingCharged  &&  ! charge (bytes))
 		{
 			delete incoming;
 			releaseAccounted (outBytes);
@@ -624,16 +778,22 @@ Record * SortIterator::pullSorted (bool & charged)
 		}
 		chosen.row = incoming;
 		chosen.rowBytes = bytes;
-		_external->heap.push_back (best);
-		heapSiftUp (_external->heap, _external->heap.size () - 1, before);
+		_external->tree.setLeaf (best, (int) best);
 	}
-	else if (chosen.reader != NULL)
+	else
 	{
-		_bytesRead += chosen.reader->bytesRead ();
-		delete chosen.reader;
-		chosen.reader = NULL;
-		releaseAccounted ((uint64_t) sizeof (RunReader) + (uint64_t) HDD_PAGE_SIZE);
+		if (chosen.reader != NULL)
+		{
+			_finalReadBytes += chosen.reader->bytesRead ();
+			_runDataRead += chosen.reader->bytesRead ();
+			_bytesRead += chosen.reader->bytesRead ();
+			delete chosen.reader;
+			chosen.reader = NULL;
+			releaseAccounted ((uint64_t) sizeof (RunReader) + (uint64_t) HDD_PAGE_SIZE);
+		}
+		_external->tree.setLeaf (best, -1);
 	}
+	_external->tree.replay (best, play);
 
 	releaseAccounted (outBytes);
 	// Count every ordered row, including one DISTINCT later drops.
@@ -1063,6 +1223,7 @@ Record * SortIterator::nextCount ()
 Record * SortIterator::next ()
 {
 	TRACE (false);
+	SortOwnerScope const owned (this);
 	// Output allocations belong to this sort. A caller that set a scratch
 	// phase (a join reading its child) must not inherit the replacement row.
 	childAllocPhase (0);
@@ -1100,9 +1261,9 @@ InputPeek SortIterator::peekNext (uint64_t const room)
 			return InputPeek::unknown ();
 		return InputPeek::known ((uint64_t) _rows [_produced]->accountedBytes ());
 	}
-	if (_external->heap.empty ())
+	if (_external->tree.winner () < 0)
 		return InputPeek::eof ();
-	Cursor const & top = _external->cursors [_external->heap [0]];
+	Cursor const & top = _external->cursors [(size_t) _external->tree.winner ()];
 	if (_plan->_mode == DISTINCT  &&  top.row != NULL  &&  sameAsHold (* top.row))
 		return InputPeek::unknown ();
 	return InputPeek::known (top.rowBytes);
@@ -1293,9 +1454,9 @@ size_t SortIterator::loadPointerReallocations ()
 // of comparisons needed to sort N distinct keys. One run of this sort is not
 // required to equal that number: some inputs use fewer comparisons, and the
 // worst input for this algorithm can use more, up to the bound above.
-void SortIterator::sortRows (std::vector<Record *> & rows)
+void SortIterator::sortRows (std::vector<Record *> & rows, size_t const limit)
 {
-	size_t const n = rows.size ();
+	size_t const n = limit < rows.size () ? limit : rows.size ();
 	if (n < 2)
 		return;
 
@@ -1432,19 +1593,63 @@ void SortIterator::printStats () const
 			"comparisons counts one key tuple. field_comparisons counts columns examined "
 			"inside those tuples and does not include witness checks.\n");
 	fprintf (stderr,
-			"sort-stats-external runs=%lu merge_rounds=%lu fan_in=%lu fan_in_limit=%lu\n",
+			"sort-stats-external runs=%lu merge_rounds=%lu fan_in=%lu fan_in_limit=%lu "
+			"intermediate_fan_in=%lu\n",
 			(unsigned long) _initialRuns,
 			(unsigned long) _mergeRounds,
 			(unsigned long) _fanIn,
-			(unsigned long) _fanInLimit);
+			(unsigned long) _fanInLimit,
+			(unsigned long) _intermediateFanIn);
 	fprintf (stderr,
 			"sort-stats-external-comparisons run_generation=%lu merge=%lu\n",
 			(unsigned long) _runGenComparisons,
 			(unsigned long) _mergeComparisons);
 	fprintf (stderr,
-			"sort-stats-external-io write_bytes=%lu read_bytes=%lu\n",
+			"sort-stats-external-io write_bytes=%lu read_bytes=%lu "
+			"fwrite_bytes=%lu serialized_run_bytes=%lu "
+			"resident_spill_rows=%lu keep_rewrite_rows=%lu\n",
 			(unsigned long) _bytesWritten,
-			(unsigned long) _bytesRead);
+			(unsigned long) _bytesRead,
+			(unsigned long) _fwriteBytes,
+			(unsigned long) _runDataWrite,
+			(unsigned long) _choiceSpillRows,
+			(unsigned long) _choiceKeepRows);
+	uint64_t const minRows = _initialRuns == 0 ? 0 : _initialMinRows;
+	uint64_t const minBytes = _initialRuns == 0 ? 0 : _initialMinBytes;
+	fprintf (stderr,
+			"sort-stats-runs input=%lu initial_disk_runs=%lu resident_rows=%lu resident_bytes=%lu "
+			"initial_disk_rows=%lu initial_disk_bytes=%lu initial_min_rows=%lu initial_max_rows=%lu "
+			"initial_min_bytes=%lu initial_max_bytes=%lu "
+			"intermediate_in_rows=%lu intermediate_in_bytes=%lu "
+			"intermediate_out_rows=%lu intermediate_out_bytes=%lu "
+			"final_read_bytes=%lu manifest_write=%lu manifest_read=%lu "
+			"run_data_write=%lu run_data_read=%lu\n",
+			(unsigned long) _consumed,
+			(unsigned long) _initialRuns,
+			(unsigned long) _residentRows,
+			(unsigned long) _residentBytes,
+			(unsigned long) _initialDiskRows,
+			(unsigned long) _initialDiskBytes,
+			(unsigned long) minRows,
+			(unsigned long) _initialMaxRows,
+			(unsigned long) minBytes,
+			(unsigned long) _initialMaxBytes,
+			(unsigned long) _intermediateInRows,
+			(unsigned long) _intermediateInBytes,
+			(unsigned long) _intermediateOutRows,
+			(unsigned long) _intermediateOutBytes,
+			(unsigned long) _finalReadBytes,
+			(unsigned long) _manifestWrite,
+			(unsigned long) _manifestRead,
+			(unsigned long) _runDataWrite,
+			(unsigned long) _runDataRead);
+	fprintf (stderr,
+			"sort-stats-note accounted_bytes is the charged working set. "
+			"serialized run bytes are initial_disk_bytes and intermediate_*_bytes. "
+			"write_bytes and fwrite_bytes count fread/fwrite calls, including the "
+			"8-byte row-count rewrite in RunWriter::finish. serialized_run_bytes is the "
+			"run file size without that rewrite. Neither is a physical disk transfer "
+			"or Scan input I/O.\n");
 	fprintf (stderr,
 			"sort-stats-external-memory peak_accounted=%lu budget=%lu\n",
 			(unsigned long) _peakAccounted,
@@ -2179,6 +2384,35 @@ bool SortIterator::spillFits (Batch const & batch) const
 	return fitsAt (_accounted, need);
 } // SortIterator::spillFits
 
+size_t SortIterator::spillablePrefix (Batch const & batch) const
+{
+	if (batch.rows.empty ())
+		return 0;
+	uint64_t const reserved = directoryReserve ();
+	if (reserved > (uint64_t) MEMORY_SIZE)
+		return 0;
+	uint64_t const writer = writerCost () + reserved;
+	if (writer < reserved  ||  ! fitsAt (_accounted, writer))
+		return 0;
+	size_t best = 0;
+	size_t lo = 1;
+	size_t hi = batch.rows.size ();
+	while (lo <= hi)
+	{
+		size_t const mid = lo + (hi - lo) / 2;
+		uint64_t const aux = auxiliaryBytes (mid);
+		uint64_t const need = aux > writer ? aux : writer;
+		if (fitsAt (_accounted, need))
+		{
+			best = mid;
+			lo = mid + 1;
+		}
+		else
+			hi = mid - 1;
+	}
+	return best;
+} // SortIterator::spillablePrefix
+
 uint64_t SortIterator::directoryReserve () const
 {
 	if (_dirNoted)
@@ -2255,6 +2489,253 @@ void SortIterator::releasePointerBuffer (Batch & batch)
 	batch.forgetRows ();
 } // SortIterator::releasePointerBuffer
 
+void SortIterator::noteInitialRun (uint64_t const rows, uint64_t const bytes)
+{
+	_initialDiskRows += rows;
+	_initialDiskBytes += bytes;
+	if (rows < _initialMinRows)
+		_initialMinRows = rows;
+	if (rows > _initialMaxRows)
+		_initialMaxRows = rows;
+	if (bytes < _initialMinBytes)
+		_initialMinBytes = bytes;
+	if (bytes > _initialMaxBytes)
+		_initialMaxBytes = bytes;
+} // SortIterator::noteInitialRun
+
+static uint64_t diskFanIn (uint64_t const accounted, uint64_t const giveBack,
+		bool const residentLeaf, uint64_t const maxRecord, SortMode const mode);
+
+size_t SortIterator::spillChunk (Batch const & batch, uint64_t const incoming,
+		uint64_t const openRuns) const
+{
+	if (batch.rows.empty ())
+		return 0;
+	// A later spill must not repeat the first handful of rows. That
+	// multiplies runs until the final stream cannot open them. Spill the
+	// shortest prefix that leaves a tail the final stream can merge with
+	// every run already written, plus this new one.
+	if (openRuns > 0)
+	{
+		uint64_t const runsAfter = openRuns + 1;
+		uint64_t freed = 0;
+		size_t count = 0;
+		for (;  count < batch.rows.size ();  ++ count)
+		{
+			uint64_t const left = freed > _accounted ? 0 : _accounted - freed;
+			if (diskFanIn (left, 0, true, incoming, _plan->_mode) >= runsAfter)
+				break;
+			freed += (uint64_t) batch.rows [count]->accountedBytes ();
+		}
+		// count == 0 means the runs already fit. The incoming row is what
+		// does not, so fall through and free only that gap.
+		if (count > 0)
+			return count;
+	}
+	uint64_t const room = maxIncoming (batch, true);
+	uint64_t deficit = incoming > room ? incoming - room : 0;
+	if (deficit == 0)
+		deficit = (uint64_t) batch.rows [0]->accountedBytes ();
+	// The writer used to spill this prefix is released before the final
+	// stream opens one reader. Keep only the rows that still fit beside
+	// that reader. A fixed tail of eight rows is not that quantity.
+	// `incoming` is the row loaded from the run. A second copy is live
+	// while the next disk row is charged and the current one is not yet
+	// released.
+	uint64_t const stream = readerCost ()
+			+ (uint64_t) sizeof (SortExternal)
+			+ 2u * (uint64_t) sizeof (Cursor)
+			+ 8u * (uint64_t) sizeof (int)
+			+ (uint64_t) sizeof (DiskRun)
+			+ incoming + incoming;
+	uint64_t target = deficit;
+	// One extra row for the disk handoff, and one so a later row in this
+	// same batch cannot refill the budget up to the byte.
+	if (incoming > ~(uint64_t) 0 / 4  ||  target > ~(uint64_t) 0 - incoming * 2)
+		target = ~(uint64_t) 0;
+	else
+		target += incoming * 2;
+	if (_accounted > (uint64_t) MEMORY_SIZE
+			||  incoming > (uint64_t) MEMORY_SIZE - _accounted
+			||  stream > (uint64_t) MEMORY_SIZE - _accounted - incoming)
+	{
+		uint64_t const used = _accounted + incoming + stream;
+		if (used > (uint64_t) MEMORY_SIZE  &&  used - (uint64_t) MEMORY_SIZE > target)
+			target = used - (uint64_t) MEMORY_SIZE;
+	}
+	size_t count = 0;
+	uint64_t freed = 0;
+	while (count < batch.rows.size ()  &&  freed < target)
+	{
+		freed += (uint64_t) batch.rows [count]->accountedBytes ();
+		++ count;
+	}
+	if (count == 0)
+		count = 1;
+	return count;
+} // SortIterator::spillChunk
+
+void SortIterator::spillPrefix (Batch & batch, TempSpace & temps, size_t const count)
+{
+	if (count == 0  ||  batch.rows.empty ())
+		return;
+	if (count >= batch.rows.size ())
+	{
+		spillBatch (batch, temps);
+		return;
+	}
+
+	sortRows (batch.rows, count);
+	bool const tsv = batch.rows [0]->isTsv ();
+	uint32_t const fixed = tsv ? 0 : (uint32_t) batch.rows [0]->size ();
+	uint32_t const columns = (uint32_t) batch.rows [0]->columns ();
+	uint64_t const seq = temps.nextSeq ();
+	noteDirectory (temps);
+	requireCharge (writerCost (), kSpillProblem);
+	char path [512];
+	formatRun (path, sizeof path, temps.directory (), seq);
+	RunWriter * writer = NULL;
+	uint64_t recordSum = 0;
+	try
+	{
+		writer = new RunWriter (path, tsv, fixed, columns);
+		for (size_t i = 0;  i < count;  ++ i)
+		{
+			writer->write (* batch.rows [i]);
+			recordSum += (uint64_t) batch.rows [i]->accountedBytes ();
+		}
+		writer->finish ();
+		uint64_t const serial = writer->bytesWritten ();
+		uint64_t const raw = writer->fwriteBytes ();
+		_bytesWritten += raw;
+		_fwriteBytes += raw;
+		_runDataWrite += serial;
+		delete writer;
+		writer = NULL;
+		releaseAccounted (writerCost ());
+		noteInitialRun ((uint64_t) count, serial);
+	}
+	catch (...)
+	{
+		delete writer;
+		releaseAccounted (writerCost ());
+		throw;
+	}
+
+	DiskRun meta;
+	meta.seq = seq;
+	meta.order = batch.order;
+	meta.rows = (uint64_t) count;
+	meta.fixedSize = fixed;
+	meta.columns = columns;
+	meta.tsv = tsv ? 1u : 0u;
+	uint64_t const manifestBefore = _bytesWritten;
+	appendManifest (temps, meta, _bytesWritten);
+	_manifestWrite += _bytesWritten - manifestBefore;
+	++ _initialRuns;
+
+	for (size_t i = 0;  i < count;  ++ i)
+	{
+		releaseAccounted ((uint64_t) batch.rows [i]->accountedBytes ());
+		delete batch.rows [i];
+		batch.rows [i] = NULL;
+	}
+	batch.rows.erase (batch.rows.begin (), batch.rows.begin () + (std::ptrdiff_t) count);
+	if (batch.recordBytes >= recordSum)
+		batch.recordBytes -= recordSum;
+	batch.order += (uint64_t) count;
+	if (batch.rows.empty ())
+		batch.forgetRows ();
+	else if (_plan->_mode == COUNT)
+	{
+		batch.any = false;
+		batch.minRow = 0;
+		batch.maxRow = 0;
+		batch.maxKey = 0;
+		batch.maxOutput = 0;
+		for (size_t i = 0;  i < batch.rows.size ();  ++ i)
+		{
+			uint64_t keyBytes = 0;
+			uint64_t outputBytes = 0;
+			batch.rows [i]->countProjection (_plan->_keys, keyBytes, outputBytes);
+			batch.note ((uint64_t) batch.rows [i]->accountedBytes (),
+					batch.rows [i]->isTsv () ? 1 : 0, keyBytes, outputBytes);
+		}
+	}
+} // SortIterator::spillPrefix
+
+void SortIterator::adoptResident (Batch & batch)
+{
+	if (batch.rows.empty ())
+		return;
+	sortRows (batch.rows);
+	_residentOrder = batch.order;
+	_residentRows = (uint64_t) batch.rows.size ();
+	_residentBytes = 0;
+	for (size_t i = 0;  i < batch.rows.size ();  ++ i)
+		_residentBytes += (uint64_t) batch.rows [i]->accountedBytes ();
+	_residentPointerBytes = batch.pointerBytes;
+	batch.pointerBytes = 0;
+	_residentHold.swap (batch.rows);
+	batch.forgetRows ();
+	// Drop spare pointer capacity. It is not live with the final stream,
+	// and leaving it charged makes one extra row look like it needs a run.
+	if (_residentHold.capacity () > _residentHold.size ())
+	{
+		// Charge the tight buffer before it exists. Reserving first records
+		// the overlap in the measured peak even when the charge does not fit.
+		uint64_t const tightBytes = (uint64_t) _residentHold.size ()
+				* (uint64_t) sizeof (Record *);
+		if (tightBytes < _residentPointerBytes  &&  charge (tightBytes))
+		{
+			std::vector<Record *> tight;
+			tight.reserve (_residentHold.size ());
+			uint64_t const grown = (uint64_t) tight.capacity ()
+					* (uint64_t) sizeof (Record *);
+			if (grown > tightBytes  &&  ! charge (grown - tightBytes))
+			{
+				releaseAccounted (tightBytes);
+			}
+			else
+			{
+				for (size_t i = 0;  i < _residentHold.size ();  ++ i)
+					tight.push_back (_residentHold [i]);
+				_residentHold.swap (tight);
+				releaseAccounted (_residentPointerBytes);
+				_residentPointerBytes = (uint64_t) _residentHold.capacity ()
+						* (uint64_t) sizeof (Record *);
+				std::vector<Record *> dead;
+				tight.swap (dead);
+			}
+		}
+	}
+} // SortIterator::adoptResident
+
+void SortIterator::spillResidentPrefix (TempSpace & temps, size_t const count)
+{
+	if (count == 0  ||  _residentHold.empty ())
+		return;
+	Batch batch;
+	batch.rows.swap (_residentHold);
+	batch.pointerBytes = _residentPointerBytes;
+	_residentPointerBytes = 0;
+	batch.order = _residentOrder;
+	batch.recordBytes = _residentBytes;
+	spillPrefix (batch, temps, count);
+	if (batch.rows.empty ())
+	{
+		_residentRows = 0;
+		_residentBytes = 0;
+		releasePointerBuffer (batch);
+		return;
+	}
+	_residentHold.swap (batch.rows);
+	_residentPointerBytes = batch.pointerBytes;
+	_residentOrder = batch.order;
+	_residentBytes = batch.recordBytes;
+	_residentRows = (uint64_t) _residentHold.size ();
+} // SortIterator::spillResidentPrefix
+
 void SortIterator::spillBatch (Batch & batch, TempSpace & temps)
 {
 	if (batch.rows.empty ())
@@ -2275,10 +2756,15 @@ void SortIterator::spillBatch (Batch & batch, TempSpace & temps)
 		for (size_t i = 0;  i < batch.rows.size ();  ++ i)
 			writer->write (* batch.rows [i]);
 		writer->finish ();
-		_bytesWritten += writer->bytesWritten ();
+		uint64_t const serial = writer->bytesWritten ();
+		uint64_t const raw = writer->fwriteBytes ();
+		_bytesWritten += raw;
+		_fwriteBytes += raw;
+		_runDataWrite += serial;
 		delete writer;
 		writer = NULL;
 		releaseAccounted (writerCost ());
+		noteInitialRun ((uint64_t) batch.rows.size (), serial);
 	}
 	catch (...)
 	{
@@ -2294,7 +2780,9 @@ void SortIterator::spillBatch (Batch & batch, TempSpace & temps)
 	meta.fixedSize = fixed;
 	meta.columns = columns;
 	meta.tsv = tsv ? 1u : 0u;
+	uint64_t const manifestBefore = _bytesWritten;
 	appendManifest (temps, meta, _bytesWritten);
+	_manifestWrite += _bytesWritten - manifestBefore;
 	++ _initialRuns;
 
 	for (size_t i = 0;  i < batch.rows.size ();  ++ i)
@@ -2313,7 +2801,9 @@ uint64_t SortIterator::fanInFor (uint64_t const maxRecord) const
 	// cursor slot, one heap slot, and one manifest entry. The writer is a
 	// single extra buffer for an intermediate pass. These are the sizes
 	// later charged for real allocations, not a stand-in for them.
-	uint64_t const per = (uint64_t) sizeof (Cursor) + (uint64_t) sizeof (size_t)
+	// The tournament has up to two internal nodes per leaf once the leaf
+	// array is rounded up to a power of two, so reserve four ints.
+	uint64_t const per = (uint64_t) sizeof (Cursor) + 4u * (uint64_t) sizeof (int)
 			+ readerCost () + maxRecord + (uint64_t) sizeof (DiskRun);
 	// The run being advanced keeps its current record until the replacement
 	// has been charged, so one extra record is live during that handoff.
@@ -2344,8 +2834,8 @@ void SortIterator::mergeGroup (DiskRun const * const group, size_t const count,
 	uint64_t cursorCharge = (uint64_t) count * (uint64_t) sizeof (Cursor);
 	requireCharge (cursorCharge, kMergeProblem);
 	std::vector<Cursor> local;
-	std::vector<size_t> heap;
-	uint64_t heapCharge = 0;
+	Tournament tree;
+	uint64_t treeCharge = 0;
 	bool writerCharged = false;
 	RunWriter * writer = NULL;
 	try
@@ -2387,29 +2877,42 @@ void SortIterator::mergeGroup (DiskRun const * const group, size_t const count,
 			}
 		}
 
-		heapCharge = (uint64_t) count * (uint64_t) sizeof (size_t);
-		requireCharge (heapCharge, kMergeProblem);
-		heap.reserve (count);
-		if (heap.capacity () > count)
+		TournamentShape const shape = tournamentShape (count);
+		requireCharge (shape.bytes, kMergeProblem);
+		treeCharge = shape.bytes;
+		try
 		{
-			uint64_t const extra = (uint64_t) (heap.capacity () - count)
-					* (uint64_t) sizeof (size_t);
-			requireCharge (extra, kMergeProblem);
-			heapCharge += extra;
+			tree.prepare (shape.slots, shape.base);
 		}
+		catch (...)
+		{
+			releaseAccounted (treeCharge);
+			treeCharge = 0;
+			throw;
+		}
+		if (tree.capacityBytes () > treeCharge)
+		{
+			requireCharge (tree.capacityBytes () - treeCharge, kMergeProblem);
+			treeCharge = tree.capacityBytes ();
+		}
+		auto const play = [&] (int const left, int const right) -> int
+		{
+			if (left < 0)
+				return right;
+			if (right < 0)
+				return left;
+			Cursor & a = local [(size_t) left];
+			Cursor & b = local [(size_t) right];
+			int const cmp = compareRows (* a.row, * b.row);
+			if (cmp != 0)
+				return cmp < 0 ? left : right;
+			if (a.order != b.order)
+				return a.order < b.order ? left : right;
+			return left < right ? left : right;
+		};
 		for (size_t g = 0;  g < count;  ++ g)
-		{
-			if (local [g].row == NULL)
-				continue;
-			heap.push_back (g);
-			heapSiftUp (heap, heap.size () - 1,
-					[&] (size_t const left, size_t const right) -> bool {
-				int const cmp = compareRows (* local [left].row, * local [right].row);
-				if (cmp != 0)
-					return cmp < 0;
-				return local [left].order < local [right].order;
-			});
-		}
+			tree.setLeaf (g, local [g].row == NULL ? -1 : (int) g);
+		tree.rebuild (play);
 
 		requireCharge (writerCost (), kMergeProblem);
 		writerCharged = true;
@@ -2424,19 +2927,9 @@ void SortIterator::mergeGroup (DiskRun const * const group, size_t const count,
 			if (group [g].order < order)
 				order = group [g].order;
 
-		while ( ! heap.empty ())
+		while (tree.winner () >= 0)
 		{
-			size_t const best = heap [0];
-			heap [0] = heap.back ();
-			heap.pop_back ();
-			if ( ! heap.empty ())
-				heapSiftDown (heap, 0,
-						[&] (size_t const left, size_t const right) -> bool {
-					int const cmp = compareRows (* local [left].row, * local [right].row);
-					if (cmp != 0)
-						return cmp < 0;
-					return local [left].order < local [right].order;
-				});
+			size_t const best = (size_t) tree.winner ();
 			writer->write (* local [best].row);
 			++ writtenRows;
 			Record * const old = local [best].row;
@@ -2452,26 +2945,27 @@ void SortIterator::mergeGroup (DiskRun const * const group, size_t const count,
 				}
 				local [best].row = incoming;
 				local [best].rowBytes = bytes;
-				heap.push_back (best);
-				heapSiftUp (heap, heap.size () - 1,
-						[&] (size_t const left, size_t const right) -> bool {
-					int const cmp = compareRows (* local [left].row, * local [right].row);
-					if (cmp != 0)
-						return cmp < 0;
-					return local [left].order < local [right].order;
-				});
+				tree.setLeaf (best, (int) best);
 			}
 			else
 			{
 				local [best].row = NULL;
 				local [best].rowBytes = 0;
+				tree.setLeaf (best, -1);
 			}
+			tree.replay (best, play);
 			releaseAccounted (oldBytes);
 			delete old;
 		}
 
 		writer->finish ();
-		_bytesWritten += writer->bytesWritten ();
+		uint64_t const serial = writer->bytesWritten ();
+		uint64_t const raw = writer->fwriteBytes ();
+		_bytesWritten += raw;
+		_fwriteBytes += raw;
+		_runDataWrite += serial;
+		_intermediateOutRows += writtenRows;
+		_intermediateOutBytes += serial;
 		delete writer;
 		writer = NULL;
 		releaseAccounted (writerCost ());
@@ -2481,6 +2975,7 @@ void SortIterator::mergeGroup (DiskRun const * const group, size_t const count,
 		{
 			if (local [g].reader != NULL)
 			{
+				_runDataRead += local [g].reader->bytesRead ();
 				_bytesRead += local [g].reader->bytesRead ();
 				delete local [g].reader;
 				local [g].reader = NULL;
@@ -2493,12 +2988,9 @@ void SortIterator::mergeGroup (DiskRun const * const group, size_t const count,
 				local [g].row = NULL;
 			}
 		}
-		{
-			std::vector<size_t> trash;
-			heap.swap (trash);
-		}
-		releaseAccounted (heapCharge);
-		heapCharge = 0;
+		tree.clear ();
+		releaseAccounted (treeCharge);
+		treeCharge = 0;
 		{
 			std::vector<Cursor> trash;
 			local.swap (trash);
@@ -2513,9 +3005,22 @@ void SortIterator::mergeGroup (DiskRun const * const group, size_t const count,
 		produced.columns = group [0].columns;
 		produced.tsv = group [0].tsv;
 		for (size_t g = 0;  g < count;  ++ g)
+			_intermediateInRows += group [g].rows;
+		for (size_t g = 0;  g < count;  ++ g)
 		{
 			char oldPath [512];
 			formatRun (oldPath, sizeof oldPath, temps.directory (), group [g].seq);
+			FILE * const sized = fopen (oldPath, "rb");
+			if (sized != NULL)
+			{
+				if (fseek (sized, 0, SEEK_END) == 0)
+				{
+					long const bytes = ftell (sized);
+					if (bytes > 0)
+						_intermediateInBytes += (uint64_t) bytes;
+				}
+				fclose (sized);
+			}
 			if (unlink (oldPath) != 0)
 				throw PlanError ("cannot write run");
 		}
@@ -2535,17 +3040,17 @@ void SortIterator::mergeGroup (DiskRun const * const group, size_t const count,
 			}
 			if (local [g].reader != NULL)
 			{
+				_runDataRead += local [g].reader->bytesRead ();
 				_bytesRead += local [g].reader->bytesRead ();
 				delete local [g].reader;
 				local [g].reader = NULL;
 				releaseAccounted (readerCost ());
 			}
 		}
-		if (heapCharge != 0)
+		if (treeCharge != 0)
 		{
-			std::vector<size_t> trash;
-			heap.swap (trash);
-			releaseAccounted (heapCharge);
+			tree.clear ();
+			releaseAccounted (treeCharge);
 		}
 		if (cursorCharge != 0)
 		{
@@ -2557,72 +3062,334 @@ void SortIterator::mergeGroup (DiskRun const * const group, size_t const count,
 	}
 } // SortIterator::mergeGroup
 
+void SortIterator::armTree ()
+{
+	if (_external == NULL)
+		return;
+	size_t const leaves = _external->cursors.size ();
+	if (_external->treeBytes != 0)
+	{
+		_external->tree.clear ();
+		releaseAccounted (_external->treeBytes);
+		_external->treeBytes = 0;
+	}
+	if (leaves == 0)
+		return;
+	TournamentShape const shape = tournamentShape (leaves);
+	requireCharge (shape.bytes, kMergeProblem);
+	_external->treeBytes = shape.bytes;
+	try
+	{
+		_external->tree.prepare (shape.slots, shape.base);
+	}
+	catch (...)
+	{
+		releaseAccounted (_external->treeBytes);
+		_external->treeBytes = 0;
+		throw;
+	}
+	if (_external->tree.capacityBytes () > _external->treeBytes)
+	{
+		requireCharge (_external->tree.capacityBytes () - _external->treeBytes, kMergeProblem);
+		_external->treeBytes = _external->tree.capacityBytes ();
+	}
+	for (size_t i = 0;  i < leaves;  ++ i)
+		_external->tree.setLeaf (i, _external->cursors [i].row == NULL ? -1 : (int) i);
+	_external->tree.rebuild ([&] (int const left, int const right) -> int
+	{
+		if (left < 0)
+			return right;
+		if (right < 0)
+			return left;
+		Cursor & a = _external->cursors [(size_t) left];
+		Cursor & b = _external->cursors [(size_t) right];
+		int const cmp = compareRows (* a.row, * b.row);
+		if (cmp != 0)
+			return cmp < 0 ? left : right;
+		if (a.order != b.order)
+			return a.order < b.order ? left : right;
+		return left < right ? left : right;
+	});
+} // SortIterator::armTree
+
+// Disk runs the final stream can open. The resident leaf is already in
+// `accounted` and does not take a reader or a page. The final stream does
+// not reserve a writer. `giveBack` is resident bytes that a spill would free.
+static uint64_t diskFanIn (uint64_t const accounted, uint64_t const giveBack,
+		bool const residentLeaf, uint64_t const maxRecord, SortMode const mode)
+{
+	if (accounted > (uint64_t) MEMORY_SIZE)
+		return 0;
+	uint64_t room = (uint64_t) MEMORY_SIZE - accounted;
+	if (giveBack > (uint64_t) MEMORY_SIZE - room)
+		room = (uint64_t) MEMORY_SIZE;
+	else
+		room += giveBack;
+	uint64_t const distinctHold = (mode == DISTINCT) ? maxRecord : 0;
+	uint64_t const countHold = (mode == COUNT) ? maxRecord + maxRecord + 64 : 0;
+	// The loaded disk row, and the next one charged before it is released.
+	uint64_t fixed = maxRecord + maxRecord + distinctHold + countHold;
+	if (residentLeaf)
+	{
+		uint64_t const leaf = (uint64_t) sizeof (Cursor) + 4u * (uint64_t) sizeof (int);
+		if (fixed > ~(uint64_t) 0 - leaf)
+			return 0;
+		fixed += leaf;
+	}
+	uint64_t const per = (uint64_t) sizeof (Cursor) + 4u * (uint64_t) sizeof (int)
+			+ readerCost () + maxRecord + (uint64_t) sizeof (DiskRun);
+	if (per == 0  ||  room < fixed  ||  (room - fixed) < per)
+		return 0;
+	return (room - fixed) / per;
+} // diskFanIn
+
+// One pass. The window is bounded by the intermediate fan-in, not by the
+// number of runs. The result is a lower bound on rows rewritten to reduce
+// the run count by `excess`.
+uint64_t SortIterator::cheapestReduceRows (TempSpace const & temps, uint64_t const excess,
+		uint64_t const groupCap, uint64_t & readBytes)
+{
+	if (excess == 0  ||  groupCap < 2)
+		return 0;
+	uint64_t window = excess + 1;
+	if (window > groupCap)
+		window = groupCap;
+	if (window < 2)
+		window = 2;
+	uint64_t ringCharge = window * (uint64_t) sizeof (uint64_t);
+	requireCharge (ringCharge, kMergeProblem);
+	char path [512];
+	formatLeaf (path, sizeof path, temps.directory (), "manifest.bin");
+	ManifestFile in (path, false);
+	std::vector<uint64_t> ring;
+	ring.reserve ((size_t) window);
+	if (ring.capacity () > (size_t) window)
+	{
+		uint64_t const extra = (uint64_t) (ring.capacity () - (size_t) window)
+				* (uint64_t) sizeof (uint64_t);
+		requireCharge (extra, kMergeProblem);
+		ringCharge += extra;
+	}
+	ring.resize ((size_t) window, 0);
+	uint64_t best = ~(uint64_t) 0;
+	try
+	{
+	size_t at = 0;
+	size_t filled = 0;
+	uint64_t sum = 0;
+	DiskRun entry;
+	while (in.read (entry))
+	{
+		if (filled == (size_t) window)
+			sum -= ring [at];
+		else
+			++ filled;
+		ring [at] = entry.rows;
+		sum += entry.rows;
+		at = (at + 1) % (size_t) window;
+		if (filled == (size_t) window  &&  sum < best)
+			best = sum;
+	}
+	if (filled >= 2  &&  filled < (size_t) window  &&  sum < best)
+		best = sum;
+	readBytes += in.bytes ();
+	in.closeOk ();
+	}
+	catch (...)
+	{
+		releaseAccounted (ringCharge);
+		throw;
+	}
+	releaseAccounted (ringCharge);
+	ringCharge = 0;
+	if (best == ~(uint64_t) 0)
+		return 0;
+	uint64_t const step = window - 1;
+	uint64_t const groups = (excess + step - 1) / step;
+	if (groups != 0  &&  best > ~(uint64_t) 0 / groups)
+		return ~(uint64_t) 0;
+	return best * groups;
+} // cheapestReduceRows
+
 void SortIterator::mergeUntil (TempSpace & temps, uint64_t const maxRecord)
 {
 	uint64_t const limit = fanInFor (maxRecord);
-	_fanInLimit = limit;
+	bool const residentLeaf = ! _residentHold.empty ();
+	uint64_t const finalDisk = diskFanIn (_accounted, 0, residentLeaf, maxRecord,
+			_plan->_mode);
+	_fanInLimit = finalDisk;
+	if (limit > _intermediateFanIn)
+		_intermediateFanIn = limit;
+	uint64_t const manifestBefore = _bytesRead;
 	uint64_t live = countManifest (temps, _bytesRead);
-	if (live >= 2  &&  limit < 2)
+	_manifestRead += _bytesRead - manifestBefore;
+	if (live >= 2  &&  live > finalDisk  &&  limit < 2)
 		throw PlanError (kMergeProblem);
-	if (live <= 1)
-	{
-		uint64_t const distinctHold = (_plan->_mode == DISTINCT) ? maxRecord : 0;
-		uint64_t const countHold = (_plan->_mode == COUNT) ? maxRecord + maxRecord + 64 : 0;
-		uint64_t const need = (uint64_t) sizeof (SortExternal) + readerCost ()
-				+ maxRecord + maxRecord + distinctHold + countHold + (uint64_t) sizeof (Cursor)
-				+ (uint64_t) sizeof (size_t) + (uint64_t) sizeof (DiskRun);
-		if (live == 1  &&  ! fitsAt (_accounted, need))
-			throw PlanError (kMergeProblem);
-	}
+	if (live == 1  &&  finalDisk < 1)
+		throw PlanError (kMergeProblem);
 
-	while (limit >= 2  &&  live > limit)
+	while (limit >= 2  &&  live >= 2  &&  live > finalDisk)
 	{
 		uint64_t const before = live;
 		char manifest [512];
 		char tmp [512];
 		formatLeaf (manifest, sizeof manifest, temps.directory (), "manifest.bin");
 		formatLeaf (tmp, sizeof tmp, temps.directory (), "manifest.tmp");
+		uint64_t const excess = live - finalDisk;
+		// Intermediate fan-in includes a writer. Final fan-in does not.
+		// Touch only enough adjacent runs to remove the excess. One group
+		// merges the cheapest window. Several groups share one pass and are
+		// not a full-size tile that rewrites runs the excess does not need.
+		// The search ring is at most two fan-ins. A longer span stays on the
+		// tail so a large prefix is not rewritten every round.
+		uint64_t groups = (excess + limit - 2) / (limit - 1);
+		uint64_t maxGroups = live / 2;
+		if (maxGroups == 0)
+			maxGroups = 1;
+		if (groups > maxGroups)
+			groups = maxGroups;
+		if (groups == 0)
+			groups = 1;
+		uint64_t want = excess;
+		uint64_t reduceRoom = groups * (limit - 1);
+		if (want > reduceRoom)
+			want = reduceRoom;
+		uint64_t touched = want + groups;
+		if (touched > live)
+			touched = live;
+		while (groups > 1  &&  touched < (groups - 1) * limit + 2)
+		{
+			-- groups;
+			want = excess;
+			reduceRoom = groups * (limit - 1);
+			if (want > reduceRoom)
+				want = reduceRoom;
+			touched = want + groups;
+			if (touched > live)
+				touched = live;
+		}
+		uint64_t chunk = limit;
+		if (groups == 1  ||  chunk > touched)
+			chunk = touched;
+		if (chunk < 2)
+			chunk = 2;
+		bool const seek = touched <= limit * 2;
+		uint64_t start = live - touched;
+		if (seek)
+		{
+			uint64_t ringCharge = touched * (uint64_t) sizeof (uint64_t);
+			requireCharge (ringCharge, kMergeProblem);
+			try
+			{
+				std::vector<uint64_t> ring;
+				ring.reserve ((size_t) touched);
+				if (ring.capacity () > (size_t) touched)
+				{
+					uint64_t const extra = (uint64_t)
+							(ring.capacity () - (size_t) touched)
+							* (uint64_t) sizeof (uint64_t);
+					requireCharge (extra, kMergeProblem);
+					ringCharge += extra;
+				}
+				ring.resize ((size_t) touched);
+				uint64_t const scanBefore = _bytesRead;
+				ManifestFile scan (manifest, false);
+				DiskRun looked;
+				uint64_t sum = 0;
+				uint64_t index = 0;
+				uint64_t bestSum = ~(uint64_t) 0;
+				while (scan.read (looked))
+				{
+					if (index >= touched)
+						sum -= ring [(size_t) (index % touched)];
+					ring [(size_t) (index % touched)] = looked.rows;
+					sum += looked.rows;
+					if (index + 1 >= touched  &&  sum < bestSum)
+					{
+						bestSum = sum;
+						start = index + 1 - touched;
+					}
+					++ index;
+				}
+				_bytesRead += scan.bytes ();
+				_manifestRead += _bytesRead - scanBefore;
+				scan.closeOk ();
+			}
+			catch (...)
+			{
+				releaseAccounted (ringCharge);
+				throw;
+			}
+			releaseAccounted (ringCharge);
+		}
 		bool merged = false;
-		uint64_t groupCharge = (uint64_t) limit * (uint64_t) sizeof (DiskRun);
+		uint64_t groupCharge = chunk * (uint64_t) sizeof (DiskRun);
 		requireCharge (groupCharge, kMergeProblem);
 		try
 		{
-			std::vector<DiskRun> group;
-			group.reserve ((size_t) limit);
-			if (group.capacity () > (size_t) limit)
+			std::vector<DiskRun> window;
+			window.reserve ((size_t) chunk);
+			if (window.capacity () > (size_t) chunk)
 			{
-				uint64_t const extra = (uint64_t) (group.capacity () - (size_t) limit)
+				uint64_t const extra = (uint64_t)
+						(window.capacity () - (size_t) chunk)
 						* (uint64_t) sizeof (DiskRun);
 				requireCharge (extra, kMergeProblem);
 				groupCharge += extra;
 			}
 			ManifestFile in (manifest, false);
 			ManifestFile out (tmp, true);
+			uint64_t index = 0;
+			uint64_t const span = touched;
+			uint64_t target = chunk;
+			if (target > span)
+				target = span;
 			DiskRun entry;
 			while (in.read (entry))
 			{
-				group.push_back (entry);
-				if (group.size () == (size_t) limit)
+				bool const selected = index >= start  &&  index < start + span;
+				if (selected)
 				{
-					DiskRun produced;
-					mergeGroup (& group [0], group.size (), temps, produced);
-					out.write (produced);
-					group.clear ();
-					merged = true;
+					window.push_back (entry);
+					bool const atEnd = index + 1 == start + span;
+					if (window.size () == (size_t) target  ||  atEnd)
+					{
+						if (window.size () >= 2)
+						{
+							DiskRun produced;
+							mergeGroup (& window [0], window.size (), temps,
+									produced);
+							out.write (produced);
+							merged = true;
+						}
+						else
+							out.write (window [0]);
+						window.clear ();
+						uint64_t const consumed = index + 1 - start;
+						uint64_t const left = span - consumed;
+						target = chunk < left ? chunk : left;
+					}
 				}
+				else
+					out.write (entry);
+				++ index;
 			}
-			for (size_t i = 0;  i < group.size ();  ++ i)
-				out.write (group [i]);
+			for (size_t i = 0;  i < window.size ();  ++ i)
+				out.write (window [i]);
+			_manifestRead += in.bytes ();
 			_bytesRead += in.bytes ();
+			_manifestWrite += out.bytes ();
 			_bytesWritten += out.bytes ();
 			out.closeOk ();
 			in.closeOk ();
 			{
 				std::vector<DiskRun> trash;
-				group.swap (trash);
+				window.swap (trash);
 			}
 			releaseAccounted (groupCharge);
 			groupCharge = 0;
+			if ( ! merged)
+				throw PlanError ("cannot write run");
 		}
 		catch (...)
 		{
@@ -2634,16 +3401,21 @@ void SortIterator::mergeUntil (TempSpace & temps, uint64_t const maxRecord)
 			throw PlanError ("cannot write run");
 		if (merged)
 			++ _mergeRounds;
+		uint64_t const recountBefore = _bytesRead;
 		live = countManifest (temps, _bytesRead);
+		_manifestRead += _bytesRead - recountBefore;
 		if (live >= before)
 			throw PlanError ("cannot write run");
 	}
 	streamRuns (temps, maxRecord);
 } // SortIterator::mergeUntil
 
+
 void SortIterator::streamRuns (TempSpace & temps, uint64_t const maxRecord)
 {
+	uint64_t const streamBefore = _bytesRead;
 	uint64_t const n = countManifest (temps, _bytesRead);
+	_manifestRead += _bytesRead - streamBefore;
 	uint64_t runCharge = (uint64_t) n * (uint64_t) sizeof (DiskRun);
 	if (n > 0)
 		requireCharge (runCharge, kMergeProblem);
@@ -2679,14 +3451,6 @@ void SortIterator::streamRuns (TempSpace & temps, uint64_t const maxRecord)
 		throw;
 	}
 
-	if ((uint64_t) runs.size () > _fanIn)
-		_fanIn = (uint64_t) runs.size ();
-	if (runs.size () >= 2)
-	{
-		_countingMerge = true;
-		++ _mergeRounds;
-	}
-
 	requireCharge ((uint64_t) sizeof (SortExternal), kMergeProblem);
 	try
 	{
@@ -2701,18 +3465,24 @@ void SortIterator::streamRuns (TempSpace & temps, uint64_t const maxRecord)
 
 	try
 	{
-		if ( ! runs.empty ())
+		size_t const leaves = runs.size ()
+				+ (_residentHold.empty () ? 0u : 1u);
+		if (leaves > 0)
 		{
-			uint64_t const cursorCharge = (uint64_t) runs.capacity ()
-					* (uint64_t) sizeof (Cursor);
-			// Reserve first so the charged size is the buffer that exists.
-			_external->cursors.reserve (runs.size ());
-			requireCharge ((uint64_t) _external->cursors.capacity ()
-					* (uint64_t) sizeof (Cursor), kMergeProblem);
+			// One buffer for the disk cursors and the resident leaf.
+			// Growing a second time would hold both buffers at once.
+			uint64_t cursorCharge = (uint64_t) leaves * (uint64_t) sizeof (Cursor);
+			requireCharge (cursorCharge, kMergeProblem);
+			_external->cursors.reserve (leaves);
+			if (_external->cursors.capacity () > leaves)
+			{
+				uint64_t const extra = (uint64_t)
+						(_external->cursors.capacity () - leaves)
+						* (uint64_t) sizeof (Cursor);
+				requireCharge (extra, kMergeProblem);
+				cursorCharge += extra;
+			}
 			_external->cursors.resize (runs.size ());
-			_external->heap.reserve (runs.size ());
-			requireCharge ((uint64_t) _external->heap.capacity ()
-					* (uint64_t) sizeof (size_t), kMergeProblem);
 			(void) cursorCharge;
 
 			for (size_t i = 0;  i < runs.size ();  ++ i)
@@ -2741,19 +3511,32 @@ void SortIterator::streamRuns (TempSpace & temps, uint64_t const maxRecord)
 						_external->cursors [i].row = NULL;
 						throw PlanError (kMergeProblem);
 					}
-					_external->heap.push_back (i);
-					heapSiftUp (_external->heap, _external->heap.size () - 1,
-							[&] (size_t const left, size_t const right) -> bool {
-						int const cmp = compareRows (* _external->cursors [left].row,
-								* _external->cursors [right].row);
-						if (cmp != 0)
-							return cmp < 0;
-						return _external->cursors [left].order
-								< _external->cursors [right].order;
-					});
 				}
 			}
 		}
+		if ( ! _residentHold.empty ())
+		{
+			size_t const at = _external->cursors.size ();
+			_external->cursors.resize (at + 1);
+			_external->resident.swap (_residentHold);
+			_external->residentPos = 0;
+			Cursor & resident = _external->cursors [at];
+			resident.resident = true;
+			resident.order = _residentOrder;
+			resident.row = _external->resident [0];
+			_external->resident [0] = NULL;
+			_external->residentPos = 1;
+			resident.rowBytes = resident.row->accountedBytes ();
+		}
+		if ((uint64_t) _external->cursors.size () > _fanIn)
+			_fanIn = (uint64_t) _external->cursors.size ();
+		if (_external->cursors.size () >= 2)
+		{
+			_countingMerge = true;
+			++ _mergeRounds;
+		}
+		if ( ! _external->cursors.empty ())
+			armTree ();
 		{
 			std::vector<DiskRun> trash;
 			runs.swap (trash);
@@ -2901,7 +3684,7 @@ void SortIterator::build ()
 					}
 					// NeedRoom only means the size was not learned yet.
 					// Ask again with the in-memory room before writing a run.
-					if (spillable  &&  noRuns  &&  retryWider)
+					if (spillable  &&  noRuns  &&  retryWider  &&  batch.rows.empty ())
 					{
 						spillable = false;
 						continue;
@@ -2922,9 +3705,21 @@ void SortIterator::build ()
 						spillable = false;
 						continue;
 					}
-					if (spillFits (batch))
 					{
-						spillBatch (batch, temps);
+						size_t chunk = spillChunk (batch, peek.bytes, manifestRuns);
+						size_t const fit = spillablePrefix (batch);
+						if (fit == 0)
+						{
+							if (noRuns  &&  memFits)
+							{
+								spillable = false;
+								continue;
+							}
+							throw PlanError (kSpillProblem);
+						}
+						if (chunk > fit)
+							chunk = fit;
+						spillPrefix (batch, temps, chunk);
 						++ manifestRuns;
 						spillable = true;
 						continue;
@@ -2942,6 +3737,8 @@ void SortIterator::build ()
 				{
 					ChildPhase const nextPhase (2);
 					pending = input.get ()->next ();
+					if (pending != NULL  &&  cs764_adopt_record != NULL)
+						cs764_adopt_record (pending);
 					(void) nextPhase;
 				}
 				if (pending == NULL)
@@ -3032,7 +3829,12 @@ void SortIterator::build ()
 				pending->countProjection (_plan->_keys, recordKey, recordOutput);
 				recordProjected = true;
 			}
-			if (spillable  &&  canAdd (batch, _accounted, true, pendingBytes,
+			// Once a run exists, leave room for the next disk row to be
+			// charged before the current one is released.
+			bool const handoffRoom = manifestRuns == 0
+					||  fitsAt (_accounted, pendingBytes + pendingBytes);
+			if (spillable  &&  handoffRoom
+					&&  canAdd (batch, _accounted, true, pendingBytes,
 					recordProjected, recordKey, recordOutput))
 			{
 				commitRow (batch, pending, seen);
@@ -3040,11 +3842,18 @@ void SortIterator::build ()
 				pendingCharged = false;
 				continue;
 			}
-			if (spillable  &&  spillFits (batch))
+			if (spillable)
 			{
-				spillBatch (batch, temps);
-				++ manifestRuns;
-				continue;
+				size_t chunk = spillChunk (batch, pendingBytes, manifestRuns);
+				size_t const fit = spillablePrefix (batch);
+				if (fit > 0)
+				{
+					if (chunk > fit)
+						chunk = fit;
+					spillPrefix (batch, temps, chunk);
+					++ manifestRuns;
+					continue;
+				}
 			}
 			if ( ! spillable  &&  canAdd (batch, _accounted, false, pendingBytes,
 					recordProjected, recordKey, recordOutput))
@@ -3114,6 +3923,10 @@ void SortIterator::build ()
 		_rows.swap (batch.rows);
 		batch.pointerBytes = 0;
 		batch.recordBytes = 0;
+		_residentRows = (uint64_t) _rows.size ();
+		_residentBytes = 0;
+		for (size_t i = 0;  i < _rows.size ();  ++ i)
+			_residentBytes += (uint64_t) _rows [i]->accountedBytes ();
 		_consumed = (RowCount) _rows.size ();
 		if (_plan->_mode != DISTINCT  &&  _plan->_mode != COUNT)
 			_output = _consumed;
@@ -3128,13 +3941,55 @@ void SortIterator::build ()
 	}
 
 	if ( ! batch.rows.empty ())
-	{
-		if ( ! spillFits (batch))
-			throw PlanError (kSpillProblem);
-		spillBatch (batch, temps);
-		++ manifestRuns;
-	}
+		adoptResident (batch);
 	releasePointerBuffer (batch);
+	if ( ! _residentHold.empty ()  &&  manifestRuns > 0)
+	{
+		// Largest tail that still lets the final stream open every run.
+		// Spilling the prefix adds one run, so the fan-in has to cover it.
+		// The tail may be empty when that is cheaper than another merge.
+		size_t best = _residentHold.size () + 1;
+		for (size_t keep = _residentHold.size ();  ;  -- keep)
+		{
+			uint64_t freed = 0;
+			for (size_t i = 0;  i < _residentHold.size () - keep;  ++ i)
+				freed += (uint64_t) _residentHold [i]->accountedBytes ();
+			if (freed > _accounted)
+				break;
+			uint64_t const runsAfter = manifestRuns
+					+ (keep < _residentHold.size () ? 1u : 0u);
+			uint64_t const fan = diskFanIn (_accounted - freed, 0, keep > 0,
+					maxRecord, _plan->_mode);
+			if (fan >= runsAfter)
+			{
+				best = keep;
+				break;
+			}
+			if (keep == 0)
+				break;
+		}
+		// No tail can open every run in one pass. Spill the resident so the
+		// intermediate merge has room for a writer and two readers.
+		if (best > _residentHold.size ())
+			best = 0;
+		if (best < _residentHold.size ())
+		{
+			size_t const spill = _residentHold.size () - best;
+			uint64_t const inter = fanInFor (maxRecord);
+			uint64_t keepRewrite = 0;
+			if (inter >= 2  &&  manifestRuns >= 2)
+			{
+				uint64_t const scanBefore = _bytesRead;
+				keepRewrite = cheapestReduceRows (temps,
+						manifestRuns > 1 ? manifestRuns - 1 : 1, inter, _bytesRead);
+				_manifestRead += _bytesRead - scanBefore;
+			}
+			_choiceKeepRows = keepRewrite;
+			_choiceSpillRows = (uint64_t) spill;
+			spillResidentPrefix (temps, spill);
+			++ manifestRuns;
+		}
+	}
 	mergeUntil (temps, maxRecord);
 	_consumed = (RowCount) seen;
 	if (_plan->_mode != DISTINCT  &&  _plan->_mode != COUNT)

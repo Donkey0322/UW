@@ -114,8 +114,30 @@ public:
 	// Most runs opened together. fanInLimit is the maximum the budget allows.
 	uint64_t fanIn () const { return _fanIn; }
 	uint64_t fanInLimit () const { return _fanInLimit; }
+	// Intermediate passes reserve a writer. The final stream does not.
+	uint64_t intermediateFanIn () const { return _intermediateFanIn; }
 	uint64_t tempBytesWritten () const { return _bytesWritten; }
+	uint64_t serializedRunBytes () const { return _runDataWrite; }
+	uint64_t choiceSpillRows () const { return _choiceSpillRows; }
+	uint64_t choiceKeepRows () const { return _choiceKeepRows; }
 	uint64_t tempBytesRead () const { return _bytesRead; }
+	uint64_t residentRows () const { return _residentRows; }
+	uint64_t residentBytes () const { return _residentBytes; }
+	uint64_t initialDiskRows () const { return _initialDiskRows; }
+	uint64_t initialDiskBytes () const { return _initialDiskBytes; }
+	uint64_t initialMinRows () const { return _initialMinRows; }
+	uint64_t initialMaxRows () const { return _initialMaxRows; }
+	uint64_t initialMinBytes () const { return _initialMinBytes; }
+	uint64_t initialMaxBytes () const { return _initialMaxBytes; }
+	uint64_t intermediateInRows () const { return _intermediateInRows; }
+	uint64_t intermediateInBytes () const { return _intermediateInBytes; }
+	uint64_t intermediateOutRows () const { return _intermediateOutRows; }
+	uint64_t intermediateOutBytes () const { return _intermediateOutBytes; }
+	uint64_t finalReadBytes () const { return _finalReadBytes; }
+	uint64_t manifestBytesWritten () const { return _manifestWrite; }
+	uint64_t manifestBytesRead () const { return _manifestRead; }
+	uint64_t runDataBytesWritten () const { return _runDataWrite; }
+	uint64_t runDataBytesRead () const { return _runDataRead; }
 	uint64_t peakAccountedBytes () const { return _peakAccounted; }
 	uint64_t memoryBudget () const;
 	// accountedBytes() calls during build(), which is the load. Output is
@@ -126,7 +148,7 @@ public:
 private:
 	struct SortExternal;
 
-	void sortRows (std::vector<Record *> & rows);
+	void sortRows (std::vector<Record *> & rows, size_t const limit = ~(size_t) 0);
 	void applyDefect ();
 	// Test defects edit the in-memory vector. A spilled run has no such
 	// vector, so the streamed rows are pulled back only when a defect is set.
@@ -165,15 +187,25 @@ private:
 	// they do not, or when the source cannot measure them.
 	bool unreadFits (Batch const & batch, Iterator * const source);
 	bool spillFits (Batch const & batch) const;
+	size_t spillablePrefix (Batch const & batch) const;
 	// Heap bytes the first spill will add for the temporary directory path.
 	// Zero after that string has been created and charged.
 	uint64_t directoryReserve () const;
 	void commitRow (Batch & batch, Record * const row, uint64_t & seen);
 	void spillBatch (Batch & batch, TempSpace & temps);
+	size_t spillChunk (Batch const & batch, uint64_t const incoming,
+			uint64_t const openRuns) const;
+	void spillPrefix (Batch & batch, TempSpace & temps, size_t const count);
+	void adoptResident (Batch & batch);
+	void noteInitialRun (uint64_t const rows, uint64_t const bytes);
+	void spillResidentPrefix (TempSpace & temps, size_t const count);
 	void releasePointerBuffer (Batch & batch);
 	void noteDirectory (TempSpace const & temps);
 	uint64_t fanInFor (uint64_t const maxRecord) const;
+	uint64_t cheapestReduceRows (TempSpace const & temps, uint64_t const excess,
+			uint64_t const groupCap, uint64_t & readBytes);
 	void mergeUntil (TempSpace & temps, uint64_t const maxRecord);
+	void armTree ();
 	void mergeGroup (DiskRun const * const group, size_t const count,
 			TempSpace & temps, DiskRun & produced);
 	void streamRuns (TempSpace & temps, uint64_t const maxRecord);
@@ -222,8 +254,29 @@ private:
 	uint64_t _mergeRounds;
 	uint64_t _fanIn;
 	uint64_t _fanInLimit;
+	uint64_t _intermediateFanIn;
 	uint64_t _bytesWritten;
+	uint64_t _fwriteBytes;
 	uint64_t _bytesRead;
+	uint64_t _choiceSpillRows;
+	uint64_t _choiceKeepRows;
+	uint64_t _residentRows;
+	uint64_t _residentBytes;
+	uint64_t _initialDiskRows;
+	uint64_t _initialDiskBytes;
+	uint64_t _initialMinRows;
+	uint64_t _initialMaxRows;
+	uint64_t _initialMinBytes;
+	uint64_t _initialMaxBytes;
+	uint64_t _intermediateInRows;
+	uint64_t _intermediateInBytes;
+	uint64_t _intermediateOutRows;
+	uint64_t _intermediateOutBytes;
+	uint64_t _finalReadBytes;
+	uint64_t _manifestRead;
+	uint64_t _manifestWrite;
+	uint64_t _runDataRead;
+	uint64_t _runDataWrite;
 	uint64_t _distinctComparisons;
 	uint64_t _removed;
 	uint64_t _holdBytes;
@@ -244,6 +297,9 @@ private:
 	bool _dirNoted;
 	bool _countingMerge;
 	std::vector<Record *> _rows;
+	std::vector<Record *> _residentHold;
+	uint64_t _residentOrder;
+	uint64_t _residentPointerBytes;
 	WitnessRun * _inputSummary;
 	SortExternal * _external;
 	CountObserve _obs;

@@ -34,9 +34,13 @@ class FilterIterator : public Iterator, public FilterCheck
 public:
 	FilterIterator (FilterPlan const * const plan, Iterator * const input);
 	~FilterIterator ();
+	void * operator new (size_t const bytes);
+	void operator delete (void * const pointer) noexcept;
 	Record * next ();
-	// Unknown until this filter has actually reached EOF, then Eof.
-	// The next child row may be rejected, so the child's peek is not forwarded.
+	// Known is one passing row already pulled, never the next child row.
+	// Each child row is sized against room before it is read. A later
+	// passing row is not pulled just because an earlier rejected row fit.
+	// A child peek that is not a safe bound stays Unknown or NeedRoom.
 	InputPeek peekNext (uint64_t const room);
 	static int liveCount () { return _live; }
 	uint64_t childReads () const { return _reads; }
@@ -62,6 +66,7 @@ private:
 	Record * _repeat;
 	Record * _holdLast;
 	Record * _holdSwap;
+	Record * _ready;
 	WitnessRun _raw;
 	WitnessRun _expected;
 	static int _live;

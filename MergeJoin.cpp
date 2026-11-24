@@ -287,6 +287,8 @@ MergeJoinIterator::MergeJoinIterator (MergeJoinPlan const * const plan,
 	TRACE (false);
 	_queued [0] = NULL;
 	_queued [1] = NULL;
+	_outputHold = NULL;
+	_replayHold = NULL;
 	_filePath [0] = '\0';
 	_ownChildren = true;
 	if (_plan->_setOperation)
@@ -305,6 +307,8 @@ MergeJoinIterator::~MergeJoinIterator ()
 	dropRecord (_crossRight);
 	dropRecord (_queued [0]);
 	dropRecord (_queued [1]);
+	dropRecord (_outputHold);
+	dropRecord (_replayHold);
 	for (size_t i = 0;  i < _group.size ();  ++ i)
 		dropRecord (_group [i]);
 	_group.clear ();
@@ -1594,6 +1598,8 @@ void MergeJoinIterator::closeGroup ()
 	}
 	_spilling = false;
 	_index = 0;
+	dropRecord (_replayHold);
+	_replayHold = NULL;
 } // MergeJoinIterator::closeGroup
 
 Record * MergeJoinIterator::concat (Record const & left, Record const & right,
@@ -1742,21 +1748,30 @@ Record * MergeJoinIterator::emitOne ()
 		}
 		else
 		{
-			mark ();
-			right = _reader->next ();
-			mark ();
-			if (right == NULL)
-				return NULL;
-			try
+			if (_replayHold != NULL)
 			{
-				charge ((uint64_t) right->accountedBytes ());
+				right = _replayHold;
+				_replayHold = NULL;
+				owned.arm (this, right);
 			}
-			catch (...)
+			else
 			{
-				delete right;
-				throw;
+				mark ();
+				right = _reader->next ();
+				mark ();
+				if (right == NULL)
+					return NULL;
+				try
+				{
+					charge ((uint64_t) right->accountedBytes ());
+				}
+				catch (...)
+				{
+					delete right;
+					throw;
+				}
+				owned.arm (this, right);
 			}
-			owned.arm (this, right);
 		}
 
 		if ( ! reducerMatch (* _leftRow, * right))
@@ -2915,9 +2930,200 @@ Record * MergeJoinIterator::pumpSet ()
 	}
 } // MergeJoinIterator::pumpSet
 
+bool MergeJoinIterator::pullReplay ()
+{
+	if (_replayHold != NULL)
+		return true;
+	if (_reader == NULL  ||  _reader->remaining () == 0)
+		return false;
+	mark ();
+	Record * row = _reader->next ();
+	if (row == NULL)
+		return false;
+	try
+	{
+		charge ((uint64_t) row->accountedBytes ());
+	}
+	catch (...)
+	{
+		delete row;
+		throw;
+	}
+	_replayHold = row;
+	return true;
+} // MergeJoinIterator::pullReplay
+
+int MergeJoinIterator::forecastConcat (uint64_t & bytes)
+{
+	// Faults, set operations, and existence joins do not have a concatenated
+	// size here. The caller reports Unknown and does not build that output.
+	if (cs764_join_fault != 0  ||  _plan->_setOperation  ||  isExistence ())
+		return -1;
+	if (_repeatOut != NULL)
+	{
+		bytes = (uint64_t) _repeatOut->accountedBytes ();
+		return 1;
+	}
+	if (_queuedPos < _queuedCount  &&  _queued [_queuedPos] != NULL)
+	{
+		bytes = (uint64_t) _queued [_queuedPos]->accountedBytes ();
+		return 1;
+	}
+	for (int guard = 0;  guard < 1000000;  ++ guard)
+	{
+		if (_done)
+			return 0;
+		if (_emitting)
+		{
+			// A spill inside advanceLeft clears the vector and rewinds the
+			// reader. Judge that mode again. A second advanceLeft would
+			// skip the left row whose pairs have not been emitted.
+			if (_spilling)
+			{
+				if (pullReplay ()  &&  _leftRow != NULL)
+				{
+					if ( ! reducerMatch (* _leftRow, * _replayHold))
+					{
+						dropRecord (_replayHold);
+						_replayHold = NULL;
+						continue;
+					}
+					bytes = outputBytesFor (* _leftRow, * _replayHold);
+					return bytes == ~(uint64_t) 0 ? -1 : 1;
+				}
+				if (advanceLeft ())
+					continue;
+				closeGroup ();
+				_skipGroup = false;
+				_emitting = false;
+				continue;
+			}
+			while (_index < _group.size ()  &&  _group [_index] == NULL)
+				++ _index;
+			if (_index < _group.size ()  &&  _leftRow != NULL)
+			{
+				bytes = outputBytesFor (* _leftRow, * _group [_index]);
+				return bytes == ~(uint64_t) 0 ? -1 : 1;
+			}
+			if (advanceLeft ())
+				continue;
+			closeGroup ();
+			_skipGroup = false;
+			_emitting = false;
+			continue;
+		}
+		advancePending ();
+		ensureLeft ();
+		ensureRight ();
+		if (_leftRow == NULL  &&  _rightRow == NULL)
+			return 0;
+		if (_leftRow != NULL  &&  _rightRow != NULL)
+		{
+			int const cmp = compareJoin (* _leftRow, * _rightRow, false);
+			bool const nullKey = keyNull (* _leftRow, _plan->_leftKeys)
+					||  keyNull (* _rightRow, _plan->_rightKeys);
+			if (cmp == 0  &&  ! nullKey)
+			{
+				bytes = outputBytesFor (* _leftRow, * _rightRow);
+				return bytes == ~(uint64_t) 0 ? -1 : 1;
+			}
+			if (cmp < 0  ||  cmp == 0)
+			{
+				if ( ! keepUnmatchedLeft ())
+				{
+					dropLeft ();
+					continue;
+				}
+				bytes = nullPadBytes (* _leftRow, true);
+				return bytes == ~(uint64_t) 0 ? -1 : 1;
+			}
+			if ( ! keepUnmatchedRight ())
+			{
+				dropRight ();
+				continue;
+			}
+			bytes = nullPadBytes (* _rightRow, false);
+			return bytes == ~(uint64_t) 0 ? -1 : 1;
+		}
+		if (_leftRow != NULL)
+		{
+			if ( ! keepUnmatchedLeft ())
+			{
+				dropLeft ();
+				continue;
+			}
+			bytes = nullPadBytes (* _leftRow, true);
+			return bytes == ~(uint64_t) 0 ? -1 : 1;
+		}
+		if (_rightRow != NULL)
+		{
+			if ( ! keepUnmatchedRight ())
+			{
+				dropRight ();
+				continue;
+			}
+			bytes = nullPadBytes (* _rightRow, false);
+			return bytes == ~(uint64_t) 0 ? -1 : 1;
+		}
+	}
+	return -1;
+} // MergeJoinIterator::forecastConcat
+
+InputPeek MergeJoinIterator::peekNext (uint64_t const room)
+{
+	if (_failed)
+		throw PlanError ("join failed");
+	if (_outputHold != NULL)
+	{
+		uint64_t const bytes = (uint64_t) _outputHold->accountedBytes ();
+		if (bytes > room)
+			return InputPeek::needRoom ();
+		return InputPeek::known (bytes);
+	}
+	if (_done)
+		return InputPeek::eof ();
+	if (room == 0)
+		return InputPeek::needRoom ();
+	uint64_t bound = 0;
+	int const forecast = forecastConcat (bound);
+	// No room is large enough to justify building an unsized output.
+	if (forecast < 0)
+		return InputPeek::unknown ();
+	if (forecast == 0)
+		return InputPeek::eof ();
+	// The concatenated row is not allocated until it fits. A known upper
+	// bound may be larger than room; that report does not retain the row.
+	if (bound > room)
+		return InputPeek::needRoom ();
+	Record * const row = next ();
+	if (row == NULL)
+		return InputPeek::eof ();
+	uint64_t const bytes = (uint64_t) row->accountedBytes ();
+	try
+	{
+		charge (bytes);
+	}
+	catch (...)
+	{
+		delete row;
+		throw;
+	}
+	_outputHold = row;
+	if (bytes > room)
+		return InputPeek::needRoom ();
+	return InputPeek::known (bytes);
+} // MergeJoinIterator::peekNext
+
 Record * MergeJoinIterator::next ()
 {
 	TRACE (false);
+	if (_outputHold != NULL)
+	{
+		Record * const held = _outputHold;
+		_outputHold = NULL;
+		release ((uint64_t) held->accountedBytes ());
+		return held;
+	}
 	if (_done)
 		return NULL;
 	if (_failed)

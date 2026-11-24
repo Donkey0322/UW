@@ -109,7 +109,7 @@ uint64_t RunReader::bufferBytes ()
 
 RunWriter::RunWriter (char const * const path, bool const tsv,
 		uint32_t const fixedSize, uint32_t const columns)
-	: _file (NULL), _buffer (NULL), _bytes (0), _rows (0),
+	: _file (NULL), _buffer (NULL), _bytes (0), _fwrite (0), _rows (0),
 	  _tsv (tsv), _fixedSize (fixedSize), _columns (columns), _finished (false)
 {
 	if (path == NULL  ||  path [0] == '\0')
@@ -205,8 +205,10 @@ void RunWriter::finish ()
 		writeError ();
 	if (fseek (_file, 24, SEEK_SET) != 0)
 		writeError ();
+	_fwrite = _bytes;
 	uint64_t ignored = 0;
 	putU64 (_file, _rows, ignored);
+	_fwrite += 8;
 	if (fflush (_file) != 0)
 		writeError ();
 	if (fclose (_file) != 0)

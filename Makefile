@@ -131,6 +131,11 @@ test : Test.exe IteratorTest.exe Query.exe $(SPILL128) $(SPILL800)
 	python3 tests/test_in_memory_sort.py "$(CURDIR)/Test.exe" || status=$$?; \
 	python3 tests/test_tsv_sort.py "$(CURDIR)/Test.exe" || status=$$?; \
 	python3 tests/test_external_sort.py --flags="$(CPPFLAGS)" || status=$$?; \
+	python3 tests/test_graceful.py --flags="$(CPPFLAGS)" || status=$$?; \
+	python3 tests/test_peek_bound.py --flags="$(CPPFLAGS)" || status=$$?; \
+	python3 tests/test_join_forecast.py --flags="$(CPPFLAGS)" || status=$$?; \
+	python3 tests/test_alloc_owner.py --flags="$(CPPFLAGS)" || status=$$?; \
+	python3 tests/test_collect_parse.py || status=$$?; \
 	python3 tests/test_distinct.py --flags="$(CPPFLAGS)" || status=$$?; \
 	python3 tests/test_count.py --flags="$(CPPFLAGS)" || status=$$?; \
 	python3 tests/test_inner_join.py --flags="$(CPPFLAGS)" || status=$$?; \
@@ -180,6 +185,11 @@ test-sanitizer :
 	python3 tests/test_in_memory_sort.py "$(CURDIR)/build/san/Test.exe" || status=$$?; \
 	python3 tests/test_tsv_sort.py "$(CURDIR)/build/san/Test.exe" || status=$$?; \
 	python3 tests/test_external_sort.py --flags="$(SAN_FLAGS)" || status=$$?; \
+	python3 tests/test_graceful.py --flags="$(SAN_FLAGS)" || status=$$?; \
+	python3 tests/test_peek_bound.py --flags="$(SAN_FLAGS)" || status=$$?; \
+	python3 tests/test_join_forecast.py --flags="$(SAN_FLAGS)" || status=$$?; \
+	python3 tests/test_alloc_owner.py --flags="$(SAN_FLAGS)" || status=$$?; \
+	python3 tests/test_collect_parse.py || status=$$?; \
 	python3 tests/test_distinct.py --flags="$(SAN_FLAGS)" || status=$$?; \
 	python3 tests/test_count.py --flags="$(SAN_FLAGS)" || status=$$?; \
 	python3 tests/test_inner_join.py --flags="$(SAN_FLAGS)" || status=$$?; \

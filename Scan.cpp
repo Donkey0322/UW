@@ -612,7 +612,82 @@ static RowPreview previewOf (uint64_t const bytes, uint64_t const * const heaps,
 bool ScanIterator::forEachRemainingSize (bool (* accept) (RowPreview const & row, void * arg),
 		void * arg)
 {
-	if (_plan->_kind != ScanTsv  ||  _input == NULL  ||  accept == NULL)
+	if (accept == NULL)
+		return false;
+	if (_plan->_kind == ScanGenerate  ||  _plan->_kind == ScanFixed)
+	{
+		// File mode must not treat _count as the number of rows. next()
+		// stops at that count, at a short file, or at a partial tail.
+		if (_plan->_size == 0  &&  _plan->_kind == ScanFixed)
+			return false;
+		RowPreview row;
+		row.bytes = (uint64_t) sizeof (Record) + (uint64_t) _plan->_size;
+		row.columnHeap = NULL;
+		row.columns = 0;
+		row.heapsKnown = false;
+		row.layoutKnown = true;
+		row.tsv = false;
+		if (_plan->_kind == ScanGenerate)
+		{
+			if (_count >= _plan->_count)
+				return true;
+			for (RowCount left = _plan->_count - _count;  left > 0;  -- left)
+			{
+				if ( ! accept (row, arg))
+					break;
+			}
+			return true;
+		}
+		if (_input == NULL)
+			return false;
+		if (_count >= _plan->_count)
+			return true;
+		long const saved = ftell (_input);
+		if (saved < 0)
+			return false;
+		RowCount budget = _plan->_count - _count;
+		bool failed = false;
+		try
+		{
+			while (budget > 0  &&  ! failed)
+			{
+				RowSize got = 0;
+				while (got < _plan->_size)
+				{
+					int const c = fgetc (_input);
+					if (c == EOF)
+					{
+						if (ferror (_input))
+							failed = true;
+						budget = 0;
+						break;
+					}
+					if (c == '\n'  ||  c == '\r')
+						continue;
+					++ got;
+				}
+				if (failed  ||  got != _plan->_size)
+					break;
+				-- budget;
+				if ( ! accept (row, arg))
+					break;
+			}
+		}
+		catch (...)
+		{
+			fseek (_input, saved, SEEK_SET);
+			clearerr (_input);
+			throw;
+		}
+		if (fseek (_input, saved, SEEK_SET) != 0)
+		{
+			clearerr (_input);
+			throw inputError (_plan->_path.c_str ());
+		}
+		clearerr (_input);
+		return ! failed;
+	}
+	if (_plan->_kind != ScanTsv  ||  _input == NULL)
 		return false;
 	if (_eof)
 		return true;

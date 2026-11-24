@@ -5,3 +5,5 @@
 /queries/out/
 /output.txt
 /trace
+__pycache__/
+*.pyc

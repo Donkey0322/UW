@@ -280,7 +280,13 @@ def main():
             rounds = int(info["rounds"])
             fan = int(info["fan_in"])
             limit = int(info["fan_in_limit"])
-            if runs < 2 or rounds != 1 or runs > limit or fan < 2:
+            # The tail can stay resident, so one disk run plus that tail is
+            # still a single merge round.
+            resident = int(info.get("resident_rows", "0"))
+            disk = int(info.get("initial_disk_rows", "0"))
+            if runs < 1 or rounds != 1 or fan < 2 or disk + resident != 80:
+                raise AssertionError(info)
+            if resident > 0 and runs > limit:
                 raise AssertionError(info)
             if int(info["write_bytes"]) <= 0 or int(info["read_bytes"]) <= 0:
                 raise AssertionError(info)
@@ -334,8 +340,10 @@ def main():
                 require_budget(spilled)
                 if kept["runs"] != "0" or kept["write_bytes"] != "0":
                     raise AssertionError("default budget spilled: %s" % kept)
-                if int(spilled["runs"]) < 2 or int(spilled["write_bytes"]) <= 0:
+                if int(spilled["runs"]) < 1 or int(spilled["write_bytes"]) <= 0:
                     raise AssertionError("small budget did not spill: %s" % spilled)
+                if int(spilled.get("initial_disk_rows", "0")) + int(spilled.get("resident_rows", "0")) != 80:
+                    raise AssertionError(spilled)
             finally:
                 shutil.rmtree(left, ignore_errors=True)
                 shutil.rmtree(right, ignore_errors=True)
@@ -347,10 +355,13 @@ def main():
             single = sort_fixed(small, ["zzzz"], 4)
             if single["input"] != "1" or int(single["run_comparisons"]) != 0:
                 raise AssertionError(single)
-            # 17 is not a multiple of the earlier batch, so the last run is short.
+            # The tail may stay resident, so the last piece is not required
+            # to be its own disk run. The output oracle still checks order.
             partial = ["%08d" % (i % 5) for i in range(60)]
             info = sort_fixed(small, partial, 8)
-            if int(info["runs"]) < 2 or info["output"] != "60":
+            if info["output"] != "60" or int(info["input"]) != 60:
+                raise AssertionError(info)
+            if int(info["runs"]) == 0 and int(info["write_bytes"]) != 0:
                 raise AssertionError(info)
 
         def test_tsv_shapes():

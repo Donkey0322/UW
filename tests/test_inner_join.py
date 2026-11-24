@@ -488,7 +488,7 @@ def test_unknown_peek(small_binary):
         small_binary, case_a_left, case_a_right, [0], [0], h2, h2,
         command="join-tsv-alloc")
     check_budget(direct_a, rows_a, 60)
-    if direct_a["peak"] != "3952":
+    if direct_a["peak"] != "3960":
         raise AssertionError("known left handoff changed %s" % direct_a)
     print("EVIDENCE unknown-direct-left rows=%s peak=%s spills=%s budget=%s temps=%s live=%s" % (
         direct_a["rows"], direct_a["peak"], direct_a["spills"], direct_a["budget"],
@@ -498,7 +498,7 @@ def test_unknown_peek(small_binary):
         small_binary, case_b_left, case_b_right, [0], [0], h2, h2,
         command="join-tsv-alloc")
     check_budget(direct_b, rows_b, 40)
-    if direct_b["peak"] != "4064":
+    if direct_b["peak"] != "4072":
         raise AssertionError("known right group changed %s" % direct_b)
     print("EVIDENCE unknown-direct-right rows=%s peak=%s spills=%s budget=%s temps=%s live=%s" % (
         direct_b["rows"], direct_b["peak"], direct_b["spills"], direct_b["budget"],

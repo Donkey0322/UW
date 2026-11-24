@@ -228,6 +228,14 @@ struct AllocSlot
 	void * pointer;
 	size_t bytes;
 	int phase;
+	void * owner;
+};
+
+struct OwnerAccount
+{
+	void * owner;
+	size_t live;
+	size_t peak;
 };
 
 static AllocSlot * g_slots = NULL;
@@ -237,6 +245,10 @@ static size_t g_sortLive = 0;
 static size_t g_sortPeak = 0;
 static size_t g_joinLive = 0;
 static size_t g_joinPeak = 0;
+static void * g_sortOwner = NULL;
+static void * g_ownerStack [16];
+static int g_ownerTop = 0;
+static OwnerAccount g_owners [16];
 static int g_phase = 0;
 static bool g_tracking = false;
 static int g_newSerial = 0;
@@ -245,6 +257,108 @@ static int g_outstanding = 0;
 
 extern "C" void (* cs764_alloc_phase_hook) (int);
 extern "C" void (* cs764_transfer_owned) (void *);
+extern "C" void (* cs764_push_sort_owner) (void *);
+extern "C" void (* cs764_pop_sort_owner) ();
+extern "C" void (* cs764_adopt_record) (Record *);
+
+static OwnerAccount * ownerAccount (void * const owner, bool const create)
+{
+	if (owner == NULL)
+		return NULL;
+	for (int i = 0;  i < 16;  ++ i)
+	{
+		if (g_owners [i].owner == owner)
+			return & g_owners [i];
+	}
+	if ( ! create)
+		return NULL;
+	for (int i = 0;  i < 16;  ++ i)
+	{
+		if (g_owners [i].owner == NULL)
+		{
+			g_owners [i].owner = owner;
+			g_owners [i].live = 0;
+			g_owners [i].peak = 0;
+			return & g_owners [i];
+		}
+	}
+	return NULL;
+} // ownerAccount
+
+static void ownerAdd (void * const owner, size_t const bytes)
+{
+	OwnerAccount * const account = ownerAccount (owner, true);
+	if (account == NULL)
+		return;
+	account->live += bytes;
+	if (account->live > account->peak)
+		account->peak = account->live;
+} // ownerAdd
+
+static void ownerSub (void * const owner, size_t const bytes)
+{
+	OwnerAccount * const account = ownerAccount (owner, false);
+	if (account == NULL)
+		return;
+	if (account->live >= bytes)
+		account->live -= bytes;
+	else
+		account->live = 0;
+} // ownerSub
+
+extern "C" void cs764_driver_push_owner (void * const owner)
+{
+	if (g_ownerTop < 16)
+		g_ownerStack [g_ownerTop ++] = g_sortOwner;
+	g_sortOwner = owner;
+} // cs764_driver_push_owner
+
+extern "C" void cs764_driver_pop_owner ()
+{
+	if (g_ownerTop <= 0)
+	{
+		g_sortOwner = NULL;
+		return;
+	}
+	g_sortOwner = g_ownerStack [-- g_ownerTop];
+} // cs764_driver_pop_owner
+
+static void adoptVisit (void * const pointer, void * const)
+{
+	if ( ! g_tracking  ||  pointer == NULL)
+		return;
+	for (size_t i = 0;  i < g_slotCount;  ++ i)
+	{
+		if (g_slots [i].pointer != pointer)
+			continue;
+		if (g_slots [i].phase == 0)
+		{
+			if (g_slots [i].owner != g_sortOwner)
+			{
+				ownerSub (g_slots [i].owner, g_slots [i].bytes);
+				g_slots [i].owner = g_sortOwner;
+				ownerAdd (g_sortOwner, g_slots [i].bytes);
+			}
+			return;
+		}
+		if (g_slots [i].phase == 6)
+			g_joinLive -= g_slots [i].bytes;
+		g_slots [i].phase = 0;
+		g_slots [i].owner = g_sortOwner;
+		g_sortLive += g_slots [i].bytes;
+		if (g_sortLive > g_sortPeak)
+			g_sortPeak = g_sortLive;
+		ownerAdd (g_sortOwner, g_slots [i].bytes);
+		return;
+	}
+} // adoptVisit
+
+extern "C" void cs764_driver_adopt_record (Record * const row)
+{
+	if ( ! g_tracking  ||  row == NULL)
+		return;
+	row->visitAllocations (adoptVisit, NULL);
+} // cs764_driver_adopt_record
 
 static void transferOwned (void * const pointer)
 {
@@ -257,11 +371,15 @@ static void transferOwned (void * const pointer)
 		// Already in the join set. A second visit of the same block is a no-op.
 		if (g_slots [i].phase == 6)
 			return;
-		// Phase 0 is the sort set. Every other phase was not counted: phase 7
-		// is scratch inside a child of the join, freed before return or moved
-		// here with the record the join now holds.
+		// Phase 0 is one sort instance. Every other phase was not counted
+		// there: phase 7 is scratch inside a child of the join, freed before
+		// return or moved here with the record the join now holds.
 		if (g_slots [i].phase == 0)
+		{
 			g_sortLive -= g_slots [i].bytes;
+			ownerSub (g_slots [i].owner, g_slots [i].bytes);
+		}
+		g_slots [i].owner = NULL;
 		g_slots [i].phase = 6;
 		g_joinLive += g_slots [i].bytes;
 		if (g_joinLive > g_joinPeak)
@@ -277,7 +395,9 @@ static void adoptChildAllocations ()
 		if (g_slots [i].phase != 1)
 			continue;
 		g_slots [i].phase = 0;
+		g_slots [i].owner = g_sortOwner;
 		g_sortLive += g_slots [i].bytes;
+		ownerAdd (g_sortOwner, g_slots [i].bytes);
 	}
 	if (g_sortLive > g_sortPeak)
 		g_sortPeak = g_sortLive;
@@ -313,6 +433,7 @@ static void trackAdd (void * const pointer, size_t const bytes)
 	g_slots [g_slotCount].pointer = pointer;
 	g_slots [g_slotCount].bytes = bytes;
 	g_slots [g_slotCount].phase = g_phase;
+	g_slots [g_slotCount].owner = (g_phase == 0) ? g_sortOwner : NULL;
 	++ g_slotCount;
 	// Phase 6 is one MergeJoinIterator's working set. Phase 5 is the join
 	// object itself and is not counted. Phase 0 remains the sort working set.
@@ -328,6 +449,7 @@ static void trackAdd (void * const pointer, size_t const bytes)
 	g_sortLive += bytes;
 	if (g_sortLive > g_sortPeak)
 		g_sortPeak = g_sortLive;
+	ownerAdd (g_sortOwner, bytes);
 } // trackAdd
 
 static void trackRemove (void * const pointer)
@@ -339,7 +461,10 @@ static void trackRemove (void * const pointer)
 		if (g_slots [i].pointer != pointer)
 			continue;
 		if (g_slots [i].phase == 0)
+		{
 			g_sortLive -= g_slots [i].bytes;
+			ownerSub (g_slots [i].owner, g_slots [i].bytes);
+		}
 		else if (g_slots [i].phase == 6)
 			g_joinLive -= g_slots [i].bytes;
 		g_slots [i] = g_slots [g_slotCount - 1];
@@ -403,8 +528,20 @@ static void allocStart ()
 	g_joinPeak = 0;
 	g_slotCount = 0;
 	g_phase = 0;
+	g_sortOwner = NULL;
+	g_ownerTop = 0;
+	for (int i = 0;  i < 16;  ++ i)
+	{
+		g_owners [i].owner = NULL;
+		g_owners [i].live = 0;
+		g_owners [i].peak = 0;
+		g_ownerStack [i] = NULL;
+	}
 	cs764_alloc_phase_hook = cs764_note_alloc_phase;
 	cs764_transfer_owned = transferOwned;
+	cs764_push_sort_owner = cs764_driver_push_owner;
+	cs764_pop_sort_owner = cs764_driver_pop_owner;
+	cs764_adopt_record = cs764_driver_adopt_record;
 } // allocStart
 
 static int allocTracked ()
@@ -422,6 +559,9 @@ static unsigned long long allocWorkingPeak ()
 	g_phase = 0;
 	cs764_alloc_phase_hook = NULL;
 	cs764_transfer_owned = NULL;
+	cs764_push_sort_owner = NULL;
+	cs764_pop_sort_owner = NULL;
+	cs764_adopt_record = NULL;
 	return peak;
 } // allocWorkingPeak
 
@@ -429,6 +569,31 @@ static unsigned long long joinAllocPeak ()
 {
 	return (unsigned long long) g_joinPeak;
 } // joinAllocPeak
+
+static unsigned long long joinAllocLive ()
+{
+	return (unsigned long long) g_joinLive;
+} // joinAllocLive
+
+static unsigned long long sortOwnerPeak (void * const owner)
+{
+	OwnerAccount * const account = ownerAccount (owner, false);
+	if (account == NULL)
+		return 0;
+	return (unsigned long long) account->peak;
+} // sortOwnerPeak
+
+static unsigned long long otherOwnerLive (void * const owner)
+{
+	unsigned long long sum = 0;
+	for (int i = 0;  i < 16;  ++ i)
+	{
+		if (g_owners [i].owner == NULL  ||  g_owners [i].owner == owner)
+			continue;
+		sum += (unsigned long long) g_owners [i].live;
+	}
+	return sum;
+} // otherOwnerLive
 
 static void armNewFail (int const at)
 {
@@ -459,6 +624,9 @@ static void allocStart () {}
 static int allocTracked () { return 0; }
 static unsigned long long allocWorkingPeak () { return 0; }
 static unsigned long long joinAllocPeak () { return 0; }
+static unsigned long long joinAllocLive () { return 0; }
+static unsigned long long sortOwnerPeak (void * const) { return 0; }
+static unsigned long long otherOwnerLive (void * const) { return 0; }
 #endif
 
 static int tempDirs ()
@@ -587,6 +755,7 @@ static int sortFixed (char const * const input, char const * const output,
 		unsigned long long rounds = sort->mergeRoundCount ();
 		unsigned long long fan = sort->fanIn ();
 		unsigned long long fanLimit = sort->fanInLimit ();
+		unsigned long long interFan = sort->intermediateFanIn ();
 		unsigned long long wrote = sort->tempBytesWritten ();
 		unsigned long long read = sort->tempBytesRead ();
 		unsigned long long peak = sort->peakAccountedBytes ();
@@ -595,6 +764,16 @@ static int sortFixed (char const * const input, char const * const output,
 		unsigned long long mergeCmp = sort->mergeComparisons ();
 		unsigned long long inCount = sort->inputCount ();
 		unsigned long long outCount = sort->outputCount ();
+		unsigned long long residentRows = sort->residentRows ();
+		unsigned long long residentBytes = sort->residentBytes ();
+		unsigned long long diskRows = sort->initialDiskRows ();
+		unsigned long long diskBytes = sort->initialDiskBytes ();
+		unsigned long long interOutRows = sort->intermediateOutRows ();
+		unsigned long long interOutBytes = sort->intermediateOutBytes ();
+		unsigned long long finalRead = sort->finalReadBytes ();
+		unsigned long long serialized = sort->serializedRunBytes ();
+		unsigned long long spillChoice = sort->choiceSpillRows ();
+		unsigned long long keepChoice = sort->choiceKeepRows ();
 		int const tracked = allocTracked ();
 		unsigned long long const allocPeak = allocWorkingPeak ();
 		delete it;
@@ -604,12 +783,20 @@ static int sortFixed (char const * const input, char const * const output,
 		if (Record::liveCount () != liveBefore  ||  tempDirs () != tempsBefore)
 			return fail ("cleanup failed");
 		printf ("RESULT runs=%llu rounds=%llu fan_in=%llu fan_in_limit=%llu "
+				"intermediate_fan_in=%llu "
 				"write_bytes=%llu read_bytes=%llu peak=%llu budget=%llu "
 				"run_comparisons=%llu merge_comparisons=%llu input=%llu output=%llu "
-				"verified=0 temps=%d alloc_tracked=%d alloc_peak=%llu\n",
-				runs, rounds, fan, fanLimit, wrote, read, peak, budget,
+				"verified=0 temps=%d alloc_tracked=%d alloc_peak=%llu "
+				"resident_rows=%llu resident_bytes=%llu initial_disk_rows=%llu "
+				"initial_disk_bytes=%llu intermediate_out_rows=%llu "
+				"intermediate_out_bytes=%llu final_read_bytes=%llu "
+				"serialized_bytes=%llu spill_choice_rows=%llu keep_rewrite_rows=%llu\n",
+				runs, rounds, fan, fanLimit, interFan,
+				wrote, read, peak, budget,
 				runCmp, mergeCmp, inCount, outCount, tempDirs (),
-				tracked, allocPeak);
+				tracked, allocPeak, residentRows, residentBytes, diskRows,
+				diskBytes, interOutRows, interOutBytes, finalRead,
+				serialized, spillChoice, keepChoice);
 		fflush (stdout);
 		return 0;
 	}
@@ -715,10 +902,13 @@ static int sortTsv (char const * const input, char const * const output,
 		}
 		if (sort == NULL)
 			throw PlanError ("sort iterator missing");
-		unsigned long long runs = 0, rounds = 0, fan = 0, fanLimit = 0;
+		unsigned long long runs = 0, rounds = 0, fan = 0, fanLimit = 0, interFan = 0;
 		unsigned long long wrote = 0, read = 0, peak = 0, budget = 0;
 		unsigned long long runCmp = 0, mergeCmp = 0, inCount = 0, outCount = 0;
 		unsigned long long loadCalls = 0;
+		unsigned long long residentRows = 0, residentBytes = 0;
+		unsigned long long diskRows = 0, diskBytes = 0;
+		unsigned long long interOutRows = 0, interOutBytes = 0, finalRead = 0;
 		if (sort != NULL)
 		{
 			loadCalls = sort->loadAccountedCalls ();
@@ -726,6 +916,7 @@ static int sortTsv (char const * const input, char const * const output,
 			rounds = sort->mergeRoundCount ();
 			fan = sort->fanIn ();
 			fanLimit = sort->fanInLimit ();
+			interFan = sort->intermediateFanIn ();
 			wrote = sort->tempBytesWritten ();
 			read = sort->tempBytesRead ();
 			peak = sort->peakAccountedBytes ();
@@ -736,6 +927,13 @@ static int sortTsv (char const * const input, char const * const output,
 			outCount = sort->outputCount ();
 			if (stream != NULL)
 				outCount = stream->outputCount ();
+			residentRows = sort->residentRows ();
+			residentBytes = sort->residentBytes ();
+			diskRows = sort->initialDiskRows ();
+			diskBytes = sort->initialDiskBytes ();
+			interOutRows = sort->intermediateOutRows ();
+			interOutBytes = sort->intermediateOutBytes ();
+			finalRead = sort->finalReadBytes ();
 		}
 		int const tracked = measure ? allocTracked () : 0;
 		unsigned long long const allocPeak = measure ? allocWorkingPeak () : 0;
@@ -747,20 +945,30 @@ static int sortTsv (char const * const input, char const * const output,
 			return fail ("cleanup failed");
 		if (sort != NULL  &&  measure)
 			printf ("RESULT runs=%llu rounds=%llu fan_in=%llu fan_in_limit=%llu "
+					"intermediate_fan_in=%llu "
 					"write_bytes=%llu read_bytes=%llu peak=%llu budget=%llu "
 					"run_comparisons=%llu merge_comparisons=%llu input=%llu output=%llu "
-					"verified=%d temps=%d alloc_tracked=%d alloc_peak=%llu load_calls=%llu\n",
-					runs, rounds, fan, fanLimit, wrote, read, peak, budget,
+					"verified=%d temps=%d alloc_tracked=%d alloc_peak=%llu load_calls=%llu "
+					"resident_rows=%llu resident_bytes=%llu initial_disk_rows=%llu "
+					"initial_disk_bytes=%llu intermediate_out_rows=%llu "
+					"intermediate_out_bytes=%llu final_read_bytes=%llu\n",
+					runs, rounds, fan, fanLimit, interFan,
+					wrote, read, peak, budget,
 					runCmp, mergeCmp, inCount, outCount, verified, tempDirs (),
-					tracked, allocPeak, loadCalls);
+					tracked, allocPeak, loadCalls, residentRows, residentBytes,
+					diskRows, diskBytes, interOutRows, interOutBytes, finalRead);
 		else if (sort != NULL)
 			printf ("RESULT runs=%llu rounds=%llu fan_in=%llu fan_in_limit=%llu "
 					"write_bytes=%llu read_bytes=%llu peak=%llu budget=%llu "
 					"run_comparisons=%llu merge_comparisons=%llu input=%llu output=%llu "
-					"verified=%d temps=%d load_calls=%llu\n",
+					"verified=%d temps=%d load_calls=%llu "
+					"resident_rows=%llu initial_disk_rows=%llu "
+					"intermediate_out_rows=%llu intermediate_out_bytes=%llu "
+					"final_read_bytes=%llu\n",
 					runs, rounds, fan, fanLimit, wrote, read, peak, budget,
 					runCmp, mergeCmp, inCount, outCount, verified, tempDirs (),
-					loadCalls);
+					loadCalls, residentRows, diskRows, interOutRows,
+					interOutBytes, finalRead);
 		else
 			printf ("RESULT verified=%d temps=%d\n", verified, tempDirs ());
 		fflush (stdout);
@@ -2854,6 +3062,856 @@ static int filterCommand (int argc, char * argv [])
 	return -1;
 } // filterCommand
 
+static void writeTextFile (char const * const path, std::string const & text)
+{
+	FILE * const file = fopen (path, "w");
+	if (file == NULL)
+		throw PlanError ("cannot write peek fixture");
+	if (fwrite (text.data (), 1, text.size (), file) != text.size ()
+			||  fclose (file) != 0)
+		throw PlanError ("cannot write peek fixture");
+} // writeTextFile
+
+static std::string flattenRow (Record const & row)
+{
+	std::string text;
+	std::vector<TsvField> const & fields = row.tsvFields ();
+	for (size_t i = 0;  i < fields.size ();  ++ i)
+	{
+		if (i != 0)
+			text.push_back ('\t');
+		if (fields [i].null)
+			text += "\\N";
+		else
+			text += fields [i].text;
+	}
+	return text;
+} // flattenRow
+
+static int collectJoinRows (Iterator * const it, std::vector<std::string> & rows,
+		bool const peekEach)
+{
+	if ( ! peekEach)
+	{
+		for (;;)
+		{
+			Record * const row = it->next ();
+			if (row == NULL)
+				return 0;
+			rows.push_back (flattenRow (* row));
+			delete row;
+		}
+	}
+	for (;;)
+	{
+		InputPeek const probe = it->peekNext (~(uint64_t) 0);
+		if (probe.kind == InputPeekEof)
+			break;
+		if (probe.kind != InputPeekKnown)
+			return fail ("join forecast did not size the next output");
+		Record * const row = it->next ();
+		if (row == NULL)
+			return fail ("peek then next dropped a join row");
+		if ((uint64_t) row->accountedBytes () > probe.bytes)
+		{
+			delete row;
+			return fail ("join forecast bound was below the output");
+		}
+		rows.push_back (flattenRow (* row));
+		delete row;
+	}
+	Record * const end = it->next ();
+	if (end != NULL)
+	{
+		delete end;
+		return fail ("peek eof still produced a join row");
+	}
+	return 0;
+} // collectJoinRows
+
+static int drainJoinPlan (Plan * plan, std::vector<std::string> & rows, bool const peekEach)
+{
+	Iterator * it = NULL;
+	try
+	{
+		it = plan->init ();
+		int const status = collectJoinRows (it, rows, peekEach);
+		WitnessIterator * const wrapped = dynamic_cast <WitnessIterator *> (it);
+		WitnessPlan * const witness = dynamic_cast <WitnessPlan *> (plan);
+		if (status != 0)
+		{
+			delete it;
+			delete plan;
+			return status;
+		}
+		if (wrapped == NULL  ||  witness == NULL
+				||  ! wrapped->sortVerified ()  ||  ! witness->sortVerified ())
+		{
+			delete it;
+			delete plan;
+			return fail ("join witness did not verify");
+		}
+		delete it;
+		delete plan;
+		return 0;
+	}
+	catch (PlanError const & error)
+	{
+		delete it;
+		delete plan;
+		return fail (error.message ());
+	}
+	catch (...)
+	{
+		delete it;
+		delete plan;
+		return fail ("join forecast threw");
+	}
+} // drainJoinPlan
+
+static Plan * witnessedJoin (char const * const left, char const * const right,
+		std::vector<int> const & leftKeys, std::vector<int> const & rightKeys,
+		JoinType const kind)
+{
+	return new WitnessPlan (new MergeJoinPlan (new ScanPlan (left), new ScanPlan (right),
+			leftKeys, rightKeys, kind));
+} // witnessedJoin
+
+static int compareJoinModes (char const * const name, char const * const left,
+		char const * const right, std::vector<int> const & leftKeys,
+		std::vector<int> const & rightKeys, JoinType const kind,
+		bool const compareSortOrder)
+{
+	std::vector<std::string> direct;
+	std::vector<std::string> peeked;
+	std::vector<std::string> sortedRows;
+	if (drainJoinPlan (witnessedJoin (left, right, leftKeys, rightKeys, kind),
+			direct, false) != 0)
+		return 1;
+	if (drainJoinPlan (witnessedJoin (left, right, leftKeys, rightKeys, kind),
+			peeked, true) != 0)
+		return 1;
+	Plan * const sorted = new WitnessPlan (new SortPlan (
+			witnessedJoin (left, right, leftKeys, rightKeys, kind), leftKeys));
+	if (drainJoinPlan (sorted, sortedRows, false) != 0)
+		return 1;
+	if (direct != peeked)
+	{
+		fprintf (stderr, "forecast %s direct=%zu peek=%zu\n",
+				name, direct.size (), peeked.size ());
+		return fail ("peek+next changed the join output");
+	}
+	if (compareSortOrder  &&  direct != sortedRows)
+	{
+		fprintf (stderr, "forecast %s direct=%zu sort=%zu\n",
+				name, direct.size (), sortedRows.size ());
+		return fail ("Join to Sort changed the join output");
+	}
+	if ( ! compareSortOrder  &&  direct.size () != sortedRows.size ())
+	{
+		fprintf (stderr, "forecast %s direct=%zu sort=%zu\n",
+				name, direct.size (), sortedRows.size ());
+		return fail ("Join to Sort changed the join row count");
+	}
+	printf ("EVIDENCE forecast %s rows=%zu\n", name, direct.size ());
+	return 0;
+} // compareJoinModes
+
+static int forecastCases (char const * const dir)
+{
+	int const liveBefore = Record::liveCount ();
+	int const tempsBefore = tempDirs ();
+	std::string const z (600, 'z');
+	char leftPath [512];
+	char rightPath [512];
+	snprintf (leftPath, sizeof leftPath, "%s/left.tsv", dir);
+	snprintf (rightPath, sizeof rightPath, "%s/right.tsv", dir);
+	std::vector<int> key (1, 0);
+	int const rights [] = { 20, 21, 25, 30 };
+	char const * const places [] = { "end", "start", "middle" };
+	for (int p = 0;  p < 3;  ++ p)
+	{
+		for (int r = 0;  r < 4;  ++ r)
+		{
+			std::string left = "k\tv\n";
+			std::string shortRow = "k\tshort\n";
+			std::string longRow = std::string ("k\t") + z + "\n";
+			if (p == 0)
+				left += shortRow + longRow;
+			else if (p == 1)
+				left += longRow + shortRow;
+			else
+				left += shortRow + longRow + shortRow;
+			std::string right = "k\tv\n";
+			for (int i = 0;  i < rights [r];  ++ i)
+			{
+				char line [64];
+				snprintf (line, sizeof line, "k\tp%02d\n", i);
+				right += line;
+			}
+			writeTextFile (leftPath, left);
+			writeTextFile (rightPath, right);
+			char name [64];
+			snprintf (name, sizeof name, "%s-rights-%d", places [p], rights [r]);
+			if (compareJoinModes (name, leftPath, rightPath, key, key, INNER, true) != 0)
+				return 1;
+		}
+	}
+	{
+		writeTextFile (leftPath, "a\tb\tv\nk\t1\tshort\nk\t1\t" + z + "\n");
+		std::string right = "a\tb\tv\n";
+		for (int i = 0;  i < 21;  ++ i)
+		{
+			char line [64];
+			snprintf (line, sizeof line, "k\t1\tc%02d\n", i);
+			right += line;
+		}
+		writeTextFile (rightPath, right);
+		std::vector<int> keys;
+		keys.push_back (0);
+		keys.push_back (1);
+		if (compareJoinModes ("compound", leftPath, rightPath, keys, keys, INNER, true) != 0)
+			return 1;
+	}
+	{
+		writeTextFile (leftPath, std::string ("k\tv\n\\N\tnull\nk\t") + z + "\n");
+		writeTextFile (rightPath, "k\tv\n\\N\tn\nk\tok\n");
+		if (compareJoinModes ("null-inner", leftPath, rightPath, key, key, INNER, true) != 0)
+			return 1;
+		if (compareJoinModes ("null-full", leftPath, rightPath, key, key, FULL_OUTER, false) != 0)
+			return 1;
+	}
+	{
+		writeTextFile (leftPath, "k\tv\nk\tshort\nm\ttail\n");
+		writeTextFile (rightPath, "k\tv\nk\ta\nk\tb\nk\tc\nz\textra\n");
+		if (compareJoinModes ("left-tail", leftPath, rightPath, key, key, LEFT_OUTER, false) != 0)
+			return 1;
+		if (compareJoinModes ("full-tail", leftPath, rightPath, key, key, FULL_OUTER, false) != 0)
+			return 1;
+	}
+	{
+		writeTextFile (leftPath, std::string ("k\tv\nk\tshort\nk\t") + z + "\n");
+		std::string right = "k\tv\n";
+		for (int i = 0;  i < 21;  ++ i)
+		{
+			char line [64];
+			snprintf (line, sizeof line, "k\tp%02d\n", i);
+			right += line;
+		}
+		writeTextFile (rightPath, right);
+		Plan * plan = witnessedJoin (leftPath, rightPath, key, key, INNER);
+		Iterator * it = NULL;
+		try
+		{
+			it = plan->init ();
+			InputPeek const zero = it->peekNext (0);
+			InputPeek const small = it->peekNext (1);
+			InputPeek const smallAgain = it->peekNext (1);
+			if (zero.kind != InputPeekNeedRoom  ||  small.kind != InputPeekNeedRoom
+					||  smallAgain.kind != InputPeekNeedRoom)
+			{
+				delete it;
+				delete plan;
+				return fail ("repeated small peek built a join output");
+			}
+			InputPeek const wide = it->peekNext (~(uint64_t) 0);
+			if (wide.kind != InputPeekKnown)
+			{
+				delete it;
+				delete plan;
+				return fail ("wide peek after a small room was not known");
+			}
+			std::vector<std::string> rows;
+			Record * const first = it->next ();
+			if (first == NULL)
+			{
+				delete it;
+				delete plan;
+				return fail ("wide peek dropped the first join row");
+			}
+			rows.push_back (flattenRow (* first));
+			delete first;
+			if (collectJoinRows (it, rows, false) != 0)
+			{
+				delete it;
+				delete plan;
+				return 1;
+			}
+			delete it;
+			delete plan;
+			if (rows.size () != 42)
+				return fail ("small room then next lost join rows");
+		}
+		catch (PlanError const & error)
+		{
+			delete it;
+			delete plan;
+			return fail (error.message ());
+		}
+		plan = new MergeJoinPlan (new ScanPlan (leftPath), new ScanPlan (rightPath),
+				key, key, INNER);
+		it = plan->init ();
+		Record * const early = it->next ();
+		delete early;
+		delete it;
+		delete plan;
+		if (Record::liveCount () != liveBefore)
+			return fail ("early join delete leaked");
+	}
+	{
+		writeTextFile (leftPath, "k\tv\nk\tL\n");
+		std::string right = "k\tv\n";
+		for (int i = 0;  i < 40;  ++ i)
+		{
+			char line [64];
+			snprintf (line, sizeof line, "k\tR%02d\n", i);
+			right += line;
+		}
+		writeTextFile (rightPath, right);
+		allocStart ();
+		Plan * plan = new MergeJoinPlan (new ScanPlan (leftPath), new ScanPlan (rightPath),
+				key, key, INNER);
+		Iterator * it = plan->init ();
+		Record * const first = it->next ();
+		delete first;
+		MergeJoinIterator * const join = dynamic_cast <MergeJoinIterator *> (it);
+		if (first == NULL  ||  join == NULL)
+		{
+			delete it;
+			delete plan;
+			return fail ("inner peek lost its first row");
+		}
+		bool const spilled = join->spillFiles () >= 1;
+		unsigned long long const beforeBytes = joinAllocLive ();
+		InputPeek const narrow = it->peekNext (64);
+		unsigned long long const afterBytes = joinAllocLive ();
+		if (narrow.kind == InputPeekKnown)
+		{
+			delete it;
+			delete plan;
+			return fail ("bounded peek accepted room 64");
+		}
+		if (spilled  &&  allocTracked ()  &&  afterBytes >= beforeBytes + 176)
+		{
+			fprintf (stderr, "spilled peek live before=%llu after=%llu\n",
+					beforeBytes, afterBytes);
+			delete it;
+			delete plan;
+			return fail ("spilled peek retained an output row");
+		}
+		int count = 1;
+		for (;;)
+		{
+			Record * const row = it->next ();
+			if (row == NULL)
+				break;
+			delete row;
+			++ count;
+		}
+		delete it;
+		delete plan;
+		if (count != 40)
+			return fail ("bounded peek lost inner rows");
+		if (spilled)
+			printf ("EVIDENCE spilled-peek rows=%d live_delta=%llu\n",
+					count, afterBytes >= beforeBytes ? afterBytes - beforeBytes : 0);
+		else
+			printf ("EVIDENCE spilled-peek rows=%d not-spilled\n", count);
+	}
+	{
+		writeTextFile (leftPath, std::string ("k\tv\nk\t") + z + "\n");
+		writeTextFile (rightPath, "k\tv\nk\tshort\n");
+		JoinType const kinds [] = { LEFT_SEMI, RIGHT_SEMI, LEFT_ANTI, RIGHT_ANTI };
+		char const * const names [] = { "left-semi", "right-semi", "left-anti", "right-anti" };
+		for (int i = 0;  i < 4;  ++ i)
+		{
+			allocStart ();
+			Plan * plan = new MergeJoinPlan (new ScanPlan (leftPath), new ScanPlan (rightPath),
+					key, key, kinds [i]);
+			Iterator * it = plan->init ();
+			unsigned long long const beforeBytes = joinAllocLive ();
+			InputPeek const narrow = it->peekNext (64);
+			unsigned long long const afterBytes = joinAllocLive ();
+			if (narrow.kind == InputPeekKnown  ||  (allocTracked ()  &&  afterBytes != beforeBytes))
+			{
+				delete it;
+				delete plan;
+				return fail ("existence peek built a long output");
+			}
+			int count = 0;
+			for (;;)
+			{
+				Record * const row = it->next ();
+				if (row == NULL)
+					break;
+				delete row;
+				++ count;
+			}
+			delete it;
+			delete plan;
+			int const expect = (kinds [i] == LEFT_SEMI  ||  kinds [i] == RIGHT_SEMI) ? 1 : 0;
+			if (count != expect)
+				return fail ("existence peek changed the preserved rows");
+			printf ("EVIDENCE existence-peek %s rows=%d\n", names [i], count);
+		}
+		writeTextFile (rightPath, "k\tv\nother\tshort\n");
+		allocStart ();
+		Plan * anti = new MergeJoinPlan (new ScanPlan (leftPath), new ScanPlan (rightPath),
+				key, key, LEFT_ANTI);
+		Iterator * antiIt = anti->init ();
+		unsigned long long const antiBefore = joinAllocLive ();
+		InputPeek const antiPeek = antiIt->peekNext (64);
+		unsigned long long const antiAfter = joinAllocLive ();
+		if (antiPeek.kind == InputPeekKnown
+				||  (allocTracked ()  &&  antiAfter != antiBefore))
+		{
+			delete antiIt;
+			delete anti;
+			return fail ("anti peek built the long unmatched row");
+		}
+		Record * const antiRow = antiIt->next ();
+		Record * const antiEnd = antiIt->next ();
+		bool const antiOk = antiRow != NULL  &&  antiEnd == NULL
+				&&  antiRow->tsvFields ().size () > 1
+				&&  antiRow->tsvFields () [1].text.size () == 600;
+		delete antiRow;
+		delete antiEnd;
+		delete antiIt;
+		delete anti;
+		if ( ! antiOk)
+			return fail ("anti peek dropped the long unmatched row");
+		printf ("EVIDENCE existence-peek unmatched-anti rows=1\n");
+		writeTextFile (rightPath, std::string ("k\tv\nk\t") + z + "\n");
+		SetType const sets [] = { UNION, INTERSECT, DIFFERENCE };
+		char const * const setNames [] = { "union", "intersect", "difference" };
+		writeTextFile (rightPath, std::string ("k\tv\nk\t") + z + "\n");
+		for (int i = 0;  i < 3;  ++ i)
+		{
+			allocStart ();
+			Plan * plan = new MergeJoinPlan (new ScanPlan (leftPath), new ScanPlan (rightPath),
+					sets [i]);
+			Iterator * it = plan->init ();
+			unsigned long long const beforeBytes = joinAllocLive ();
+			InputPeek const narrow = it->peekNext (64);
+			unsigned long long const afterBytes = joinAllocLive ();
+			if (narrow.kind == InputPeekKnown  ||  (allocTracked ()  &&  afterBytes != beforeBytes))
+			{
+				delete it;
+				delete plan;
+				return fail ("set peek built a long output");
+			}
+			int count = 0;
+			for (;;)
+			{
+				Record * const row = it->next ();
+				if (row == NULL)
+					break;
+				delete row;
+				++ count;
+			}
+			delete it;
+			delete plan;
+			int const expect = sets [i] == DIFFERENCE ? 0 : 1;
+			if (count != expect)
+				return fail ("set peek changed the output count");
+			printf ("EVIDENCE set-peek %s rows=%d\n", setNames [i], count);
+		}
+	}
+	if (Record::liveCount () != liveBefore  ||  tempDirs () != tempsBefore)
+		return fail ("forecast cases leaked");
+	printf ("FORECAST ok\n");
+	fflush (stdout);
+	return 0;
+} // forecastCases
+
+static int peekCases (char const * const dir)
+{
+	char path [512];
+	std::string z (600, 'z');
+	snprintf (path, sizeof path, "%s/filter.tsv", dir);
+	writeTextFile (path, std::string ("k\tv\nno\ts\nyes\t") + z + "\n");
+	int const liveBefore = Record::liveCount ();
+	{
+		Plan * scan = new ScanPlan (path);
+		Plan * filter = new FilterPlan (scan, 0, EQ, "yes");
+		Iterator * it = filter->init ();
+		InputPeek const small = it->peekNext (160);
+		int const liveSmall = Record::liveCount ();
+		if (small.kind != InputPeekNeedRoom  ||  liveSmall != liveBefore)
+		{
+			delete it;
+			delete filter;
+			return fail ("filter peek retained the long row");
+		}
+		InputPeek const again = it->peekNext (160);
+		if (again.kind != InputPeekNeedRoom  ||  Record::liveCount () != liveBefore)
+		{
+			delete it;
+			delete filter;
+			return fail ("repeated small peek changed the filter");
+		}
+		InputPeek const wide = it->peekNext (~(uint64_t) 0);
+		if (wide.kind != InputPeekKnown  ||  wide.bytes <= 160)
+		{
+			delete it;
+			delete filter;
+			return fail ("wide peek did not report the passing row");
+		}
+		uint64_t const exact = wide.bytes;
+		Record * row = it->next ();
+		if (row == NULL  ||  (uint64_t) row->accountedBytes () != exact)
+		{
+			delete row;
+			delete it;
+			delete filter;
+			return fail ("peek then next disagreed");
+		}
+		delete row;
+		Record * extra = it->next ();
+		if (extra != NULL)
+		{
+			delete extra;
+			delete it;
+			delete filter;
+			return fail ("filter duplicated the passing row");
+		}
+		delete it;
+		delete filter;
+		if (Record::liveCount () != liveBefore)
+			return fail ("filter peek leaked");
+	}
+	{
+		Plan * filter = new FilterPlan (new ScanPlan (path), 0, EQ, "yes");
+		Iterator * it = filter->init ();
+		InputPeek const zero = it->peekNext (0);
+		if (zero.kind != InputPeekNeedRoom  ||  Record::liveCount () != liveBefore)
+		{
+			delete it;
+			delete filter;
+			return fail ("filter room 0 retained a row");
+		}
+		delete it;
+		delete filter;
+		if (Record::liveCount () != liveBefore)
+			return fail ("filter early delete leaked");
+	}
+	{
+		Plan * filter = new FilterPlan (new ScanPlan (path), 0, EQ, "yes");
+		Iterator * it = filter->init ();
+		InputPeek const wide = it->peekNext (~(uint64_t) 0);
+		if (wide.kind != InputPeekKnown  ||  wide.bytes == 0)
+		{
+			delete it;
+			delete filter;
+			return fail ("filter size probe failed");
+		}
+		uint64_t const exact = wide.bytes;
+		delete it;
+		delete filter;
+		if (Record::liveCount () != liveBefore)
+			return fail ("deleting a held filter row leaked");
+		filter = new FilterPlan (new ScanPlan (path), 0, EQ, "yes");
+		it = filter->init ();
+		InputPeek const narrow = it->peekNext (exact - 1);
+		if (narrow.kind != InputPeekNeedRoom  ||  Record::liveCount () != liveBefore)
+		{
+			delete it;
+			delete filter;
+			return fail ("filter room one byte short retained the row");
+		}
+		delete it;
+		delete filter;
+		filter = new FilterPlan (new ScanPlan (path), 0, EQ, "yes");
+		it = filter->init ();
+		InputPeek const fit = it->peekNext (exact);
+		if (fit.kind != InputPeekKnown  ||  fit.bytes != exact)
+		{
+			delete it;
+			delete filter;
+			return fail ("filter exact room rejected the row");
+		}
+		Record * row = it->next ();
+		delete row;
+		Record * end = it->next ();
+		if (row == NULL  ||  end != NULL)
+		{
+			delete end;
+			delete it;
+			delete filter;
+			return fail ("filter exact peek then next disagreed");
+		}
+		delete it;
+		delete filter;
+	}
+	{
+		Plan * scan = new ScanPlan (path);
+		WitnessPlan * witness = new WitnessPlan (new FilterPlan (scan, 0, EQ, "yes"));
+		Iterator * it = witness->init ();
+		WitnessIterator * const wrapped = dynamic_cast <WitnessIterator *> (it);
+		it->peekNext (160);
+		if (wrapped == NULL  ||  wrapped->sortVerified ()  ||  witness->sortVerified ())
+		{
+			delete it;
+			delete witness;
+			return fail ("peek marked the witness verified");
+		}
+		it->peekNext (~(uint64_t) 0);
+		if (wrapped->sortVerified ()  ||  witness->sortVerified ())
+		{
+			delete it;
+			delete witness;
+			return fail ("sized peek marked the witness verified");
+		}
+		Record * row = it->next ();
+		delete row;
+		Record * end = it->next ();
+		delete end;
+		if (end != NULL  ||  ! wrapped->sortVerified ())
+		{
+			delete it;
+			delete witness;
+			return fail ("witness did not verify after a real EOF");
+		}
+		delete it;
+		delete witness;
+	}
+	{
+		snprintf (path, sizeof path, "%s/opaque.tsv", dir);
+		writeTextFile (path, "k\tv\nyes\tok\n");
+		Plan * filter = new FilterPlan (new OpaquePlan (new ScanPlan (path)), 0, EQ, "yes");
+		Iterator * it = filter->init ();
+		InputPeek const peek = it->peekNext (1000);
+		delete it;
+		delete filter;
+		if (peek.kind != InputPeekUnknown)
+			return fail ("hint-less filter became a hard error");
+	}
+	{
+		snprintf (path, sizeof path, "%s/bad.tsv", dir);
+		writeTextFile (path, "k\tv\nno\ts\nbadline\n");
+		Plan * filter = new FilterPlan (new ScanPlan (path), 0, EQ, "yes");
+		Iterator * it = filter->init ();
+		bool threw = false;
+		try
+		{
+			it->peekNext (1000);
+		}
+		catch (PlanError const &)
+		{
+			threw = true;
+		}
+		delete it;
+		delete filter;
+		if ( ! threw  ||  Record::liveCount () != liveBefore)
+			return fail ("filter peek exception leaked");
+	}
+	snprintf (path, sizeof path, "%s/left.tsv", dir);
+	writeTextFile (path, "k\tv\nk\tL\n");
+	char rightPath [512];
+	snprintf (rightPath, sizeof rightPath, "%s/right.tsv", dir);
+	writeTextFile (rightPath, "k\tv\nk\tR\n");
+	{
+		std::vector<int> key (1, 0);
+		Plan * join = new MergeJoinPlan (new ScanPlan (path), new ScanPlan (rightPath),
+				key, key, INNER);
+		Iterator * it = join->init ();
+		int const before = Record::liveCount ();
+		InputPeek const tiny = it->peekNext (1);
+		int const after = Record::liveCount ();
+		if (tiny.kind != InputPeekNeedRoom  ||  after > before + 2)
+		{
+			fprintf (stderr, "join peek kind=%d before=%d after=%d bytes=%llu\n",
+					(int) tiny.kind, before, after,
+					(unsigned long long) tiny.bytes);
+			delete it;
+			delete join;
+			return fail ("join peek built the output before checking room");
+		}
+		InputPeek const wide = it->peekNext (~(uint64_t) 0);
+		if (wide.kind != InputPeekKnown  ||  wide.bytes <= 1)
+		{
+			delete it;
+			delete join;
+			return fail ("join wide peek missed the output");
+		}
+		Record * row = it->next ();
+		if (row == NULL)
+		{
+			delete it;
+			delete join;
+			return fail ("join dropped the peeked row");
+		}
+		delete row;
+		Record * end = it->next ();
+		if (end != NULL)
+		{
+			delete end;
+			delete it;
+			delete join;
+			return fail ("join duplicated the peeked row");
+		}
+		delete it;
+		delete join;
+		if (Record::liveCount () != liveBefore)
+			return fail ("join peek leaked");
+	}
+	{
+		std::vector<int> key (1, 0);
+		Plan * join = new MergeJoinPlan (new ScanPlan (path), new ScanPlan (rightPath),
+				key, key, INNER);
+		Iterator * it = join->init ();
+		int const before = Record::liveCount ();
+		InputPeek const zero = it->peekNext (0);
+		if (zero.kind != InputPeekNeedRoom  ||  Record::liveCount () > before + 2)
+		{
+			delete it;
+			delete join;
+			return fail ("join room 0 built an output");
+		}
+		delete it;
+		delete join;
+		if (Record::liveCount () != liveBefore)
+			return fail ("join early delete leaked");
+		join = new MergeJoinPlan (new ScanPlan (path), new ScanPlan (rightPath),
+				key, key, INNER);
+		it = join->init ();
+		InputPeek const wide = it->peekNext (~(uint64_t) 0);
+		if (wide.kind != InputPeekKnown  ||  wide.bytes <= 1)
+		{
+			delete it;
+			delete join;
+			return fail ("join size probe failed");
+		}
+		uint64_t const exact = wide.bytes;
+		delete it;
+		delete join;
+		join = new MergeJoinPlan (new ScanPlan (path), new ScanPlan (rightPath),
+				key, key, INNER);
+		it = join->init ();
+		int const base = Record::liveCount ();
+		InputPeek const narrow = it->peekNext (exact - 1);
+		if (narrow.kind != InputPeekNeedRoom  ||  Record::liveCount () > base + 2)
+		{
+			delete it;
+			delete join;
+			return fail ("join room one byte short built the output");
+		}
+		delete it;
+		delete join;
+		join = new MergeJoinPlan (new ScanPlan (path), new ScanPlan (rightPath),
+				key, key, INNER);
+		it = join->init ();
+		InputPeek const fit = it->peekNext (exact);
+		if (fit.kind != InputPeekKnown  ||  fit.bytes != exact)
+		{
+			delete it;
+			delete join;
+			return fail ("join exact room rejected the output");
+		}
+		Record * row = it->next ();
+		delete row;
+		Record * end = it->next ();
+		if (row == NULL  ||  end != NULL)
+		{
+			delete end;
+			delete it;
+			delete join;
+			return fail ("join exact peek then next disagreed");
+		}
+		delete it;
+		delete join;
+		if (Record::liveCount () != liveBefore)
+			return fail ("join exact peek leaked");
+	}
+	printf ("PEEK ok\n");
+	fflush (stdout);
+	return 0;
+} // peekCases
+
+static int allocOwnerCase (char const * const kind, char const * const left,
+		char const * const right)
+{
+	int const liveBefore = Record::liveCount ();
+	int const joinsBefore = MergeJoinIterator::liveCount ();
+	int const sortsBefore = SortIterator::liveCount ();
+	allocStart ();
+	Plan * plan = NULL;
+	Iterator * it = NULL;
+	try
+	{
+		std::vector<int> key (1, 0);
+		if (strcmp (kind, "scan-sort") == 0)
+			plan = new SortPlan (new ScanPlan (left), key);
+		else if (strcmp (kind, "filter-sort") == 0)
+			plan = new SortPlan (new FilterPlan (new ScanPlan (left), 0, EQ, "a"), key);
+		else if (strcmp (kind, "join-sort") == 0)
+			plan = new SortPlan (new MergeJoinPlan (new ScanPlan (left),
+					new ScanPlan (right), key, key, INNER), key);
+		else if (strcmp (kind, "sort-join") == 0)
+			plan = new MergeJoinPlan (new SortPlan (new ScanPlan (left), key),
+					new SortPlan (new ScanPlan (right), key), key, key, INNER);
+		else if (strcmp (kind, "nested") == 0)
+			plan = new SortPlan (new MergeJoinPlan (
+					new SortPlan (new ScanPlan (left), key),
+					new SortPlan (new ScanPlan (right), key),
+					key, key, INNER), key);
+		else
+			return fail ("unknown owner kind");
+		it = plan->init ();
+		bool const sorting = strcmp (kind, "sort-join") != 0;
+		if ( ! sorting)
+		{
+			for (;;)
+			{
+				Record * const row = it->next ();
+				if (row == NULL)
+					break;
+				delete row;
+			}
+		}
+		SortIterator * const sort = dynamic_cast <SortIterator *> (it);
+		MergeJoinIterator * const join = dynamic_cast <MergeJoinIterator *> (it);
+		unsigned long long ledger = 0;
+		unsigned long long measured = 0;
+		if (sorting)
+		{
+			if (sort == NULL)
+				throw PlanError ("sort iterator missing");
+			ledger = (unsigned long long) sort->peakAccountedBytes ();
+			measured = sortOwnerPeak (sort);
+		}
+		else
+		{
+			if (join == NULL)
+				throw PlanError ("join iterator missing");
+			ledger = (unsigned long long) join->accountedPeak ();
+			measured = joinAllocPeak ();
+		}
+		unsigned long long const joinLive = joinAllocLive ();
+		unsigned long long const other = otherOwnerLive (sorting ? (void *) sort : NULL);
+		int const joins = MergeJoinIterator::liveCount () - joinsBefore;
+		int const sorts = SortIterator::liveCount () - sortsBefore;
+		printf ("OWNER kind=%s ledger=%llu measured=%llu join_live=%llu "
+				"other_live=%llu joins=%d sorts=%d tracked=%d\n",
+				kind, ledger, measured, joinLive, other, joins, sorts,
+				allocTracked ());
+		fflush (stdout);
+		delete it;
+		it = NULL;
+		delete plan;
+		plan = NULL;
+		if (Record::liveCount () != liveBefore)
+			return fail ("owner case leaked");
+		return 0;
+	}
+	catch (PlanError const & error)
+	{
+		delete it;
+		delete plan;
+		return fail (error.message ());
+	}
+} // allocOwnerCase
+
 int main (int argc, char * argv [])
 {
 	try
@@ -3188,6 +4246,12 @@ int main (int argc, char * argv [])
 				return fail ("unknown set operation");
 			return setAllocScan (argv [2], argv [3], op);
 		}
+		if (strcmp (argv [1], "peek-cases") == 0  &&  argc == 3)
+			return peekCases (argv [2]);
+		if (strcmp (argv [1], "forecast-cases") == 0  &&  argc == 3)
+			return forecastCases (argv [2]);
+		if (strcmp (argv [1], "alloc-owner") == 0  &&  argc == 5)
+			return allocOwnerCase (argv [2], argv [3], argv [4]);
 		if (strcmp (argv [1], "oversize") == 0  &&  argc == 3)
 		{
 			int const liveBefore = Record::liveCount ();

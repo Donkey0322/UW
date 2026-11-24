@@ -129,6 +129,27 @@ def test_spill(spill, page):
     print("EVIDENCE q4 spill page=%s temps=%d leftover=0" % (page, len(seen)))
 
 
+def test_long_name(binary, label):
+    # Two student rows share an id. The second name is long enough that a
+    # 4096-byte join spills while forecasting the next left row.
+    long_name = "z" * 600
+    students = [["1", "short", "junior"], ["1", long_name, "junior"]]
+
+    def enrollment(count):
+        return [["1", str(i + 1), "A"] for i in range(count)]
+
+    def courses(count):
+        return [[str(i + 1), "c%d" % (i + 1)] for i in range(count)]
+
+    short = run_case(binary, students, enrollment(16), courses(16))
+    if len(short) != 32:
+        raise AssertionError("16 enrollments produced %d" % len(short))
+    long = run_case(binary, students, enrollment(17), courses(17))
+    if len(long) != 34:
+        raise AssertionError("17 enrollments produced %d" % len(long))
+    print("EVIDENCE q4 long-name %s rows16=%d rows17=%d" % (label, len(short), len(long)))
+
+
 def test_alloc(binary):
     directory = tempfile.mkdtemp(prefix="cs764-q04-alloc-")
     output = os.path.join(directory, "out.tsv")
@@ -156,6 +177,8 @@ def main():
     case("missing", lambda: test_missing_course(binary))
     case("errors", lambda: test_errors(binary))
     case("spill-128", lambda: test_spill(spill128, "128"))
+    case("long-name", lambda: test_long_name(binary, "default"))
+    case("long-name-128", lambda: test_long_name(spill128, "4096/128"))
     case("spill-800", lambda: test_spill(spill800, "800"))
     case("alloc", lambda: test_alloc(binary))
     print("%d passed, %d failed" % (PASSED, FAILED))

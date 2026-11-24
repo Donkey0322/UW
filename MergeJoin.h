@@ -43,6 +43,7 @@ public:
 			Iterator * const left, Iterator * const right);
 	~MergeJoinIterator ();
 	Record * next ();
+	InputPeek peekNext (uint64_t const room);
 	int joinLeftColumns () const;
 	int joinOutputSide () const;
 	bool joinChecksSet () const;
@@ -167,6 +168,12 @@ private:
 	void skipSet ();
 	Record * pumpSet ();
 	uint64_t outputBytesFor (Record const & left, Record const & right) const;
+	// 1: bytes is the next output and that row has not been allocated when
+	// it is larger than the caller will accept. 0: no more rows. -1: the
+	// next output cannot be sized without building it.
+	int forecastConcat (uint64_t & bytes);
+	// Read one spilled group row into _replayHold without building output.
+	bool pullReplay ();
 	uint64_t outputBytes (Record const & right) const;
 	uint64_t outputUpper (uint64_t const rightAccounted) const;
 	uint64_t outputFromAccounted (uint64_t const leftAccounted,
@@ -224,6 +231,9 @@ private:
 	Record * _crossLeft;
 	Record * _crossRight;
 	Record * _queued [2];
+	Record * _outputHold;
+	// One spilled source row sized by peek and consumed by the next emit.
+	Record * _replayHold;
 	int _queuedCount;
 	int _queuedPos;
 	bool _spilling;
