@@ -9,12 +9,12 @@ from matplotlib.patches import Rectangle
 
 from computeFlow import compute_flow
 from signAcademicPolicy import sign_academic_honesty_policy
+from trackingTester import tracking_tester
 from typed_io import (
     DataParams,
     TrackingParams,
     read_gray,
     read_image,
-    run_tracking,
     save_image,
 )
 
@@ -31,7 +31,14 @@ def runHw5(*args: str) -> None:
     runHw5('all')            : execute all registered functions
     """
 
-    fun_handles = [honesty, debug1a, challenge1a, challenge2a, challenge2b, challenge2c]
+    fun_handles = {
+        "honesty": honesty,
+        "debug1a": debug1a,
+        "challenge1a": challenge1a,
+        "challenge2a": challenge2a,
+        "challenge2b": challenge2b,
+        "challenge2c": challenge2c,
+    }
 
     runTests(args, fun_handles)
 
@@ -44,7 +51,7 @@ def runHw5(*args: str) -> None:
 def honesty() -> None:
     # Type your full name and uni (both in string) to state your agreement
     # to the Code of Academic Integrity.
-    sign_academic_honesty_policy("full_name", "stu_id")
+    sign_academic_honesty_policy("YUN-CHEN LEE", "ylee965")
 
 
 # --------------------------------------------------------------------------
@@ -101,20 +108,13 @@ def challenge2a() -> None:
         "genFname": lambda x: f"frame{x}.png",
     }
 
-    tracking_params: TrackingParams = {}
+    tracking_params: TrackingParams = {
+        "rect": [193, 62, 43, 127],
+        "search_radius": 15,
+        "bin_n": 16,
+    }
 
-    # only temporary to help choose the target! Comment out before submission!
-    tracking_params["rect"] = select_rectangle(data_params)
-
-    # TODO: Replace select_rectangle with actual parameters in submission
-    # tracking_params['rect'] = [None, None, None, None]
-
-    # Half size of the search window
-    tracking_params["search_radius"] = None  # TODO
-    # Number of bins in the color histogram
-    tracking_params["bin_n"] = None  # TODO
-
-    run_tracking(data_params, tracking_params)
+    tracking_tester(data_params, tracking_params)
     generate_video(data_params)
 
 
@@ -128,17 +128,13 @@ def challenge2b() -> None:
         "genFname": lambda x: f"frame{x}.png",
     }
 
-    tracking_params: TrackingParams = {}
-    # only temporary to help choose the target! Comment out before submission!
-    tracking_params["rect"] = select_rectangle(data_params)
+    tracking_params: TrackingParams = {
+        "rect": [151, 128, 49, 49],
+        "search_radius": 20,
+        "bin_n": 16,
+    }
 
-    # TODO: Replace select_rectangle with actual parameters in submission
-    # tracking_params['rect'] = [None, None, None, None]
-
-    tracking_params["search_radius"] = None  # TODO
-    tracking_params["bin_n"] = None  # TODO
-
-    run_tracking(data_params, tracking_params)
+    tracking_tester(data_params, tracking_params)
     generate_video(data_params)
 
 
@@ -152,17 +148,13 @@ def challenge2c() -> None:
         "genFname": lambda x: f"frame{x}.png",
     }
 
-    tracking_params: TrackingParams = {}
-    # only temporary to help choose the target! Comment out before submission!
-    tracking_params["rect"] = select_rectangle(data_params)
+    tracking_params: TrackingParams = {
+        "rect": [303, 221, 49, 101],
+        "search_radius": 15,
+        "bin_n": 32,
+    }
 
-    # TODO: Replace select_rectangle with actual parameters in submission
-    # tracking_params['rect'] = [None, None, None, None]
-
-    tracking_params["search_radius"] = None  # TODO
-    tracking_params["bin_n"] = None  # TODO
-
-    run_tracking(data_params, tracking_params)
+    tracking_tester(data_params, tracking_params)
     generate_video(data_params)
 
 
@@ -276,18 +268,20 @@ def generate_video(data_params: DataParams) -> None:
     )
 
     if frame0 is None:
-        print("No frames found to generate video.")
-        return
+        raise FileNotFoundError("No annotated frames found to generate video.")
     height, width, _ = frame0.shape
     fourcc = cv2.VideoWriter.fourcc(*"mp4v")
     video = cv2.VideoWriter(video_filename, fourcc, 20.0, (width, height))
+
+    if not video.isOpened():
+        raise OSError(f"Could not open video writer: {video_filename}")
 
     for fid in data_params["frame_ids"]:
         fname = os.path.join(data_params["out_dir"], data_params["genFname"](fid))
         frame = cv2.imread(fname)
         if frame is None:
-            print("Could not read:", fname)
-            continue
+            video.release()
+            raise FileNotFoundError(f"Missing annotated frame: {fname}")
 
         # Ensure same dimensions
         if frame.shape[0] != height or frame.shape[1] != width:
@@ -303,24 +297,22 @@ def generate_video(data_params: DataParams) -> None:
     video.release()
 
 
-def runTests(args: tuple[str, ...], fun_handles: list[Callable[[], None]]) -> None:
+def runTests(args: tuple[str, ...], fun_handles: dict[str, Callable[[], None]]) -> None:
     if not args:
         print("Registered functions:")
-        for f in fun_handles:
-            print(f.__name__)
+        for name in fun_handles:
+            print(" -", name)
         return
-    if args[0] == "all":
-        for f in fun_handles:
-            print(f"Running {f.__name__}...")
-            f()
+    arg = args[0]
+    if arg == "all":
+        for name, func in fun_handles.items():
+            print(f"Running {name}()...")
+            func()
+    elif arg in fun_handles:
+        print(f"Running {arg}()...")
+        fun_handles[arg]()
     else:
-        name = args[0]
-        for f in fun_handles:
-            if f.__name__ == name:
-                print(f"Running {name}...")
-                f()
-                return
-        print(f"Function {name} not found.")
+        print("Unknown function name:", arg)
 
 
 if __name__ == "__main__":

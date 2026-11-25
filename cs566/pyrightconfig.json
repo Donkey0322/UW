@@ -4,11 +4,7 @@
     "hw2",
     "hw3",
     "hw4",
-    "hw5/computeFlow.py",
-    "hw5/runHw5.py",
-    "hw5/typed_io.py",
-    "hw5/signAcademicPolicy.py",
-    "hw5/test_computeFlow.py"
+    "hw5"
   ],
   "pythonVersion": "3.13",
   "typeCheckingMode": "strict",

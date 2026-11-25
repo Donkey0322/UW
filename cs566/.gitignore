@@ -6,3 +6,8 @@ __pycache__/
 
 .cursor/
 guidelines.md
+# HW5 tracking inputs and intermediate frames (omit from submission).
+hw5/walking_person/
+hw5/rolling_ball/
+hw5/basketball/
+hw5/*_result/

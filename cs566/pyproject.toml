@@ -9,12 +9,7 @@ src = ["hw1", "hw2", "hw3", "hw4", "hw5"]
 select = ["E", "F", "I", "UP", "B"]
 
 [tool.pyright]
-# Include completed HW5 Part 1; tracking scaffolds will be added in Part 2.
-include = [
-    "hw1", "hw2", "hw3", "hw4",
-    "hw5/computeFlow.py", "hw5/runHw5.py", "hw5/typed_io.py",
-    "hw5/signAcademicPolicy.py", "hw5/test_computeFlow.py",
-]
+include = ["hw1", "hw2", "hw3", "hw4", "hw5"]
 pythonVersion = "3.13"
 typeCheckingMode = "strict"
 venvPath = "."

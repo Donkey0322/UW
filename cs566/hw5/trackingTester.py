@@ -1,180 +1,178 @@
+"""Track a fixed-size target using a fixed palette and color histogram."""
+
+import csv
 import os
+from collections.abc import Sequence
 
 import matplotlib.pyplot as plt
 import numpy as np
-from scipy.spatial import cKDTree
-from skimage import io
-from sklearn.cluster import KMeans
+from matplotlib.axes import Axes
+from matplotlib.backends.backend_agg import FigureCanvasAgg
+from matplotlib.figure import Figure
+from numpy.typing import NDArray
+
+from drawBox import draw_box
+from typed_io import (
+    DataParams,
+    GrayImage,
+    TrackingParams,
+    fit_color_palette,
+    nearest_color_indices,
+    read_image,
+    save_image,
+)
 
 
-def tracking_tester(data_params, tracking_params):
-
+def tracking_tester(data_params: DataParams, tracking_params: TrackingParams) -> None:
+    """Save original-color annotated PNGs and a CSV of frame locations/scores."""
+    if not data_params["frame_ids"]:
+        raise ValueError("At least one frame is required.")
+    radius, bins = tracking_params["search_radius"], tracking_params["bin_n"]
+    if radius < 0 or bins < 1:
+        raise ValueError("Require search_radius >= 0 and bin_n >= 1.")
+    r = np.asarray(tracking_params["rect"], dtype=np.int64)
+    if r.shape != (4,) or min(r[:2]) < 0 or min(r[2:]) < 1:
+        raise ValueError("rect must be [x, y, positive width, positive height].")
     os.makedirs(data_params["out_dir"], exist_ok=True)
-    plt.close("all")
-    fig, ax = plt.subplots()
-
-    trackingbox_color = [0, 255, 0]
-
-    # starting object location
-    r = np.array(tracking_params["rect"], dtype=int)
-    rprev = r.copy()
-
-    # for each frame
-    for i, frame_id in enumerate(data_params["frame_ids"]):
-        # generate image filename
-        fname = data_params["genFname"](frame_id)
-        f_in = os.path.join(data_params["data_dir"], fname)
-        f_out = os.path.join(data_params["out_dir"], fname)
-
-        # read the image
-        img = io.imread(f_in)
-
-        # make color if image is grayscale
-        if img.ndim == 2:
-            img = np.stack([img] * 3, axis=-1)
-
-        # discard image's alpha channel, if present
-        if img.ndim == 3 and img.shape[2] == 4:
-            img = img[:, :, 0:3]
-
-        # TODO: search rectangle (larger than the region of interest)
-        _rs = expand_rect(rprev, tracking_params["search_radius"], img.shape)
-        rprev = r.copy()
-
-        if i == 0:
-            # for the first image:
-            # 1. compute the color map and indexed image using rgb2ind
-            # 2. create a histogram of the region of interest
-            pass  # remove.
-        else:
-            # for every image after the first
-            # 1. Compute the indexed image with the first frame palette (rgb2ind).
-            # 2. Calculate the search region based on the previous object location.
-            # 3. Generate sliding windows (hint: skimage.util.view_as_windows).
-            # 4. for each window, calculate a histogram
-            # 5. find the best match, update the current object location (r)
-
-            # save the current object location as the previous object location
-            rprev = r.copy()
-
-        # Draw rectangle on the image
-        img_boxed = draw_box(img, r, trackingbox_color, thickness=3)
-
-        ax.clear()
-        ax.imshow(img_boxed)
-        ax.set_title(f"Frame {i + 1}")
-        ax.axis("off")
-
-        io.imsave(f_out, save_annotated_img(fig))
-
-        plt.pause(0.01)
+    palette: NDArray[np.float32] | None = None
+    target: NDArray[np.float64] | None = None
+    trace_path = os.path.join(data_params["out_dir"], "trajectory.csv")
+    with open(trace_path, "w", newline="") as trace:
+        writer = csv.writer(trace)
+        writer.writerow(["frame", "x", "y", "width", "height", "distance"])
+        for i, frame_id in enumerate(data_params["frame_ids"]):
+            fname = data_params["genFname"](frame_id)
+            img = read_image(os.path.join(data_params["data_dir"], fname))
+            if img.ndim == 2:
+                img = np.repeat(img[:, :, None], 3, axis=2)
+            if img.ndim != 3 or img.shape[2] not in (3, 4):
+                raise ValueError("Expected grayscale, RGB, or RGBA frames.")
+            img = img[:, :, :3]
+            x, y, w, h = (int(value) for value in r)
+            if x + w > img.shape[1] or y + h > img.shape[0]:
+                raise ValueError("The target rectangle must fit inside every frame.")
+            distance = 0.0
+            if i == 0:
+                indexed, palette = rgb2ind(img[y : y + h, x : x + w], bins)
+                counts, _ = np.histogram(indexed, bins=np.arange(bins + 1))
+                target = counts.astype(np.float64) / indexed.size
+            else:
+                assert palette is not None and target is not None
+                sx, sy, sw, sh = expand_rect(r, radius, img.shape)
+                indexed, _ = rgb2ind(img[sy : sy + sh, sx : sx + sw], palette=palette)
+                dx, dy, distance = match_histogram(
+                    indexed, target, (w, h), (x - sx, y - sy)
+                )
+                r = np.array([sx + dx, sy + dy, w, h], dtype=np.int64)
+            boxed = draw_box(img, r, (0, 255, 0), thickness=3)
+            save_image(os.path.join(data_params["out_dir"], fname), boxed)
+            writer.writerow([frame_id, *r.tolist(), f"{distance:.8f}"])
+    print(
+        f"Tracked {len(data_params['frame_ids'])} frames into {data_params['out_dir']}"
+    )
 
 
-def expand_rect(rin, amount, limits):
-    """Expand rectangle [x, y, w, h] by 'amount' within image limits."""
-    h, w = limits[:2]
-    xmin = max(rin[0] - amount, 0)
-    ymin = max(rin[1] - amount, 0)
-    xmax = min(rin[0] + rin[2] + amount, w)
-    ymax = min(rin[1] + rin[3] + amount, h)
-    return np.array([xmin, ymin, xmax - xmin, ymax - ymin], dtype=int)
+def match_histogram(
+    indexed: NDArray[np.int32],
+    target: NDArray[np.float64],
+    size: tuple[int, int],
+    previous: tuple[int, int],
+) -> tuple[int, int, float]:
+    """Compare every candidate using squared Hellinger histogram distance.
 
-
-def draw_box(img, rect, color=(255, 0, 0), thickness=2):
-    """Draw rectangular box on an RGB image (like MATLAB's drawBox)."""
-    x, y, w, h = rect.astype(int)
-    img = img.copy()
-    img[y : y + thickness, x : x + w] = color
-    img[y + h - thickness : y + h, x : x + w] = color
-    img[y : y + h, x : x + thickness] = color
-    img[y : y + h, x + w - thickness : x + w] = color
-    return img
-
-
-def save_annotated_img(fig):
-    """Equivalent to MATLAB saveAnnotatedImg."""
-    # Render figure to array
-    fig.canvas.draw()
-    img = np.array(fig.canvas.buffer_rgba())[..., 0:3]
-    return img
-
-
-def rgb2ind(img, n_colors=16, palette=None, random_state=0):
+    Summed-area tables compute the exact bin counts of every sliding window
+    without allocating a huge (windows x height x width) intermediate array.
     """
-    MATLAB-like rgb2ind using KMeans color quantization.
+    w, h = size
+    height, width = int(indexed.shape[0]), int(indexed.shape[1])
+    if min(w, h) < 1 or h > height or w > width:
+        raise ValueError("The candidate window must fit inside the search image.")
+    if target.ndim != 1 or target.size == 0 or not np.isclose(target.sum(), 1):
+        raise ValueError("The target histogram must be normalized and nonempty.")
+    if np.any(target < 0) or np.any(indexed < 0) or np.any(indexed >= target.size):
+        raise ValueError("Invalid histogram probabilities or palette indices.")
+    similarity = np.zeros((height - h + 1, width - w + 1), dtype=np.float64)
+    for color_index, probability in enumerate(target):
+        if probability == 0:
+            continue
+        integral = np.pad(indexed == color_index, ((1, 0), (1, 0)))
+        integral = integral.cumsum(axis=0, dtype=np.int64).cumsum(axis=1)
+        counts = (
+            integral[h:, w:]
+            - integral[:-h, w:]
+            - integral[h:, :-w]
+            + integral[:-h, :-w]
+        )
+        similarity += np.sqrt(probability * counts / (w * h))
+    best = float(similarity.max())
+    # Equal histograms contain no location evidence: prefer the nearest box.
+    ys, xs = np.nonzero(np.isclose(similarity, best, rtol=0, atol=1e-12))
+    nearest = int(np.argmin((xs - previous[0]) ** 2 + (ys - previous[1]) ** 2))
+    return int(xs[nearest]), int(ys[nearest]), max(0.0, 1.0 - best)
 
-    Parameters
-    ----------
-    img : ndarray (H, W, 3)
-        RGB image, uint8 or float in [0,1].
-    n_colors : int
-        Number of desired colors in palette.
-    palette : ndarray (K, 3), optional
-        If given, assigns pixels to nearest palette color instead of re-clustering.
-    random_state : int
-        Random seed for KMeans reproducibility.
 
-    Returns
-    -------
-    indexed_img : ndarray (H, W), dtype=int
-        Each pixel replaced by its color index (0..K-1).
-    palette : ndarray (K, 3)
-        The RGB palette (values in [0,1]).
+def expand_rect(
+    rin: Sequence[int] | NDArray[np.int64], amount: int, limits: Sequence[int]
+) -> tuple[int, int, int, int]:
+    """Expand [x, y, w, h] and clip to image limits (height, width, ...)."""
+    x, y, w, h = (int(value) for value in rin)
+    height, width = int(limits[0]), int(limits[1])
+    xmin, ymin = max(x - amount, 0), max(y - amount, 0)
+    xmax, ymax = min(x + w + amount, width), min(y + h + amount, height)
+    return xmin, ymin, xmax - xmin, ymax - ymin
+
+
+def save_annotated_img(fig: Figure) -> NDArray[np.uint8]:
+    """Render an existing Matplotlib figure as RGB (provided helper API)."""
+    canvas = FigureCanvasAgg(fig)
+    canvas.draw()
+    return np.asarray(canvas.buffer_rgba(), dtype=np.uint8)[..., :3].copy()
+
+
+def rgb2ind(
+    img: GrayImage,
+    n_colors: int = 16,
+    palette: NDArray[np.float32] | None = None,
+    random_state: int = 0,
+) -> tuple[NDArray[np.int32], NDArray[np.float32]]:
+    """Provided KMeans quantization, reusing the first ROI palette thereafter.
+
+    Copies inputs before normalization, preserving RGB frames and palettes.
     """
-
-    # Convert to float in [0,1]
-    img = np.asarray(img, dtype=np.float32)
-    if img.max() > 1.0:
-        img /= 255.0
-
-    h, w, c = img.shape
-    pixels = img.reshape(-1, c)
-
+    image = np.array(img, dtype=np.float32, copy=True)
+    if image.ndim != 3 or image.shape[2] != 3 or image.size == 0:
+        raise ValueError("rgb2ind requires a nonempty RGB image.")
+    if image.max() > 1:
+        image /= 255
+    height, width = int(image.shape[0]), int(image.shape[1])
+    pixels = image.reshape(-1, 3)
     if palette is None:
-        # Compute palette with KMeans
-        kmeans = KMeans(n_clusters=n_colors, random_state=random_state, n_init=5)
-        labels = kmeans.fit_predict(pixels)
-        palette = np.clip(kmeans.cluster_centers_, 0, 1)
+        if not 1 <= n_colors <= len(pixels):
+            raise ValueError("n_colors must be between 1 and the ROI pixel count.")
+        labels, palette = fit_color_palette(pixels, n_colors, random_state)
     else:
-        # Map to nearest color in existing palette
-        palette = np.asarray(palette, dtype=np.float32)
-        if palette.max() > 1.0:
-            palette /= 255.0
-        tree = cKDTree(palette)
-        _, labels = tree.query(pixels)
-
-    indexed_img = labels.reshape(h, w).astype(np.int32)
-    return indexed_img, palette
+        palette = np.array(palette, dtype=np.float32, copy=True)
+        if palette.ndim != 2 or palette.shape[1] != 3 or len(palette) == 0:
+            raise ValueError("palette must have shape (K, 3), with K >= 1.")
+        if palette.max() > 1:
+            palette /= 255
+        labels = nearest_color_indices(pixels, palette)
+    return labels.reshape(height, width), palette
 
 
-def show_quantized_image(indexed_img, palette, ax=None, title="Quantized Image"):
-    """
-    Displays a quantized (indexed) image using the given color palette.
-
-    Parameters
-    ----------
-    indexed_img : ndarray (H, W)
-        2D array of integer color indices.
-    palette : ndarray (K, 3)
-        Palette of RGB colors, values in [0,1] or [0,255].
-    ax : matplotlib.axes.Axes, optional
-        Existing Matplotlib axis to draw on. If None, creates a new figure.
-    title : str
-        Title for the plot.
-    """
-    # Ensure palette in [0,1]
-    palette = np.asarray(palette, dtype=np.float32)
-    if palette.max() > 1.0:
-        palette /= 255.0
-
-    # Reconstruct the RGB image
-    quantized_img = palette[indexed_img]
-
+def show_quantized_image(
+    indexed_img: NDArray[np.int32],
+    palette: NDArray[np.float32],
+    ax: Axes | None = None,
+    title: str = "Quantized Image",
+) -> None:
+    """Optional development visualization; never used in saved tracking frames."""
+    colors = np.array(palette, dtype=np.float32, copy=True)
+    if colors.max() > 1:
+        colors /= 255
     if ax is None:
-        plt.figure(figsize=(6, 6))
-        ax = plt.gca()
-
-    ax.imshow(quantized_img)
-    ax.set_title(title)
-    ax.axis("off")
-    plt.show()
+        _, ax = plt.subplots()
+    ax.imshow(colors[indexed_img])  # pyright: ignore[reportUnknownMemberType]
+    ax.set_title(title)  # pyright: ignore[reportUnknownMemberType]
+    ax.axis("off")  # pyright: ignore[reportUnknownMemberType]
+    plt.show()  # pyright: ignore[reportUnknownMemberType]
