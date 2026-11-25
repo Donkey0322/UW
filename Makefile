@@ -68,7 +68,8 @@ QUERY_TEST_ARGS=--query-bin="$(CURDIR)/Query.exe" \
 
 .PHONY : test test-regression test-public test-public-sanitizer \
 	test-sanitizer test-sanitizer-regression clean queries \
-	query1 query2 query3 query4 query5 query6 test-queries
+	query1 query2 query3 query4 query5 query6 test-queries \
+	test-adaptive test-cache-runs bench-adaptive bench-cache-runs
 
 # Official tests run from the vendored suite. Flags already include the SDK
 # probe above. Plain and sanitizer keep separate work directories.
@@ -136,8 +137,14 @@ test-adaptive : Test.exe
 	python3 tests/test_cli_plan_alloc.py --flags="$(CPPFLAGS)"
 	python3 tests/test_adaptive_sort.py --flags="$(CPPFLAGS)" --test="$(CURDIR)/Test.exe"
 
+test-cache-runs : Test.exe
+	python3 tests/test_cache_runs.py --flags="$(CPPFLAGS)" --test="$(CURDIR)/Test.exe"
+
 bench-adaptive :
 	python3 bench/bench_adaptive.py --flags="$(CPPFLAGS)"
+
+bench-cache-runs :
+	python3 bench/bench_cache_runs.py --flags="$(CPPFLAGS)"
 
 test-regression : Test.exe IteratorTest.exe Query.exe $(SPILL128) $(SPILL800)
 	status=0; \
@@ -146,6 +153,7 @@ test-regression : Test.exe IteratorTest.exe Query.exe $(SPILL128) $(SPILL800)
 	python3 tests/test_in_memory_sort.py "$(CURDIR)/Test.exe" || status=$$?; \
 	python3 tests/test_adaptive_sort.py --flags="$(CPPFLAGS)" --test="$(CURDIR)/Test.exe" || status=$$?; \
 	python3 tests/test_cli_plan_alloc.py --flags="$(CPPFLAGS)" || status=$$?; \
+	python3 tests/test_cache_runs.py --flags="$(CPPFLAGS)" --test="$(CURDIR)/Test.exe" || status=$$?; \
 	python3 tests/test_tsv_sort.py "$(CURDIR)/Test.exe" || status=$$?; \
 	python3 tests/test_external_sort.py --flags="$(CPPFLAGS)" || status=$$?; \
 	python3 tests/test_graceful.py --flags="$(CPPFLAGS)" || status=$$?; \
@@ -213,6 +221,7 @@ test-sanitizer-regression :
 	python3 tests/test_in_memory_sort.py "$(CURDIR)/build/san/Test.exe" || status=$$?; \
 	python3 tests/test_adaptive_sort.py --flags="$(SAN_FLAGS)" --test="$(CURDIR)/build/san/Test.exe" || status=$$?; \
 	python3 tests/test_cli_plan_alloc.py --flags="$(SAN_FLAGS)" || status=$$?; \
+	python3 tests/test_cache_runs.py --flags="$(SAN_FLAGS)" --test="$(CURDIR)/build/san/Test.exe" || status=$$?; \
 	python3 tests/test_tsv_sort.py "$(CURDIR)/build/san/Test.exe" || status=$$?; \
 	python3 tests/test_external_sort.py --flags="$(SAN_FLAGS)" || status=$$?; \
 	python3 tests/test_graceful.py --flags="$(SAN_FLAGS)" || status=$$?; \

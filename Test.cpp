@@ -182,6 +182,9 @@ static void usage (FILE * const out)
 			"  --adaptive on|off\n"
 			"                Per-sort batch adaptive merge. Default: on.\n"
 			"                off uses the original bottom-up merge sort.\n"
+			"  --cache-runs on|off\n"
+			"                Per-sort cache-sized in-memory subruns. Default: on.\n"
+			"                Same merge tree; only independent merge order changes.\n"
 			"  --help        Show this help and exit successfully.\n"
 			"\n"
 			"File mode (--count): --count is a cap, not a required length. Reading\n"
@@ -309,6 +312,7 @@ int main (int argc, char * argv [])
 	bool countSet = false;
 	bool sizeSet = false;
 	bool adaptive = true;
+	bool cacheRuns = true;
 
 	for (int i = 1;  i < argc;  ++ i)
 	{
@@ -398,6 +402,20 @@ int main (int argc, char * argv [])
 				adaptive = false;
 			else
 				return fail ("--adaptive must be on or off");
+			continue;
+		}
+
+		taken = takeOption (arg, "--cache-runs", argc, argv, i, value);
+		if (taken != 0)
+		{
+			if (taken < 0)
+				return fail ("--cache-runs requires on or off");
+			if (strcmp (value, "on") == 0)
+				cacheRuns = true;
+			else if (strcmp (value, "off") == 0)
+				cacheRuns = false;
+			else
+				return fail ("--cache-runs must be on or off");
 			continue;
 		}
 
@@ -491,7 +509,9 @@ int main (int argc, char * argv [])
 			PlanOwner scan (new ScanPlan (inputPath));
 			PlanOwner inner (adoptWitness (scan));
 			PlanOwner sorting (adoptSortKeys (inner, keys));
-			static_cast <SortPlan *> (sorting.get ())->setAdaptiveEnabled (adaptive);
+			SortPlan * const sortPlan = static_cast <SortPlan *> (sorting.get ());
+			sortPlan->setAdaptiveEnabled (adaptive);
+			sortPlan->setCacheRunsEnabled (cacheRuns);
 			PlanOwner witnessed (adoptWitness (sorting));
 			plan = adoptWrite (witnessed, outputPath);
 		}
@@ -500,7 +520,9 @@ int main (int argc, char * argv [])
 			PlanOwner scan (new ScanPlan ((RowCount) countValue,
 					(RowSize) sizeValue, inputPath));
 			PlanOwner sorting (adoptSortLegacy (scan));
-			static_cast <SortPlan *> (sorting.get ())->setAdaptiveEnabled (adaptive);
+			SortPlan * const sortPlan = static_cast <SortPlan *> (sorting.get ());
+			sortPlan->setAdaptiveEnabled (adaptive);
+			sortPlan->setCacheRunsEnabled (cacheRuns);
 			plan = adoptWrite (sorting, outputPath);
 		}
 		it = plan->init ();

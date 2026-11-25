@@ -69,6 +69,12 @@ public:
 	// of the wall clock.
 	static uint64_t accountedCallCount ();
 	static void resetAccountedCalls ();
+	// How many times compareKeys() has run. Measurement paths without a
+	// Witness or cache-verify observer expect this to match classified sort
+	// comparison counts. Cache-verify and Witness calls are included here
+	// and must be accounted separately.
+	static uint64_t compareKeyCallCount ();
+	static void resetCompareKeyCalls ();
 	// Heap of a string constructed from exactly n characters.
 	static uint64_t plannedStringHeap (size_t const n);
 	// Upper bound for a TSV row whose field vector is reserved to exactly

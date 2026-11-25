@@ -48,6 +48,10 @@ public:
 	// own flag, and each iterator keeps its own counters.
 	void setAdaptiveEnabled (bool const enabled) { _adaptive = enabled; }
 	bool adaptiveEnabled () const { return _adaptive; }
+	// Cache-sized in-memory subruns. Default on. Same merge tree as the
+	// original bottom-up sort; only the order of independent merges changes.
+	void setCacheRunsEnabled (bool const enabled) { _cacheRuns = enabled; }
+	bool cacheRunsEnabled () const { return _cacheRuns; }
 
 	bool checksSortedOutput () const { return true; }
 	// COUNT reports positions in the aggregate row, not the input columns.
@@ -70,6 +74,7 @@ private:
 	bool const _legacy;
 	SortDefect _defect;
 	bool _adaptive;
+	bool _cacheRuns;
 	mutable uint64_t _finishedComparisons;
 	mutable uint64_t _finishedFieldComparisons;
 }; // class SortPlan
@@ -106,6 +111,21 @@ public:
 	uint64_t batchAscendingCount () const { return _batchAscending; }
 	uint64_t batchStrictDescendingCount () const { return _batchStrictDescending; }
 	uint64_t skippedMergeCount () const { return _skippedMerges; }
+	// Cache subruns are in-memory sortRows partitions, not initial_disk_runs.
+	uint64_t cacheSplitBatches () const { return _cacheSplitBatches; }
+	uint64_t cacheSubrunCount () const { return _cacheSubruns; }
+	uint64_t cacheMinSubrunRows () const { return _cacheMinSubrunRows; }
+	uint64_t cacheMaxSubrunRows () const { return _cacheMaxSubrunRows; }
+	uint64_t cacheWorksetBound () const { return _cacheWorksetBound; }
+	uint64_t cacheInterLevels () const { return _cacheInterLevels; }
+	uint64_t cacheAdaptiveBypass () const { return _cacheAdaptiveBypass; }
+	uint64_t cacheFallbackCount () const { return _cacheFallbacks; }
+	// Verified blocks and verify comparisons are only filled when the
+	// CS764_CACHE_VERIFY observer is compiled in. Production builds leave
+	// both at zero and do not pretend subruns were checked.
+	uint64_t cacheVerifiedBlocks () const { return _cacheVerifiedBlocks; }
+	uint64_t cacheVerifyComparisons () const { return _cacheVerifyComparisons; }
+	uint64_t cacheLastBlockWidth () const { return _cacheLastBlockWidth; }
 	// Equality checks at the final DISTINCT output. Not part of comparisonCount.
 	uint64_t distinctComparisonCount () const { return _distinctComparisons; }
 	// Grouping comparisons at the final COUNT output. Not part of comparisonCount.
@@ -165,6 +185,17 @@ private:
 	// auxiliary array was needed. A false return has already counted the
 	// adjacent comparisons that ruled both shapes out.
 	bool monotonicFastPath (std::vector<Record *> & rows, size_t const n);
+	// Merge one adjacent pair [left, mid) with [mid, right) using the same
+	// adaptive boundary rule as the original bottom-up loop.
+	void mergeAdjacent (std::vector<Record *> & rows, std::vector<Record *> & aux,
+			size_t const left, size_t const mid, size_t const right);
+	// Bottom-up merges on [lo, hi) starting at startWidth. hi is exclusive.
+	void mergeBottomUp (std::vector<Record *> & rows, std::vector<Record *> & aux,
+			size_t const lo, size_t const hi, size_t const startWidth);
+	// Largest power-of-two block size for cache partitioning, or 0 to keep
+	// the original single-pass loop. Scans [0, n) once.
+	size_t chooseCacheBlock (std::vector<Record *> const & rows, size_t const n,
+			uint64_t & worksetBound, uint64_t & wholeWorkset);
 	void applyDefect ();
 	// Test defects edit the in-memory vector. A spilled run has no such
 	// vector, so the streamed rows are pulled back only when a defect is set.
@@ -272,6 +303,21 @@ private:
 	uint64_t _batchStrictDescending;
 	uint64_t _skippedMerges;
 	bool _adaptiveEnabled;
+	bool _cacheRunsEnabled;
+	uint64_t _cacheSplitBatches;
+	uint64_t _cacheSubruns;
+	uint64_t _cacheMinSubrunRows;
+	uint64_t _cacheMaxSubrunRows;
+	uint64_t _cacheWorksetBound;
+	uint64_t _cacheInterLevels;
+	uint64_t _cacheAdaptiveBypass;
+	uint64_t _cacheFallbacks;
+	uint64_t _cacheVerifiedBlocks;
+	uint64_t _cacheVerifyComparisons;
+	uint64_t _cacheLastBlockWidth;
+	// Last fallback reason code: 0 none, 1 CACHE_SIZE 0, 2 row too large,
+	// 3 cannot form two rows. Fixed-size summary only.
+	int _cacheLastFallback;
 	uint64_t _initialRuns;
 	uint64_t _mergeRounds;
 	uint64_t _fanIn;

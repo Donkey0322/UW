@@ -433,7 +433,7 @@ struct SortIterator::SortExternal
 SortPlan::SortPlan (Plan * const input)
 	: _input (input), _keys (), _outputKeys (), _mode (PLAIN), _counted (ALL_ROWS),
 	  _countFault (CountFaultNone), _legacy (true), _defect (SortOk),
-	  _adaptive (true),
+	  _adaptive (true), _cacheRuns (true),
 	  _finishedComparisons (0), _finishedFieldComparisons (0)
 {
 	TRACE (false);
@@ -444,7 +444,7 @@ SortPlan::SortPlan (Plan * const input, std::vector<int> const & keys,
 try
 	: _input (input), _keys (keys), _outputKeys (), _mode (mode), _counted (counted),
 	  _countFault (CountFaultNone), _legacy (false), _defect (SortOk),
-	  _adaptive (true),
+	  _adaptive (true), _cacheRuns (true),
 	  _finishedComparisons (0), _finishedFieldComparisons (0)
 {
 	TRACE (false);
@@ -524,6 +524,14 @@ SortIterator::SortIterator (SortPlan const * const plan) :
 	_adaptiveDetect (0), _adaptiveBoundary (0),
 	_batchAscending (0), _batchStrictDescending (0), _skippedMerges (0),
 	_adaptiveEnabled (plan != NULL && plan->_adaptive),
+	_cacheRunsEnabled (plan != NULL && plan->_cacheRuns),
+	_cacheSplitBatches (0), _cacheSubruns (0),
+	_cacheMinSubrunRows (~(uint64_t) 0), _cacheMaxSubrunRows (0),
+	_cacheWorksetBound (0), _cacheInterLevels (0),
+	_cacheAdaptiveBypass (0), _cacheFallbacks (0),
+	_cacheVerifiedBlocks (0), _cacheVerifyComparisons (0),
+	_cacheLastBlockWidth (0),
+	_cacheLastFallback (0),
 	_initialRuns (0), _mergeRounds (0),
 	_fanIn (0), _fanInLimit (0), _intermediateFanIn (0),
 	_bytesWritten (0), _fwriteBytes (0), _bytesRead (0),
@@ -1480,6 +1488,17 @@ size_t SortIterator::loadPointerReallocations ()
 //     comparisons <= (N - 1) * (ceil(log2(N)) + 2)  for N >= 2, adaptive on
 //     comparisons == 0                              for N < 2
 //
+// Cache-sized runs use the same merge tree. Each cache block is a power of
+// two. Blocks are sorted fully first; merges then continue from that width
+// across the whole range. Key comparison counts match cache-off for the same
+// adaptive setting. The logical workset of a k-row block is estimated as
+//
+//     sum(accountedBytes) + 2 * k * sizeof(Record*)
+//
+// using a one-pass scan for the total and the max row. That estimate does not
+// include allocator headers or cache-line padding and does not prove hardware
+// residency. The full-range auxiliary array is still charged and allocated.
+//
 // log2(N!) is the information-theoretic lower bound on the worst-case number
 // of comparisons needed to sort N distinct keys. One run of this sort is not
 // required to equal that number: some inputs use fewer comparisons, and the
@@ -1519,6 +1538,163 @@ bool SortIterator::monotonicFastPath (std::vector<Record *> & rows, size_t const
 	return true;
 } // SortIterator::monotonicFastPath
 
+void SortIterator::mergeAdjacent (std::vector<Record *> & rows,
+		std::vector<Record *> & aux,
+		size_t const left, size_t const mid, size_t const right)
+{
+	if (mid <= left  ||  right <= mid)
+		return;
+	bool merged = false;
+	if (_adaptiveEnabled)
+	{
+		bool const pair = mid == left + 1  &&  right == mid + 1;
+		int const cmp = compareRows (* rows [mid - 1], * rows [mid]);
+		++ _adaptiveBoundary;
+		if (cmp <= 0)
+			++ _skippedMerges;
+		else if (pair)
+		{
+			Record * const earlier = rows [left];
+			rows [left] = rows [mid];
+			rows [mid] = earlier;
+		}
+		else
+			merged = true;
+	}
+	else
+		merged = true;
+	if (merged)
+		mergeRange (rows, aux, left, mid, right);
+} // SortIterator::mergeAdjacent
+
+void SortIterator::mergeBottomUp (std::vector<Record *> & rows,
+		std::vector<Record *> & aux,
+		size_t const lo, size_t const hi, size_t const startWidth)
+{
+	if (hi <= lo + 1  ||  startWidth == 0)
+		return;
+	size_t const n = hi - lo;
+	size_t width = startWidth;
+	while (width < n)
+	{
+		size_t left = lo;
+		while (left < hi)
+		{
+			size_t const mid = (width <= hi - left) ? left + width : hi;
+			size_t const right = (width <= (hi - left) / 2)
+					? left + (width * 2) : hi;
+			mergeAdjacent (rows, aux, left, mid, right);
+			if (right >= hi)
+				break;
+			left = right;
+		}
+		if (width > n / 2)
+			break;
+		if (width > (~(size_t) 0) / 2)
+			break;
+		width *= 2;
+	}
+} // SortIterator::mergeBottomUp
+
+size_t SortIterator::chooseCacheBlock (std::vector<Record *> const & rows,
+		size_t const n, uint64_t & worksetBound, uint64_t & wholeWorkset)
+{
+	worksetBound = 0;
+	wholeWorkset = 0;
+	_cacheLastFallback = 0;
+	if ( ! _cacheRunsEnabled  ||  n < 2)
+		return 0;
+
+	uint64_t const cache = (uint64_t) CACHE_SIZE;
+	if (cache == 0)
+	{
+		++ _cacheFallbacks;
+		_cacheLastFallback = 1;
+		return 0;
+	}
+
+	uint64_t totalRecords = 0;
+	uint64_t maxRow = 0;
+	for (size_t i = 0;  i < n;  ++ i)
+	{
+		uint64_t const bytes = rows [i] == NULL ? 0
+				: (uint64_t) rows [i]->accountedBytes ();
+		if (totalRecords > (~(uint64_t) 0) - bytes)
+			totalRecords = ~(uint64_t) 0;
+		else
+			totalRecords += bytes;
+		if (bytes > maxRow)
+			maxRow = bytes;
+	}
+
+	uint64_t pointerPair = 0;
+	if (n > (~(uint64_t) 0) / (2 * sizeof (Record *)))
+		pointerPair = ~(uint64_t) 0;
+	else
+		pointerPair = (uint64_t) n * (uint64_t) (2 * sizeof (Record *));
+	if (totalRecords > (~(uint64_t) 0) - pointerPair)
+		wholeWorkset = ~(uint64_t) 0;
+	else
+		wholeWorkset = totalRecords + pointerPair;
+	if (wholeWorkset <= cache)
+	{
+		worksetBound = wholeWorkset;
+		return 0;
+	}
+
+	uint64_t const pointerCost = (uint64_t) (2 * sizeof (Record *));
+	if (maxRow > (~(uint64_t) 0) - pointerCost)
+	{
+		++ _cacheFallbacks;
+		_cacheLastFallback = 2;
+		return 0;
+	}
+	uint64_t const perRow = maxRow + pointerCost;
+	if (perRow == 0  ||  cache / perRow < 2)
+	{
+		++ _cacheFallbacks;
+		_cacheLastFallback = (cache / (perRow == 0 ? 1 : perRow) < 2) ? 2 : 3;
+		return 0;
+	}
+	size_t maxRows = (size_t) (cache / perRow);
+	if (maxRows < 2)
+	{
+		++ _cacheFallbacks;
+		_cacheLastFallback = 3;
+		return 0;
+	}
+	if (maxRows > n)
+		maxRows = n;
+
+	size_t block = 1;
+	while (block <= maxRows / 2)
+		block *= 2;
+	if (block < 2)
+	{
+		++ _cacheFallbacks;
+		_cacheLastFallback = 3;
+		return 0;
+	}
+	if (block >= n)
+	{
+		worksetBound = wholeWorkset;
+		return 0;
+	}
+
+	uint64_t bound = 0;
+	if (maxRow > (~(uint64_t) 0) / block)
+		bound = ~(uint64_t) 0;
+	else
+		bound = (uint64_t) block * maxRow;
+	uint64_t const blockPointers = (uint64_t) block * pointerCost;
+	if (bound > (~(uint64_t) 0) - blockPointers)
+		bound = ~(uint64_t) 0;
+	else
+		bound += blockPointers;
+	worksetBound = bound;
+	return block;
+} // SortIterator::chooseCacheBlock
+
 void SortIterator::sortRows (std::vector<Record *> & rows, size_t const limit)
 {
 	size_t const n = limit < rows.size () ? limit : rows.size ();
@@ -1526,7 +1702,10 @@ void SortIterator::sortRows (std::vector<Record *> & rows, size_t const limit)
 		return;
 
 	if (_adaptiveEnabled  &&  monotonicFastPath (rows, n))
+	{
+		++ _cacheAdaptiveBypass;
 		return;
+	}
 
 	uint64_t auxAccounted = auxiliaryBytes (n);
 	if (auxAccounted != 0  &&  ! charge (auxAccounted))
@@ -1546,45 +1725,69 @@ void SortIterator::sortRows (std::vector<Record *> & rows, size_t const limit)
 	}
 	aux.resize (n, (Record *) NULL);
 
-	size_t width = 1;
-	while (width < n)
+	uint64_t worksetBound = 0;
+	uint64_t wholeWorkset = 0;
+	size_t const block = chooseCacheBlock (rows, n, worksetBound, wholeWorkset);
+	_cacheLastBlockWidth = block;
+	if (worksetBound > _cacheWorksetBound)
+		_cacheWorksetBound = worksetBound;
+
+	if (block >= 2  &&  block < n)
 	{
-		size_t left = 0;
-		while (left < n)
+		++ _cacheSplitBatches;
+		size_t subruns = 0;
+		for (size_t start = 0;  start < n;  )
 		{
-			// Bounds stay inside the array without a wrapping size_t add.
-			size_t const mid = (width <= n - left) ? left + width : n;
-			size_t const right = (width <= (n - left) / 2)
-					? left + (width * 2) : n;
-			bool merged = false;
-			if (_adaptiveEnabled  &&  mid > left  &&  right > mid)
+			size_t const remain = n - start;
+			size_t const len = remain < block ? remain : block;
+			size_t const end = start + len;
+			mergeBottomUp (rows, aux, start, end, 1);
+#ifdef CS764_CACHE_VERIFY
+			// Test-only readonly observer. Independent of sort statistics.
 			{
-				bool const pair = mid == left + 1  &&  right == mid + 1;
-				int const cmp = compareRows (* rows [mid - 1], * rows [mid]);
-				++ _adaptiveBoundary;
-				if (cmp <= 0)
-					++ _skippedMerges;
-				else if (pair)
+				bool ordered = true;
+				std::vector<int> const * const keys = _plan->_legacy ? NULL
+						: & _plan->_keys;
+				for (size_t i = start + 1;  i < end;  ++ i)
 				{
-					Record * const earlier = rows [left];
-					rows [left] = rows [mid];
-					rows [mid] = earlier;
+					++ _cacheVerifyComparisons;
+					if (rows [i - 1]->compareKeys (* rows [i], keys, NULL) > 0)
+					{
+						ordered = false;
+						break;
+					}
 				}
-				else
-					merged = true;
+				if (ordered)
+					++ _cacheVerifiedBlocks;
 			}
-			else
-				merged = true;
-			if (merged)
-				mergeRange (rows, aux, left, mid, right);
-			if (right >= n)
-				break;
-			left = right;
+#endif
+			++ subruns;
+			if (_cacheMinSubrunRows == ~(uint64_t) 0
+					||  (uint64_t) len < _cacheMinSubrunRows)
+				_cacheMinSubrunRows = (uint64_t) len;
+			if ((uint64_t) len > _cacheMaxSubrunRows)
+				_cacheMaxSubrunRows = (uint64_t) len;
+			start = end;
 		}
-		if (width > n / 2)
-			break;
-		width *= 2;
+		_cacheSubruns += (uint64_t) subruns;
+
+		size_t levels = 0;
+		size_t width = block;
+		size_t span = n;
+		while (width < span)
+		{
+			++ levels;
+			if (width > span / 2)
+				break;
+			if (width > (~(size_t) 0) / 2)
+				break;
+			width *= 2;
+		}
+		_cacheInterLevels += (uint64_t) levels;
+		mergeBottomUp (rows, aux, 0, n, block);
 	}
+	else
+		mergeBottomUp (rows, aux, 0, n, 1);
 
 	for (size_t i = 0;  i < aux.size ();  ++ i)
 		aux [i] = NULL;
@@ -1691,6 +1894,48 @@ void SortIterator::printStats () const
 			(unsigned long) _batchAscending,
 			(unsigned long) _batchStrictDescending,
 			(unsigned long) _skippedMerges);
+	// cache_* fields are prefixed so they do not collide with adaptive's
+	// enabled= when collectors merge key=value tokens. cache_subruns are
+	// in-memory partitions of a sortRows range, not initial_disk_runs.
+	// cache_verify_* is filled only under CS764_CACHE_VERIFY; production
+	// builds leave verified_blocks at 0 and do not claim a check ran.
+	uint64_t const cacheMin = _cacheSubruns == 0 ? 0 : _cacheMinSubrunRows;
+	char const * fallback = "none";
+	if (_cacheLastFallback == 1)
+		fallback = "cache_zero";
+	else if (_cacheLastFallback == 2)
+		fallback = "row_too_large";
+	else if (_cacheLastFallback == 3)
+		fallback = "below_two";
+#ifdef CS764_CACHE_VERIFY
+	int const verifyEnabled = 1;
+#else
+	int const verifyEnabled = 0;
+#endif
+	fprintf (stderr,
+			"sort-stats-cache cache_enabled=%d cache_size=%lu "
+			"cache_split_batches=%lu cache_subruns=%lu "
+			"cache_min_subrun_rows=%lu cache_max_subrun_rows=%lu "
+			"cache_workset_bound=%lu cache_inter_levels=%lu "
+			"cache_adaptive_bypass=%lu cache_fallbacks=%lu "
+			"cache_last_fallback=%s cache_verify_enabled=%d "
+			"cache_verified_blocks=%lu cache_verify_comparisons=%lu "
+			"cache_last_block_width=%lu\n",
+			_cacheRunsEnabled ? 1 : 0,
+			(unsigned long) CACHE_SIZE,
+			(unsigned long) _cacheSplitBatches,
+			(unsigned long) _cacheSubruns,
+			(unsigned long) cacheMin,
+			(unsigned long) _cacheMaxSubrunRows,
+			(unsigned long) _cacheWorksetBound,
+			(unsigned long) _cacheInterLevels,
+			(unsigned long) _cacheAdaptiveBypass,
+			(unsigned long) _cacheFallbacks,
+			fallback,
+			verifyEnabled,
+			(unsigned long) _cacheVerifiedBlocks,
+			(unsigned long) _cacheVerifyComparisons,
+			(unsigned long) _cacheLastBlockWidth);
 	fprintf (stderr,
 			"sort-stats-note log2(N!) is the information-theoretic lower bound on the "
 			"worst-case number of comparisons for sorting N distinct keys. A single run "

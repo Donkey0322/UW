@@ -195,6 +195,31 @@ On a batch range `[0, N)`:
 
 This is an adaptive merge inside one batch: a memory-sized sort, a spill prefix, a full spill batch, or the last resident batch. It does not build natural runs across the whole external input, and it does not change admission, spill, the manifest, fan-in, or the merge schedule. Nothing here is a claim about how many extra-credit points the feature receives.
 
+### Cache-sized in-memory subruns
+
+`SortPlan::setCacheRunsEnabled(false)` turns cache partitioning off for that plan only. The default is on. `Test.exe --cache-runs off` and an optional `cache-runs=off` token on the external driver do the same. Adaptive and cache-runs can be set together. Leaving either flag out keeps its default.
+
+When a `sortRows` range does not already fit in `CACHE_SIZE`, the range is split into contiguous power-of-two blocks:
+
+1. Each block is fully sorted with the same bottom-up merge (and adaptive boundary skips).
+2. Merges then continue from that block width across the whole range.
+
+The merge tree is the same as the original bottom-up sort. Independent merges run in a different order, so key comparison counts match cache-off for the same adaptive setting. Cache subruns stay in the pointer vector. They are not written as disk runs.
+
+Logical workset of a k-row block:
+
+```text
+sum(Record::accountedBytes()) + 2 * k * sizeof(Record*)
+```
+
+A one-pass scan of the range collects the total record bytes and the maximum row. If the whole range already fits, it stays one segment. Otherwise the largest power of two that fits under the max-row bound is used; the last segment may be shorter. `CACHE_SIZE == 0`, or a row so large that two rows cannot fit, falls back to the original loop without rejecting input that still fits in `MEMORY_SIZE`. A few long rows can force that conservative fallback.
+
+The full-range auxiliary array is still charged and allocated once. Cache windowing does not shrink that allocation and does not change admission. The workset bound is an estimate: it omits allocator headers and cache-line padding and does not prove hardware cache residency.
+
+Whole-batch adaptive monotonic fast paths still bypass partitioning and keep the N-1 comparison counts. Cache merges remain run-generation comparisons, not external merge comparisons.
+
+Subrun orderedness is checked only when compiled with `-DCS764_CACHE_VERIFY`. That observer uses a separate comparison counter and does not change sort results, memory accounting, or production comparison counts. Default builds leave `cache_verify_enabled=0` and `cache_verified_blocks=0`. `make test-cache-runs` rebuilds with alternate `CACHE_SIZE` values (override `-I` before the project root) and also builds one observer binary for the dedicated subrun check. `make bench-cache-runs` writes `bench/cache-runs/stats.csv` from the production (observer-off) build and records `cache_verify_enabled`. Acceptance is comparison-count equality and correctness, not wall-clock speedup. Plain measurement paths also track `Record::compareKeys` calls so unclassified compares cannot hide.
+
 ## External merge
 
 Input that fits in the budget stays in memory and creates no run file, including a TSV table whose later rows are longer than the earlier ones. The next row's own size is what decides. Each spilled batch is a sorted run of the rows that filled it, under `/tmp/cs764-exsort-<pid>-XXXXXX/`, created with `mkdtemp` for that iterator only. The directory is removed on success, on an early `delete`, and when `init` or `next` throws. Cleanup reads that directory and unlinks the names it finds, then removes the directory. It does not keep a list of deleted runs, and it does not touch any other directory.

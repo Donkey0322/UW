@@ -117,6 +117,7 @@ uint64_t Record::plannedTsvBytes (size_t const columns, size_t const * const len
 } // Record::plannedTsvBytes
 
 static uint64_t g_accountedCalls = 0;
+static uint64_t g_compareKeyCalls = 0;
 
 uint64_t Record::accountedCallCount ()
 {
@@ -127,6 +128,16 @@ void Record::resetAccountedCalls ()
 {
 	g_accountedCalls = 0;
 } // Record::resetAccountedCalls
+
+uint64_t Record::compareKeyCallCount ()
+{
+	return g_compareKeyCalls;
+} // Record::compareKeyCallCount
+
+void Record::resetCompareKeyCalls ()
+{
+	g_compareKeyCalls = 0;
+} // Record::resetCompareKeyCalls
 
 uint64_t Record::plannedStringHeap (size_t const n)
 {
@@ -308,6 +319,7 @@ int Record::compareField (int const column, Record const & other) const
 int Record::compareKeys (Record const & other, std::vector<int> const * const keys,
 		uint64_t * const fieldsCompared) const
 {
+	++ g_compareKeyCalls;
 	if (keys == NULL  ||  keys->empty ())
 	{
 		if ( ! _tsv)
