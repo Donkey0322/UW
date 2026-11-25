@@ -44,6 +44,11 @@ public:
 	// after the real sort, so a witness can be shown a broken result.
 	void setDefect (SortDefect const defect) { _defect = defect; }
 
+	// Per plan. Default on. Not a process-wide switch: each plan keeps its
+	// own flag, and each iterator keeps its own counters.
+	void setAdaptiveEnabled (bool const enabled) { _adaptive = enabled; }
+	bool adaptiveEnabled () const { return _adaptive; }
+
 	bool checksSortedOutput () const { return true; }
 	// COUNT reports positions in the aggregate row, not the input columns.
 	std::vector<int> const & sortedKeys () const
@@ -64,6 +69,7 @@ private:
 	CountFault _countFault;
 	bool const _legacy;
 	SortDefect _defect;
+	bool _adaptive;
 	mutable uint64_t _finishedComparisons;
 	mutable uint64_t _finishedFieldComparisons;
 }; // class SortPlan
@@ -94,6 +100,12 @@ public:
 	// Their sum is comparisonCount. Witness checks are in neither.
 	uint64_t runGenerationComparisons () const { return _runGenComparisons; }
 	uint64_t mergeComparisons () const { return _mergeComparisons; }
+	// In-batch sortRows ranges, not initial disk runs.
+	uint64_t adaptiveDetectComparisons () const { return _adaptiveDetect; }
+	uint64_t adaptiveBoundaryComparisons () const { return _adaptiveBoundary; }
+	uint64_t batchAscendingCount () const { return _batchAscending; }
+	uint64_t batchStrictDescendingCount () const { return _batchStrictDescending; }
+	uint64_t skippedMergeCount () const { return _skippedMerges; }
 	// Equality checks at the final DISTINCT output. Not part of comparisonCount.
 	uint64_t distinctComparisonCount () const { return _distinctComparisons; }
 	// Grouping comparisons at the final COUNT output. Not part of comparisonCount.
@@ -149,6 +161,10 @@ private:
 	struct SortExternal;
 
 	void sortRows (std::vector<Record *> & rows, size_t const limit = ~(size_t) 0);
+	// True when [0, n) was already ordered or strictly descending and no
+	// auxiliary array was needed. A false return has already counted the
+	// adjacent comparisons that ruled both shapes out.
+	bool monotonicFastPath (std::vector<Record *> & rows, size_t const n);
 	void applyDefect ();
 	// Test defects edit the in-memory vector. A spilled run has no such
 	// vector, so the streamed rows are pulled back only when a defect is set.
@@ -250,6 +266,12 @@ private:
 	uint64_t _fieldComparisons;
 	uint64_t _runGenComparisons;
 	uint64_t _mergeComparisons;
+	uint64_t _adaptiveDetect;
+	uint64_t _adaptiveBoundary;
+	uint64_t _batchAscending;
+	uint64_t _batchStrictDescending;
+	uint64_t _skippedMerges;
+	bool _adaptiveEnabled;
 	uint64_t _initialRuns;
 	uint64_t _mergeRounds;
 	uint64_t _fanIn;
@@ -314,4 +336,11 @@ private:
 	bool _countEof;
 	bool _countFaultUsed;
 	uint64_t _loadAccountedCalls;
+	// Sorts a caller-owned pointer range. Does not take those records.
+	friend void exerciseSortRange (SortIterator & iterator,
+			std::vector<Record *> & rows, size_t const limit);
 }; // class SortIterator
+
+// Test hook for prefix sorting. It calls sortRows on [0, limit) only.
+void exerciseSortRange (SortIterator & iterator,
+		std::vector<Record *> & rows, size_t const limit);

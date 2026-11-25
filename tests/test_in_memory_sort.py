@@ -48,16 +48,17 @@ def ceil_log2(n):
 
 
 def comparison_upper_bound(n):
-    """Upper bound for this bottom-up merge sort.
+    """Inclusive bound for adaptive batch sort.
 
-    Each of the ceil(log2(N)) passes merges disjoint runs, and a merge of
-    a+b records compares at most a+b-1 times, so a pass does at most N-1
-    comparisons. N < 2 does not compare. A quadratic sort of these sizes
-    lands above the bound.
+    Detection can use N-1 comparisons and still fall through. The original
+    merge tree then uses at most (N-1)*ceil(log2(N)), and each merge may
+    spend one extra boundary comparison. There are at most N-1 merges.
+    N < 2 does not compare. Adaptive off stays inside the smaller original
+    bound. A quadratic sort of these sizes still lands above this one.
     """
     if n < 2:
         return 0
-    return (n - 1) * ceil_log2(n)
+    return (n - 1) * (ceil_log2(n) + 2)
 
 
 def log2_factorial(n):
@@ -157,7 +158,7 @@ def note_sample(label, n, comps, log2f):
     SAMPLES.append((label, n, comps, log2f))
 
 
-def sort_file(cwd, records, size, count, seed=None):
+def sort_file(cwd, records, size, count, seed=None, adaptive=None):
     write_records(os.path.join(cwd, "in.txt"), records)
     args = [
         "--input", "in.txt",
@@ -165,6 +166,8 @@ def sort_file(cwd, records, size, count, seed=None):
         "--size", str(size),
         "--count", str(count),
     ]
+    if adaptive is not None:
+        args.extend(["--adaptive", adaptive])
     if seed is not None:
         args.extend(["--seed", str(seed)])
     proc = run(cwd, args)
@@ -233,7 +236,7 @@ def test_bound_tighter_than_quadratic(_cwd):
         upper = comparison_upper_bound(n)
         if upper >= n * n:
             raise AssertionError("bound %d is not tighter than n^2 for n=%d" % (upper, n))
-        if upper != (n - 1) * ceil_log2(n):
+        if upper != (n - 1) * (ceil_log2(n) + 2):
             raise AssertionError("bound formula drifted for n=%d" % n)
 
 
@@ -265,18 +268,19 @@ def test_n1(cwd):
 
 
 def test_n2_reverse(cwd):
-    # Two records always take one comparison in this merge sort.
-    _actual, stderr = sort_file(cwd, ["b", "a"], 1, 2)
+    # Original merge sort, adaptive off. Two records take one comparison.
+    _actual, stderr = sort_file(cwd, ["b", "a"], 1, 2, adaptive="off")
     comps, log2f = check_stats(stderr, 2, comparisons_exact=1)
     note_sample("reverse-pair", 2, comps, log2f)
 
 
 def test_n3_hand(cwd):
-    # Hand trace for stable bottom-up merge sort, keys c a b:
+    # Hand trace for the original stable bottom-up merge sort, adaptive off.
+    # c a b is not strictly decreasing, so this exact count is the off path.
     #   width 1: compare c?a, emit a c; b stays. Sequence: a c b. (1)
     #   width 2: compare a?b (take a), compare c?b (take b), copy c. (2)
     #   total: 3. Result: a b c.
-    actual, stderr = sort_file(cwd, ["c", "a", "b"], 1, 3)
+    actual, stderr = sort_file(cwd, ["c", "a", "b"], 1, 3, adaptive="off")
     if actual != ["a", "b", "c"]:
         raise AssertionError(actual)
     comps, log2f = check_stats(stderr, 3, comparisons_exact=3)
@@ -284,29 +288,29 @@ def test_n3_hand(cwd):
 
 
 def test_n4_sorted(cwd):
-    # Already sorted a b c d.
+    # Original merge sort, adaptive off. Already sorted a b c d.
     #   width 1: a?b, c?d. (2)
     #   width 2: a?c, b?c, then copy c d. (2)
-    #   total: 4.
-    _actual, stderr = sort_file(cwd, ["a", "b", "c", "d"], 1, 4)
+    #   total: 4. The default path stops after 3 adjacent comparisons.
+    _actual, stderr = sort_file(cwd, ["a", "b", "c", "d"], 1, 4, adaptive="off")
     comps, log2f = check_stats(stderr, 4, comparisons_exact=4)
     note_sample("sorted-four", 4, comps, log2f)
 
 
 def test_n4_reverse(cwd):
-    # Reverse d c b a.
+    # Original merge sort, adaptive off. Reverse d c b a.
     #   width 1: d?c -> c d; b?a -> a b. Sequence: c d a b. (2)
     #   width 2: c?a take a, c?b take b, copy c d. (2)
-    #   total: 4.
-    _actual, stderr = sort_file(cwd, ["d", "c", "b", "a"], 1, 4)
+    #   total: 4. The default path reverses the four pointers in 3 comparisons.
+    _actual, stderr = sort_file(cwd, ["d", "c", "b", "a"], 1, 4, adaptive="off")
     comps, log2f = check_stats(stderr, 4, comparisons_exact=4)
     note_sample("reverse-four", 4, comps, log2f)
 
 
 def test_n4_equal(cwd):
-    # All ties. The same merge shape as the sorted run still compares 4 times
-    # and keeps every duplicate.
-    actual, stderr = sort_file(cwd, ["a", "a", "a", "a"], 1, 4)
+    # Original merge sort, adaptive off. All ties use the same 4 comparisons
+    # as the sorted run and keep every duplicate. The default path stops at 3.
+    actual, stderr = sort_file(cwd, ["a", "a", "a", "a"], 1, 4, adaptive="off")
     if actual != ["a", "a", "a", "a"]:
         raise AssertionError(actual)
     check_stats(stderr, 4, comparisons_exact=4)
@@ -412,6 +416,8 @@ def test_partial_trailing_record(cwd):
 
 
 def test_seed_file_does_not_change_bytes(cwd):
+    # Adaptive off: c a b is the original 3-comparison trace, and the seed
+    # still must not change bytes read from the file.
     records = ["c", "a", "b"]
     write_records(os.path.join(cwd, "in.txt"), records)
     outputs = []
@@ -420,6 +426,7 @@ def test_seed_file_does_not_change_bytes(cwd):
         proc = run(cwd, [
             "--input", "in.txt", "--output", out_name,
             "--size", "1", "--count", "3", "--seed", str(seed),
+            "--adaptive", "off",
         ])
         if proc.returncode != 0:
             raise AssertionError(proc.stderr)

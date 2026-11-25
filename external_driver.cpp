@@ -7,6 +7,7 @@
 #include <string.h>
 #include <sys/resource.h>
 
+#include <algorithm>
 #include <string>
 #include <vector>
 
@@ -654,6 +655,33 @@ static int fail (char const * const message)
 	return 1;
 } // fail
 
+static SortPlan * adaptPlan (SortPlan * const plan, bool const adaptive)
+{
+	plan->setAdaptiveEnabled (adaptive);
+	return plan;
+} // adaptPlan
+
+// base is the argc of the existing command. An optional last token
+// adaptive=on or adaptive=off selects that plan's batch sort. Commands
+// without the token stay on the default.
+static bool commandAdaptive (int const argc, char * argv [], int const base,
+		bool & adaptive)
+{
+	adaptive = true;
+	if (argc == base)
+		return true;
+	if (argc != base + 1)
+		return false;
+	if (strcmp (argv [base], "adaptive=on") == 0)
+		return true;
+	if (strcmp (argv [base], "adaptive=off") == 0)
+	{
+		adaptive = false;
+		return true;
+	}
+	return false;
+} // commandAdaptive
+
 static std::vector<int> parseKeys (char const * const text)
 {
 	std::vector<int> keys;
@@ -712,7 +740,8 @@ static void drainFixed (Iterator & it, char const * const outputPath)
 } // drainFixed
 
 static int sortFixed (char const * const input, char const * const output,
-		unsigned long const count, unsigned const size, bool const witness)
+		unsigned long const count, unsigned const size, bool const witness,
+		bool const adaptive = true)
 {
 	int const liveBefore = Record::liveCount ();
 	int const tempsBefore = tempDirs ();
@@ -723,7 +752,7 @@ static int sortFixed (char const * const input, char const * const output,
 		Plan * const scan = new ScanPlan ((RowCount) count, (RowSize) size, input);
 		if (witness)
 		{
-			plan = new WitnessPlan (new SortPlan (new WitnessPlan (scan)));
+			plan = new WitnessPlan (adaptPlan (new SortPlan (new WitnessPlan (scan)), adaptive));
 			it = plan->init ();
 			drainFixed (* it, output);
 			WitnessPlan * const top = dynamic_cast <WitnessPlan *> (plan);
@@ -744,7 +773,7 @@ static int sortFixed (char const * const input, char const * const output,
 			return 0;
 		}
 
-		plan = new SortPlan (scan);
+		plan = adaptPlan (new SortPlan (scan), adaptive);
 		allocStart ();
 		it = plan->init ();
 		SortIterator * const sort = dynamic_cast <SortIterator *> (it);
@@ -814,7 +843,8 @@ enum TsvQuery { TsvSort, TsvDistinct, TsvInStream, TsvCount, TsvInCount };
 
 static int sortTsv (char const * const input, char const * const output,
 		char const * const keysText, TsvQuery const query,
-		bool const witness, bool const measure, int const counted = ALL_ROWS)
+		bool const witness, bool const measure, int const counted = ALL_ROWS,
+		bool const adaptive = true)
 {
 	int const liveBefore = Record::liveCount ();
 	int const tempsBefore = tempDirs ();
@@ -826,42 +856,42 @@ static int sortTsv (char const * const input, char const * const output,
 		Plan * const scan = new ScanPlan (input);
 		if (query == TsvInStream)
 		{
-			Plan * const sorted = new WitnessPlan (new SortPlan (
-					new WitnessPlan (scan), keys));
+			Plan * const sorted = new WitnessPlan (adaptPlan (new SortPlan (
+					new WitnessPlan (scan), keys), adaptive));
 			Plan * const stream = new InStreamPlan (sorted, keys, DISTINCT);
 			plan = witness ? new WitnessPlan (stream) : stream;
 		}
 		else if (query == TsvInCount)
 		{
-			Plan * const sorted = new WitnessPlan (new SortPlan (
-					new WitnessPlan (scan), keys));
+			Plan * const sorted = new WitnessPlan (adaptPlan (new SortPlan (
+					new WitnessPlan (scan), keys), adaptive));
 			Plan * const stream = new InStreamPlan (sorted, keys, COUNT, counted);
 			plan = witness ? new WitnessPlan (stream) : stream;
 		}
 		else if (query == TsvCount)
 		{
 			if (witness)
-				plan = new WitnessPlan (new SortPlan (new WitnessPlan (scan), keys, COUNT, counted));
+				plan = new WitnessPlan (adaptPlan (new SortPlan (new WitnessPlan (scan), keys, COUNT, counted), adaptive));
 			else if (measure)
-				plan = new SortPlan (scan, keys, COUNT, counted);
+				plan = adaptPlan (new SortPlan (scan, keys, COUNT, counted), adaptive);
 			else
-				plan = new SortPlan (new WitnessPlan (scan), keys, COUNT, counted);
+				plan = adaptPlan (new SortPlan (new WitnessPlan (scan), keys, COUNT, counted), adaptive);
 		}
 		else if (query == TsvDistinct)
 		{
 			if (witness)
-				plan = new WitnessPlan (new SortPlan (new WitnessPlan (scan), keys, DISTINCT));
+				plan = new WitnessPlan (adaptPlan (new SortPlan (new WitnessPlan (scan), keys, DISTINCT), adaptive));
 			else if (measure)
-				plan = new SortPlan (scan, keys, DISTINCT);
+				plan = adaptPlan (new SortPlan (scan, keys, DISTINCT), adaptive);
 			else
-				plan = new SortPlan (new WitnessPlan (scan), keys, DISTINCT);
+				plan = adaptPlan (new SortPlan (new WitnessPlan (scan), keys, DISTINCT), adaptive);
 		}
 		else if (witness)
-			plan = new WitnessPlan (new SortPlan (new WitnessPlan (scan), keys));
+			plan = new WitnessPlan (adaptPlan (new SortPlan (new WitnessPlan (scan), keys), adaptive));
 		else if (measure)
-			plan = new SortPlan (scan, keys);
+			plan = adaptPlan (new SortPlan (scan, keys), adaptive);
 		else
-			plan = new SortPlan (new WitnessPlan (scan), keys);
+			plan = adaptPlan (new SortPlan (new WitnessPlan (scan), keys), adaptive);
 		// Plans exist before tracking starts, so their allocations are not
 		// part of the sort's working set. The measurement path has no
 		// witness: a witness keeps rows of its own after next() returns.
@@ -3912,6 +3942,287 @@ static int allocOwnerCase (char const * const kind, char const * const left,
 	}
 } // allocOwnerCase
 
+static void putFixedKey (Record * const row, unsigned long const value)
+{
+	byte * const data = row->fixedData ();
+	data [0] = (byte) ((value >> 24) & 255);
+	data [1] = (byte) ((value >> 16) & 255);
+	data [2] = (byte) ((value >> 8) & 255);
+	data [3] = (byte) (value & 255);
+} // putFixedKey
+
+static unsigned long fixedKey (Record const * const row)
+{
+	byte const * const data = row->fixedBytes ();
+	return ((unsigned long) data [0] << 24)
+			| ((unsigned long) data [1] << 16)
+			| ((unsigned long) data [2] << 8)
+			| (unsigned long) data [3];
+} // fixedKey
+
+// Sorts only the first n caller-owned pointers. The suffix is not part of
+// the sort range. This is the same sortRows entry spillPrefix uses.
+static int prefixSort (char const * const kind, char const * const nText,
+		char const * const suffixText, char const * const adaptiveText)
+{
+	unsigned long const n = strtoul (nText, NULL, 10);
+	unsigned long const suffix = strtoul (suffixText, NULL, 10);
+	if (n > 100000  ||  suffix > 100000)
+		return fail ("prefix range is too large");
+	bool const ascending = strcmp (kind, "ascending") == 0;
+	bool const equal = strcmp (kind, "equal") == 0;
+	bool const strict = strcmp (kind, "strict-descending") == 0;
+	bool const mixed = strcmp (kind, "mixed") == 0;
+	if ( ! ascending  &&  ! equal  &&  ! strict  &&  ! mixed)
+		return fail ("unknown prefix kind");
+	bool adaptive = true;
+	if (strcmp (adaptiveText, "on") == 0)
+		adaptive = true;
+	else if (strcmp (adaptiveText, "off") == 0)
+		adaptive = false;
+	else
+		return fail ("adaptive must be on or off");
+
+	int const liveBefore = Record::liveCount ();
+	int const tempsBefore = tempDirs ();
+	std::vector<Record *> rows;
+	std::vector<Record *> prefixBefore;
+	std::vector<unsigned long> suffixKeys;
+	Plan * plan = NULL;
+	Iterator * it = NULL;
+	try
+	{
+		rows.reserve ((size_t) n + (size_t) suffix);
+		for (unsigned long i = 0;  i < n;  ++ i)
+		{
+			Record * const row = new Record ((RowSize) 4);
+			unsigned long key = i;
+			if (equal)
+				key = 0;
+			else if (strict)
+				key = n - i;
+			else if (mixed)
+				key = i ^ 1UL;
+			putFixedKey (row, key);
+			rows.push_back (row);
+		}
+		for (unsigned long i = 0;  i < suffix;  ++ i)
+		{
+			Record * const row = new Record ((RowSize) 4);
+			putFixedKey (row, 0x80000000UL + i);
+			rows.push_back (row);
+			suffixKeys.push_back (fixedKey (row));
+		}
+		prefixBefore.assign (rows.begin (), rows.begin () + (size_t) n);
+
+		plan = adaptPlan (new SortPlan (new ScanPlan (0, (RowSize) 4, NULL)), adaptive);
+		it = plan->init ();
+		SortIterator * const sort = dynamic_cast <SortIterator *> (it);
+		if (sort == NULL)
+			throw PlanError ("sort iterator missing");
+		exerciseSortRange (* sort, rows, (size_t) n);
+
+		bool order = true;
+		for (size_t i = 1;  i < (size_t) n;  ++ i)
+			if (fixedKey (rows [i - 1]) > fixedKey (rows [i]))
+				order = false;
+		bool permutation = prefixBefore.size () == (size_t) n;
+		if (permutation)
+		{
+			std::vector<unsigned long> before;
+			std::vector<unsigned long> after;
+			before.reserve (prefixBefore.size ());
+			after.reserve (prefixBefore.size ());
+			for (size_t i = 0;  i < prefixBefore.size ();  ++ i)
+			{
+				before.push_back (fixedKey (prefixBefore [i]));
+				after.push_back (fixedKey (rows [i]));
+			}
+			std::sort (before.begin (), before.end ());
+			std::sort (after.begin (), after.end ());
+			permutation = before == after;
+		}
+		bool identity = true;
+		if (ascending  ||  equal)
+		{
+			for (size_t i = 0;  i < prefixBefore.size ();  ++ i)
+				if (rows [i] != prefixBefore [i])
+					identity = false;
+		}
+		else if (strict)
+		{
+			for (size_t i = 0;  i < prefixBefore.size ();  ++ i)
+				if (rows [i] != prefixBefore [prefixBefore.size () - 1 - i])
+					identity = false;
+		}
+		else
+		{
+			identity = true;
+			for (size_t i = 0;  i < prefixBefore.size ();  ++ i)
+				if (rows [i] != prefixBefore [i])
+					identity = false;
+		}
+		bool suffixOk = true;
+		for (unsigned long i = 0;  i < suffix;  ++ i)
+		{
+			size_t const index = (size_t) n + (size_t) i;
+			if (rows [index] == NULL  ||  fixedKey (rows [index]) != suffixKeys [(size_t) i])
+				suffixOk = false;
+		}
+		printf ("PREFIX comparisons=%llu detect=%llu boundary=%llu "
+				"batch_ascending=%llu batch_strict_descending=%llu skipped_merges=%llu "
+				"peak=%llu order=%d permutation=%d identity=%d suffix=%d\n",
+				(unsigned long long) sort->comparisonCount (),
+				(unsigned long long) sort->adaptiveDetectComparisons (),
+				(unsigned long long) sort->adaptiveBoundaryComparisons (),
+				(unsigned long long) sort->batchAscendingCount (),
+				(unsigned long long) sort->batchStrictDescendingCount (),
+				(unsigned long long) sort->skippedMergeCount (),
+				(unsigned long long) sort->peakAccountedBytes (),
+				order ? 1 : 0, permutation ? 1 : 0, identity ? 1 : 0,
+				suffixOk ? 1 : 0);
+		fflush (stdout);
+		for (size_t i = 0;  i < rows.size ();  ++ i)
+		{
+			delete rows [i];
+			rows [i] = NULL;
+		}
+		rows.clear ();
+		delete it;
+		it = NULL;
+		delete plan;
+		plan = NULL;
+		bool const identityRequired = ascending  ||  equal  ||  strict;
+		if ( ! order  ||  ! permutation  ||  ! suffixOk
+				||  (identityRequired  &&  ! identity)
+				||  (mixed  &&  n >= 2  &&  identity))
+			return fail ("prefix range changed");
+		if (Record::liveCount () != liveBefore  ||  tempDirs () != tempsBefore)
+			return fail ("cleanup failed");
+		return 0;
+	}
+	catch (PlanError const & error)
+	{
+		for (size_t i = 0;  i < rows.size ();  ++ i)
+			delete rows [i];
+		delete it;
+		delete plan;
+		return fail (error.message ());
+	}
+	catch (...)
+	{
+		for (size_t i = 0;  i < rows.size ();  ++ i)
+			delete rows [i];
+		delete it;
+		delete plan;
+		return fail ("prefix sort failed");
+	}
+} // prefixSort
+
+static int adaptiveIsolation ()
+{
+	char const * const descending = "/tmp/cs764-adaptive-desc.txt";
+	char const * const equal = "/tmp/cs764-adaptive-equal.txt";
+	FILE * file = fopen (descending, "w");
+	if (file == NULL)
+		return fail ("cannot write isolation input");
+	fputs ("d\nc\nb\na\n", file);
+	fclose (file);
+	file = fopen (equal, "w");
+	if (file == NULL)
+		return fail ("cannot write isolation input");
+	fputs ("a\na\na\na\n", file);
+	fclose (file);
+
+	int const liveBefore = Record::liveCount ();
+	int const tempsBefore = tempDirs ();
+	SortPlan * onPlan = NULL;
+	SortPlan * offPlan = NULL;
+	Iterator * onIt = NULL;
+	Iterator * offIt = NULL;
+	try
+	{
+		onPlan = adaptPlan (new SortPlan (new ScanPlan (4, (RowSize) 1, descending)), true);
+		offPlan = adaptPlan (new SortPlan (new ScanPlan (4, (RowSize) 1, descending)), false);
+		onIt = onPlan->init ();
+		offIt = offPlan->init ();
+		SortIterator * const onSort = dynamic_cast <SortIterator *> (onIt);
+		SortIterator * const offSort = dynamic_cast <SortIterator *> (offIt);
+		if (onSort == NULL  ||  offSort == NULL)
+			throw PlanError ("sort iterator missing");
+		bool ok = onPlan->adaptiveEnabled ()  &&  ! offPlan->adaptiveEnabled ()
+				&& onSort->comparisonCount () == 3
+				&& offSort->comparisonCount () == 4
+				&& onSort->batchStrictDescendingCount () == 1
+				&& offSort->batchStrictDescendingCount () == 0
+				&& onSort->adaptiveDetectComparisons () == 3
+				&& offSort->adaptiveDetectComparisons () == 0;
+		uint64_t const onCount = onSort->comparisonCount ();
+		offPlan->setAdaptiveEnabled (true);
+		ok = ok && onPlan->adaptiveEnabled ()
+				&& offSort->comparisonCount () == 4
+				&& onSort->comparisonCount () == onCount;
+		delete offIt;
+		offIt = NULL;
+		offIt = offPlan->init ();
+		SortIterator * const again = dynamic_cast <SortIterator *> (offIt);
+		ok = ok && again != NULL
+				&& again->comparisonCount () == 3
+				&& again != onSort
+				&& onSort->comparisonCount () == onCount
+				&& onSort->batchStrictDescendingCount () == 1
+				&& again->adaptiveDetectComparisons () == 3
+				&& onSort->adaptiveDetectComparisons () == 3;
+		delete onIt;
+		onIt = NULL;
+		delete offIt;
+		offIt = NULL;
+		delete onPlan;
+		onPlan = NULL;
+		delete offPlan;
+		offPlan = NULL;
+
+		onPlan = adaptPlan (new SortPlan (new ScanPlan (4, (RowSize) 1, equal)), true);
+		offPlan = adaptPlan (new SortPlan (new ScanPlan (4, (RowSize) 1, equal)), false);
+		onIt = onPlan->init ();
+		offIt = offPlan->init ();
+		SortIterator * const onEqual = dynamic_cast <SortIterator *> (onIt);
+		SortIterator * const offEqual = dynamic_cast <SortIterator *> (offIt);
+		ok = ok && onEqual != NULL && offEqual != NULL
+				&& onEqual->comparisonCount () == 3
+				&& offEqual->comparisonCount () == 4
+				&& onEqual->batchAscendingCount () == 1
+				&& offEqual->batchAscendingCount () == 0;
+		delete onIt;
+		onIt = NULL;
+		delete offIt;
+		offIt = NULL;
+		delete onPlan;
+		onPlan = NULL;
+		delete offPlan;
+		offPlan = NULL;
+		remove (descending);
+		remove (equal);
+		if (Record::liveCount () != liveBefore  ||  tempDirs () != tempsBefore)
+			return fail ("cleanup failed");
+		if ( ! ok)
+			return fail ("adaptive state leaked between plans");
+		printf ("ISOLATION ok=1\n");
+		fflush (stdout);
+		return 0;
+	}
+	catch (PlanError const & error)
+	{
+		delete onIt;
+		delete offIt;
+		delete onPlan;
+		delete offPlan;
+		remove (descending);
+		remove (equal);
+		return fail (error.message ());
+	}
+} // adaptiveIsolation
+
 int main (int argc, char * argv [])
 {
 	try
@@ -3929,37 +4240,63 @@ int main (int argc, char * argv [])
 			return roundTrip ();
 		if (strcmp (argv [1], "corrupt") == 0)
 			return corrupt ();
-		if (strcmp (argv [1], "sort-fixed") == 0  &&  argc == 6)
-			return sortFixed (argv [2], argv [3],
-					strtoul (argv [4], NULL, 10),
-					(unsigned) strtoul (argv [5], NULL, 10), false);
-		if (strcmp (argv [1], "witness-fixed") == 0  &&  argc == 6)
-			return sortFixed (argv [2], argv [3],
-					strtoul (argv [4], NULL, 10),
-					(unsigned) strtoul (argv [5], NULL, 10), true);
-		if (strcmp (argv [1], "sort-tsv") == 0  &&  argc == 5)
-			return sortTsv (argv [2], argv [3], argv [4], TsvSort, false, false);
-		if (strcmp (argv [1], "sort-tsv-alloc") == 0  &&  argc == 5)
-			return sortTsv (argv [2], argv [3], argv [4], TsvSort, false, true);
-		if (strcmp (argv [1], "witness-tsv") == 0  &&  argc == 5)
-			return sortTsv (argv [2], argv [3], argv [4], TsvSort, true, false);
-		if (strcmp (argv [1], "sort-distinct") == 0  &&  argc == 5)
-			return sortTsv (argv [2], argv [3], argv [4], TsvDistinct, true, false);
-		if (strcmp (argv [1], "sort-distinct-alloc") == 0  &&  argc == 5)
-			return sortTsv (argv [2], argv [3], argv [4], TsvDistinct, false, true);
-		if (strcmp (argv [1], "instream-distinct") == 0  &&  argc == 5)
-			return sortTsv (argv [2], argv [3], argv [4], TsvInStream, true, false);
-		if ((strcmp (argv [1], "sort-count") == 0
-				||  strcmp (argv [1], "sort-count-alloc") == 0
-				||  strcmp (argv [1], "instream-count") == 0)  &&  argc == 6)
+		if (strcmp (argv [1], "prefix-sort") == 0  &&  argc == 6)
+			return prefixSort (argv [2], argv [3], argv [4], argv [5]);
+		if (strcmp (argv [1], "adaptive-isolation") == 0  &&  argc == 2)
+			return adaptiveIsolation ();
 		{
-			int counted = ALL_ROWS;
-			if (strcmp (argv [5], "*") != 0)
-				counted = (int) strtol (argv [5], NULL, 10);
-			bool const alloc = strcmp (argv [1], "sort-count-alloc") == 0;
-			bool const stream = strcmp (argv [1], "instream-count") == 0;
-			TsvQuery const query = stream ? TsvInCount : TsvCount;
-			return sortTsv (argv [2], argv [3], argv [4], query, ! alloc, alloc, counted);
+			bool adaptive = true;
+			if (strcmp (argv [1], "sort-fixed") == 0
+					&& commandAdaptive (argc, argv, 6, adaptive))
+				return sortFixed (argv [2], argv [3],
+						strtoul (argv [4], NULL, 10),
+						(unsigned) strtoul (argv [5], NULL, 10), false, adaptive);
+			if (strcmp (argv [1], "witness-fixed") == 0
+					&& commandAdaptive (argc, argv, 6, adaptive))
+				return sortFixed (argv [2], argv [3],
+						strtoul (argv [4], NULL, 10),
+						(unsigned) strtoul (argv [5], NULL, 10), true, adaptive);
+			if (strcmp (argv [1], "sort-tsv") == 0
+					&& commandAdaptive (argc, argv, 5, adaptive))
+				return sortTsv (argv [2], argv [3], argv [4], TsvSort, false, false,
+						ALL_ROWS, adaptive);
+			if (strcmp (argv [1], "sort-tsv-alloc") == 0
+					&& commandAdaptive (argc, argv, 5, adaptive))
+				return sortTsv (argv [2], argv [3], argv [4], TsvSort, false, true,
+						ALL_ROWS, adaptive);
+			if (strcmp (argv [1], "witness-tsv") == 0
+					&& commandAdaptive (argc, argv, 5, adaptive))
+				return sortTsv (argv [2], argv [3], argv [4], TsvSort, true, false,
+						ALL_ROWS, adaptive);
+			if (strcmp (argv [1], "sort-distinct") == 0
+					&& commandAdaptive (argc, argv, 5, adaptive))
+				return sortTsv (argv [2], argv [3], argv [4], TsvDistinct, true, false,
+						ALL_ROWS, adaptive);
+			if (strcmp (argv [1], "sort-distinct-alloc") == 0
+					&& commandAdaptive (argc, argv, 5, adaptive))
+				return sortTsv (argv [2], argv [3], argv [4], TsvDistinct, false, true,
+						ALL_ROWS, adaptive);
+			if (strcmp (argv [1], "instream-distinct") == 0
+					&& commandAdaptive (argc, argv, 5, adaptive))
+				return sortTsv (argv [2], argv [3], argv [4], TsvInStream, true, false,
+						ALL_ROWS, adaptive);
+		}
+		{
+			bool adaptive = true;
+			if ((strcmp (argv [1], "sort-count") == 0
+					||  strcmp (argv [1], "sort-count-alloc") == 0
+					||  strcmp (argv [1], "instream-count") == 0)
+					&& commandAdaptive (argc, argv, 6, adaptive))
+			{
+				int counted = ALL_ROWS;
+				if (strcmp (argv [5], "*") != 0)
+					counted = (int) strtol (argv [5], NULL, 10);
+				bool const alloc = strcmp (argv [1], "sort-count-alloc") == 0;
+				bool const stream = strcmp (argv [1], "instream-count") == 0;
+				TsvQuery const query = stream ? TsvInCount : TsvCount;
+				return sortTsv (argv [2], argv [3], argv [4], query, ! alloc, alloc,
+						counted, adaptive);
+			}
 		}
 		if (strcmp (argv [1], "early") == 0  &&  argc == 5)
 			return earlyStop (argv [2], strtoul (argv [3], NULL, 10),

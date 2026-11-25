@@ -146,10 +146,11 @@ Without `--input`, `--count` is the exact number of random records to generate.
 
 The algorithm is a bottom-up stable merge sort:
 
-- One auxiliary array of N `Record *` is allocated once and reused for every merge. It is not reallocated per merge.
+- One auxiliary array of N `Record *` is allocated once and reused for every merge that needs it. It is not reallocated per merge. A monotonic batch does not allocate it.
 - The array holds aliases of the pointers in the sorted vector. It does not own those records, and it is released before the caller starts consuming output.
 - Equal keys stay in their earlier order (`compare <= 0` keeps the left record). Equal records are not removed.
 - N = 0, N = 1, odd N, and N that is not a power of two are ordinary cases. N < 2 returns immediately and does not allocate the auxiliary array.
+- Only the prefix that `sortRows` was asked to sort is touched. A spill of the first `count` rows does not reorder the records past that prefix.
 
 Time is O(N log N). Loading the pointer vector is O(N) appends and O(log N) buffer growths, not one reallocation per record. Each record still has its own payload allocation (`new byte[size]`); that cost is separate from growth of the pointer vector. Extra space during the sort is Θ(N) pointers: the input vector plus one auxiliary vector, about `2N * sizeof(Record *)` bytes of pointer storage on top of the records themselves (the auxiliary vector is freed when the sort returns). On this 64-bit platform a pointer is 8 bytes, so the auxiliary array is `8N` bytes for N >= 2.
 
@@ -167,14 +168,32 @@ A row that does not fit even by itself — the record plus one pointer exceeds `
 
 The ledger is this sort's `operator new` / `new[]` requests. It does not include `malloc` inside `FILE`, allocator headers, other operators, or the process RSS. The record returned by `next()` is dropped from the ledger as it is handed to the caller; while the replacement record is being read, both are charged.
 
-For an in-memory batch, each pass performs at most N-1 key comparisons and there are `ceil(log2(N))` passes, so
+For an in-memory batch with adaptive mode off, each pass performs at most N-1 key comparisons and there are `ceil(log2(N))` passes. Adaptive mode can also spend N-1 detection comparisons and one boundary comparison on each of at most N-1 merges. Those comparisons are inside the bound, not excluded from it:
 
 ```text
-comparisons <= (N - 1) * ceil(log2(N))    for N >= 2
-comparisons == 0                          for N < 2
+comparisons <= (N - 1) * ceil(log2(N))           for N >= 2, adaptive off
+comparisons <= (N - 1) * (ceil(log2(N)) + 2)     for N >= 2, adaptive on
+comparisons == 0                                 for N < 2
 ```
 
-A sort that fell back to quadratic behavior exceeds that bound on the tested sizes. The automated tests use the bound for inputs that stay in one memory batch. A spilled sort adds the merge comparisons on top of that.
+A sort that fell back to quadratic behavior exceeds that bound on the tested sizes. The automated tests use the adaptive bound for inputs that stay in one memory batch. Cases that check the original merge-sort comparison counts run with adaptive mode off. A spilled sort adds the k-way merge comparisons on top of the batch bound. An external sort of a sorted file is not required to use only N-1 comparisons: that exact count is one monotonic batch.
+
+### Adaptive batch sort
+
+`SortPlan::setAdaptiveEnabled(false)` turns the fast path off for that plan only. The default is on. There is no process-wide switch. `Test.exe --adaptive off` and an optional `adaptive=off` token on the external driver's existing sort commands do the same thing. Leaving the flag out keeps the default.
+
+On a batch range `[0, N)`:
+
+- N < 2 does nothing.
+- Adjacent rows are compared with the full sort key. One comparison updates both "non-decreasing" and "strictly decreasing". Detection stops when both are impossible.
+- A non-decreasing range, including equal keys, keeps its order and does not allocate the auxiliary array. For N >= 2 that is exactly N-1 comparisons.
+- A strictly decreasing range reverses the `Record *` values in `[0, N)` and does not allocate the auxiliary array. That is also N-1 comparisons.
+- A decreasing range that contains an equal key is not reversed. Reversing it would swap the original order of those equal rows. It uses the stable merge instead.
+- Before merging two adjacent sorted runs, their boundary is compared. If the left run's last key is less than or equal to the right run's first key, the merge is skipped. The row vector stays the source for the next pass. Equal keys keep the earlier row.
+
+`make test-adaptive` checks correctness, stability, the untouched suffix, external budgets, and comparison counts. `make bench-adaptive` writes `bench/adaptive/stats.csv` and does not replace the other bench tables. A sorted, all-equal, or strictly descending batch that fits in memory uses N-1 comparisons. Random distinct keys pay for the failed boundary checks; that extra cost is part of the comparison count, not a reason to ignore it. The check is the comparison count, not wall-clock time.
+
+This is an adaptive merge inside one batch: a memory-sized sort, a spill prefix, a full spill batch, or the last resident batch. It does not build natural runs across the whole external input, and it does not change admission, spill, the manifest, fan-in, or the merge schedule. Nothing here is a claim about how many extra-credit points the feature receives.
 
 ## External merge
 

@@ -103,11 +103,15 @@ struct SortRun
 	Plan * sort;
 	SortIterator * it;
 
-	SortRun (RowCount const count, RowSize const size, char const * const path)
+	SortRun (RowCount const count, RowSize const size, char const * const path,
+			bool const adaptive = true)
 		: scan (new ScanPlan (count, size, path)),
-		  sort (new SortPlan (scan)),
+		  sort (NULL),
 		  it (NULL)
 	{
+		SortPlan * const sorting = new SortPlan (scan);
+		sorting->setAdaptiveEnabled (adaptive);
+		sort = sorting;
 		Iterator * const raw = sort->init ();
 		it = dynamic_cast <SortIterator *> (raw);
 		if (it == NULL)
@@ -166,13 +170,14 @@ static int ceilLog2 (size_t const n)
 	return bits;
 } // ceilLog2
 
-// Bound for this bottom-up merge sort: each of ceil(log2(N)) passes does
-// at most N-1 comparisons. N < 2 does none.
+// Inclusive bound for adaptive batch sort: detection, the original merge
+// tree, and one boundary check per merge. N < 2 does none. Adaptive off
+// stays within the smaller original bound, which this still covers.
 static uint64_t comparisonUpperBound (size_t const n)
 {
 	if (n < 2)
 		return 0;
-	return (uint64_t) (n - 1) * (uint64_t) ceilLog2 (n);
+	return (uint64_t) (n - 1) * ((uint64_t) ceilLog2 (n) + 2);
 } // comparisonUpperBound
 
 static bool consumeAll (SortIterator * const it, RowCount const expected,
@@ -242,7 +247,10 @@ static void testSingle ()
 	finish ("single_record_zero_comparisons", ok);
 } // testSingle
 
-// Hand trace, size-1 keys c a b, stable bottom-up merge sort:
+// Hand trace, size-1 keys c a b, original bottom-up merge sort.
+// Adaptive is off so this stays the original 3-comparison trace.
+// c a b is not strictly decreasing (a is less than b), so the default
+// path does not reverse the whole range.
 //   width 1: merge(c, a) compares once and yields a c; b is left over.
 //            sequence is a c b.
 //   width 2: merge(a c, b) compares a?b (take a) and c?b (take b), then copies c.
@@ -254,7 +262,7 @@ static void testHandThree ()
 	bool ok = writeLines (file.path, lines, 3);
 	if (ok)
 	{
-		SortRun run (3, 1, file.path);
+		SortRun run (3, 1, file.path, false);
 		ok = run.it != NULL && run.it->comparisonCount () == 3
 				&& run.it->fieldComparisonCount () == 3;
 		if (run.it != NULL)
@@ -366,13 +374,14 @@ static void testTwoIterators ()
 	TempFile firstFile ("/tmp/cs764-ims-iter-a.txt");
 	TempFile secondFile ("/tmp/cs764-ims-iter-b.txt");
 	char const * firstLines [] = { "b", "a" };       // exactly 1 comparison
-	char const * secondLines [] = { "c", "a", "b" }; // exactly 3 comparisons
+	char const * secondLines [] = { "c", "a", "b" }; // exactly 3, adaptive off
 	bool ok = writeLines (firstFile.path, firstLines, 2)
 			&& writeLines (secondFile.path, secondLines, 3);
 	if (ok)
 	{
-		SortRun first (2, 1, firstFile.path);
-		SortRun second (3, 1, secondFile.path);
+		// Off keeps the original counts. The two iterators still do not share them.
+		SortRun first (2, 1, firstFile.path, false);
+		SortRun second (3, 1, secondFile.path, false);
 		ok = first.it != NULL && second.it != NULL
 				&& first.it->comparisonCount () == 1
 				&& second.it->comparisonCount () == 3;

@@ -132,11 +132,20 @@ test-queries : Query.exe $(SPILL128) $(SPILL800)
 	python3 tests/test_query06.py $(QUERY_TEST_ARGS) || status=$$?; \
 	exit $$status
 
+test-adaptive : Test.exe
+	python3 tests/test_cli_plan_alloc.py --flags="$(CPPFLAGS)"
+	python3 tests/test_adaptive_sort.py --flags="$(CPPFLAGS)" --test="$(CURDIR)/Test.exe"
+
+bench-adaptive :
+	python3 bench/bench_adaptive.py --flags="$(CPPFLAGS)"
+
 test-regression : Test.exe IteratorTest.exe Query.exe $(SPILL128) $(SPILL800)
 	status=0; \
 	./IteratorTest.exe || status=$$?; \
 	python3 tests/test_public_runner.py || status=$$?; \
 	python3 tests/test_in_memory_sort.py "$(CURDIR)/Test.exe" || status=$$?; \
+	python3 tests/test_adaptive_sort.py --flags="$(CPPFLAGS)" --test="$(CURDIR)/Test.exe" || status=$$?; \
+	python3 tests/test_cli_plan_alloc.py --flags="$(CPPFLAGS)" || status=$$?; \
 	python3 tests/test_tsv_sort.py "$(CURDIR)/Test.exe" || status=$$?; \
 	python3 tests/test_external_sort.py --flags="$(CPPFLAGS)" || status=$$?; \
 	python3 tests/test_graceful.py --flags="$(CPPFLAGS)" || status=$$?; \
@@ -202,6 +211,8 @@ test-sanitizer-regression :
 	./build/san/IteratorTest.exe || status=$$?; \
 	python3 tests/test_public_runner.py || status=$$?; \
 	python3 tests/test_in_memory_sort.py "$(CURDIR)/build/san/Test.exe" || status=$$?; \
+	python3 tests/test_adaptive_sort.py --flags="$(SAN_FLAGS)" --test="$(CURDIR)/build/san/Test.exe" || status=$$?; \
+	python3 tests/test_cli_plan_alloc.py --flags="$(SAN_FLAGS)" || status=$$?; \
 	python3 tests/test_tsv_sort.py "$(CURDIR)/build/san/Test.exe" || status=$$?; \
 	python3 tests/test_external_sort.py --flags="$(SAN_FLAGS)" || status=$$?; \
 	python3 tests/test_graceful.py --flags="$(SAN_FLAGS)" || status=$$?; \

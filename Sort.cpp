@@ -433,6 +433,7 @@ struct SortIterator::SortExternal
 SortPlan::SortPlan (Plan * const input)
 	: _input (input), _keys (), _outputKeys (), _mode (PLAIN), _counted (ALL_ROWS),
 	  _countFault (CountFaultNone), _legacy (true), _defect (SortOk),
+	  _adaptive (true),
 	  _finishedComparisons (0), _finishedFieldComparisons (0)
 {
 	TRACE (false);
@@ -443,6 +444,7 @@ SortPlan::SortPlan (Plan * const input, std::vector<int> const & keys,
 try
 	: _input (input), _keys (keys), _outputKeys (), _mode (mode), _counted (counted),
 	  _countFault (CountFaultNone), _legacy (false), _defect (SortOk),
+	  _adaptive (true),
 	  _finishedComparisons (0), _finishedFieldComparisons (0)
 {
 	TRACE (false);
@@ -519,6 +521,9 @@ SortIterator::SortIterator (SortPlan const * const plan) :
 	_consumed (0), _produced (0), _output (0),
 	_comparisons (0), _fieldComparisons (0),
 	_runGenComparisons (0), _mergeComparisons (0),
+	_adaptiveDetect (0), _adaptiveBoundary (0),
+	_batchAscending (0), _batchStrictDescending (0), _skippedMerges (0),
+	_adaptiveEnabled (plan != NULL && plan->_adaptive),
 	_initialRuns (0), _mergeRounds (0),
 	_fanIn (0), _fanInLimit (0), _intermediateFanIn (0),
 	_bytesWritten (0), _fwriteBytes (0), _bytesRead (0),
@@ -1435,29 +1440,92 @@ size_t SortIterator::loadPointerReallocations ()
 	return g_loadPointerReallocs;
 } // SortIterator::loadPointerReallocations
 
-// Bottom-up stable merge sort of the record pointers.
+// Bottom-up stable merge sort of the record pointers in [0, limit).
+// rows[limit:] is not read or written. N below is that prefix, not the
+// whole vector.
 //
-// Time: O(N log N) comparisons and pointer moves.
-// Extra space: one auxiliary array of N Record pointers, allocated once and
-// reused for every merge. That is N * sizeof(Record*), not another copy of
-// the records. The array aliases _rows; it is not a second owner, and it is
-// released when this function returns, before the caller starts consuming.
+// Time: O(N log N) comparisons and pointer moves when the range is not
+// monotonic. Extra space is one auxiliary array of N Record pointers,
+// allocated once and reused for every merge that actually runs. That is
+// N * sizeof(Record*), not another copy of the records. The array aliases
+// the sorted vector; it is not a second owner, and it is released when this
+// function returns, before the caller starts consuming.
 //
-// A merge of a+b records performs at most a+b-1 comparisons. Each pass covers
-// disjoint merges, so a pass performs at most N-1 comparisons. There are
-// ceil(log2(N)) passes for N >= 2. Therefore
+// Adaptive mode, the default, first compares adjacent rows. One comparison
+// updates both "non-decreasing" and "strictly decreasing". N < 2 compares
+// nothing and allocates nothing. A non-decreasing range, including one whose
+// keys are all equal, keeps its order and does not allocate the auxiliary
+// array. A strictly decreasing range reverses only the pointers in [0, N).
+// A decreasing range that contains an equal key is not reversed: that would
+// swap the original order of the equal rows. It uses the stable merge below.
+// Those detection comparisons are counted.
 //
-//     comparisons <= (N - 1) * ceil(log2(N))    for N >= 2
-//     comparisons == 0                          for N < 2
+// Two adjacent runs that are already in order are not merged. The next pass
+// reads the row vector, so a skipped merge must not leave the auxiliary
+// array as the source of truth. Equal keys at the boundary stay in their
+// earlier order because the skip requires left's last key <= right's first.
+//
+// With adaptive mode off, the loop is the original merge sort. A merge of
+// a+b records performs at most a+b-1 comparisons. Each pass covers disjoint
+// merges, so a pass performs at most N-1 comparisons. There are ceil(log2(N))
+// passes for N >= 2, and
+//
+//     comparisons <= (N - 1) * ceil(log2(N))    for N >= 2, adaptive off
+//
+// Adaptive mode can spend N-1 detection comparisons and still fall through,
+// then one boundary comparison for each merge on top of the same merge tree.
+// There are at most N-1 merges. Detection and boundary comparisons are inside
+// the bound:
+//
+//     comparisons <= (N - 1) * (ceil(log2(N)) + 2)  for N >= 2, adaptive on
+//     comparisons == 0                              for N < 2
 //
 // log2(N!) is the information-theoretic lower bound on the worst-case number
 // of comparisons needed to sort N distinct keys. One run of this sort is not
 // required to equal that number: some inputs use fewer comparisons, and the
 // worst input for this algorithm can use more, up to the bound above.
+bool SortIterator::monotonicFastPath (std::vector<Record *> & rows, size_t const n)
+{
+	bool nonDecreasing = true;
+	bool strictDecreasing = true;
+	for (size_t i = 1;  i < n;  ++ i)
+	{
+		int const cmp = compareRows (* rows [i - 1], * rows [i]);
+		++ _adaptiveDetect;
+		// cmp > 0 is a descent. cmp <= 0 is not a strict descent.
+		// One comparison never clears both: the next neighbor can.
+		if (cmp > 0)
+			nonDecreasing = false;
+		if (cmp <= 0)
+			strictDecreasing = false;
+		if ( ! nonDecreasing  &&  ! strictDecreasing)
+			return false;
+	}
+	if (nonDecreasing)
+	{
+		++ _batchAscending;
+		return true;
+	}
+	if ( ! strictDecreasing)
+		return false;
+
+	for (size_t i = 0;  i < n / 2;  ++ i)
+	{
+		Record * const earlier = rows [i];
+		rows [i] = rows [n - 1 - i];
+		rows [n - 1 - i] = earlier;
+	}
+	++ _batchStrictDescending;
+	return true;
+} // SortIterator::monotonicFastPath
+
 void SortIterator::sortRows (std::vector<Record *> & rows, size_t const limit)
 {
 	size_t const n = limit < rows.size () ? limit : rows.size ();
 	if (n < 2)
+		return;
+
+	if (_adaptiveEnabled  &&  monotonicFastPath (rows, n))
 		return;
 
 	uint64_t auxAccounted = auxiliaryBytes (n);
@@ -1488,7 +1556,27 @@ void SortIterator::sortRows (std::vector<Record *> & rows, size_t const limit)
 			size_t const mid = (width <= n - left) ? left + width : n;
 			size_t const right = (width <= (n - left) / 2)
 					? left + (width * 2) : n;
-			mergeRange (rows, aux, left, mid, right);
+			bool merged = false;
+			if (_adaptiveEnabled  &&  mid > left  &&  right > mid)
+			{
+				bool const pair = mid == left + 1  &&  right == mid + 1;
+				int const cmp = compareRows (* rows [mid - 1], * rows [mid]);
+				++ _adaptiveBoundary;
+				if (cmp <= 0)
+					++ _skippedMerges;
+				else if (pair)
+				{
+					Record * const earlier = rows [left];
+					rows [left] = rows [mid];
+					rows [mid] = earlier;
+				}
+				else
+					merged = true;
+			}
+			else
+				merged = true;
+			if (merged)
+				mergeRange (rows, aux, left, mid, right);
 			if (right >= n)
 				break;
 			left = right;
@@ -1510,6 +1598,12 @@ void SortIterator::sortRows (std::vector<Record *> & rows, size_t const limit)
 	if (auxAccounted != 0)
 		releaseAccounted (auxAccounted);
 } // SortIterator::sortRows
+
+void exerciseSortRange (SortIterator & iterator, std::vector<Record *> & rows,
+		size_t const limit)
+{
+	iterator.sortRows (rows, limit);
+} // exerciseSortRange
 
 void SortIterator::mergeRange (std::vector<Record *> & rows,
 		std::vector<Record *> & aux,
@@ -1586,6 +1680,17 @@ void SortIterator::printStats () const
 				(unsigned long) _groupComparisons);
 	fprintf (stderr, "sort-stats-fields field_comparisons=%lu\n",
 			(unsigned long) _fieldComparisons);
+	// batch_* counts sortRows ranges, not initial_disk_runs.
+	fprintf (stderr,
+			"sort-stats-adaptive enabled=%d detect_comparisons=%lu "
+			"boundary_comparisons=%lu batch_ascending=%lu "
+			"batch_strict_descending=%lu skipped_merges=%lu\n",
+			_adaptiveEnabled ? 1 : 0,
+			(unsigned long) _adaptiveDetect,
+			(unsigned long) _adaptiveBoundary,
+			(unsigned long) _batchAscending,
+			(unsigned long) _batchStrictDescending,
+			(unsigned long) _skippedMerges);
 	fprintf (stderr,
 			"sort-stats-note log2(N!) is the information-theoretic lower bound on the "
 			"worst-case number of comparisons for sorting N distinct keys. A single run "

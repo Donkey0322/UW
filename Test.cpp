@@ -1,3 +1,4 @@
+#include <new>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -10,6 +11,149 @@
 #include "Sort.h"
 #include "Witness.h"
 #include "Write.h"
+
+// Test harness only. Not part of the official CLI. A positive value makes the
+// next matching adopt*() object allocation throw std::bad_alloc once.
+extern "C" int cs764_cli_fail_write_new = 0;
+extern "C" int cs764_cli_fail_witness_new = 0;
+
+namespace
+{
+
+// Deletes its plan unless release() was called. Holds a finished child until
+// the outer plan object has been allocated and constructed.
+class PlanOwner
+{
+public:
+	explicit PlanOwner (Plan * const plan = NULL) : _plan (plan) {}
+	~PlanOwner () { delete _plan; }
+	Plan * get () const { return _plan; }
+	Plan * release ()
+	{
+		Plan * const plan = _plan;
+		_plan = NULL;
+		return plan;
+	}
+private:
+	Plan * _plan;
+	PlanOwner (PlanOwner const &);
+	PlanOwner & operator = (PlanOwner const &);
+};
+
+// WritePlan does not delete its child when its constructor throws. Keep the
+// child until allocation and construction both succeed.
+WritePlan * adoptWrite (PlanOwner & child, char const * const path)
+{
+	void * memory = NULL;
+	try
+	{
+		if (cs764_cli_fail_write_new > 0)
+		{
+			cs764_cli_fail_write_new = 0;
+			throw std::bad_alloc ();
+		}
+		memory = ::operator new (sizeof (WritePlan));
+	}
+	catch (...)
+	{
+		throw;
+	}
+	try
+	{
+		new (memory) WritePlan (child.get (), path);
+	}
+	catch (...)
+	{
+		::operator delete (memory);
+		throw;
+	}
+	child.release ();
+	return static_cast <WritePlan *> (memory);
+} // adoptWrite
+
+// WitnessPlan does not delete its child when its constructor throws.
+WitnessPlan * adoptWitness (PlanOwner & child)
+{
+	void * memory = NULL;
+	try
+	{
+		if (cs764_cli_fail_witness_new > 0)
+		{
+			-- cs764_cli_fail_witness_new;
+			if (cs764_cli_fail_witness_new == 0)
+				throw std::bad_alloc ();
+		}
+		memory = ::operator new (sizeof (WitnessPlan));
+	}
+	catch (...)
+	{
+		throw;
+	}
+	try
+	{
+		new (memory) WitnessPlan (child.get ());
+	}
+	catch (...)
+	{
+		::operator delete (memory);
+		throw;
+	}
+	child.release ();
+	return static_cast <WitnessPlan *> (memory);
+} // adoptWitness
+
+// Legacy SortPlan does not delete its child when its constructor throws.
+SortPlan * adoptSortLegacy (PlanOwner & child)
+{
+	void * memory = NULL;
+	try
+	{
+		memory = ::operator new (sizeof (SortPlan));
+	}
+	catch (...)
+	{
+		throw;
+	}
+	try
+	{
+		new (memory) SortPlan (child.get ());
+	}
+	catch (...)
+	{
+		::operator delete (memory);
+		throw;
+	}
+	child.release ();
+	return static_cast <SortPlan *> (memory);
+} // adoptSortLegacy
+
+// Keyed SortPlan deletes its child from the function-try if construction
+// throws. Release only after the SortPlan block has been allocated.
+SortPlan * adoptSortKeys (PlanOwner & child, std::vector<int> const & keys)
+{
+	void * memory = NULL;
+	try
+	{
+		memory = ::operator new (sizeof (SortPlan));
+	}
+	catch (...)
+	{
+		throw;
+	}
+	Plan * const input = child.release ();
+	try
+	{
+		new (memory) SortPlan (input, keys);
+	}
+	catch (...)
+	{
+		::operator delete (memory);
+		throw;
+	}
+	return static_cast <SortPlan *> (memory);
+} // adoptSortKeys
+
+} // namespace
 
 static RowCount const DEFAULT_COUNT = 100000;
 static RowSize const DEFAULT_SIZE = 8;
@@ -35,6 +179,9 @@ static void usage (FILE * const out)
 			"                write TSV without a header. This is not the fixed-length reader.\n"
 			"  --keys LIST   Comma-separated 0-based columns, most significant first.\n"
 			"                Required with --tsv. Example: --keys 2,1\n"
+			"  --adaptive on|off\n"
+			"                Per-sort batch adaptive merge. Default: on.\n"
+			"                off uses the original bottom-up merge sort.\n"
 			"  --help        Show this help and exit successfully.\n"
 			"\n"
 			"File mode (--count): --count is a cap, not a required length. Reading\n"
@@ -135,7 +282,11 @@ static bool outputPathUsable (char const * const path)
 	return true;
 } // outputPathUsable
 
+#ifdef CS764_CLI_MAIN
+int CS764_CLI_MAIN (int argc, char * argv [])
+#else
 int main (int argc, char * argv [])
+#endif
 {
 	TRACE (false);
 
@@ -157,6 +308,7 @@ int main (int argc, char * argv [])
 	bool tsv = false;
 	bool countSet = false;
 	bool sizeSet = false;
+	bool adaptive = true;
 
 	for (int i = 1;  i < argc;  ++ i)
 	{
@@ -232,6 +384,20 @@ int main (int argc, char * argv [])
 		if (strcmp (arg, "--tsv") == 0)
 		{
 			tsv = true;
+			continue;
+		}
+
+		taken = takeOption (arg, "--adaptive", argc, argv, i, value);
+		if (taken != 0)
+		{
+			if (taken < 0)
+				return fail ("--adaptive requires on or off");
+			if (strcmp (value, "on") == 0)
+				adaptive = true;
+			else if (strcmp (value, "off") == 0)
+				adaptive = false;
+			else
+				return fail ("--adaptive must be on or off");
 			continue;
 		}
 
@@ -322,17 +488,20 @@ int main (int argc, char * argv [])
 	{
 		if (tsv)
 		{
-			plan = new WritePlan (
-					new WitnessPlan (new SortPlan (
-							new WitnessPlan (new ScanPlan (inputPath)), keys)),
-					outputPath);
+			PlanOwner scan (new ScanPlan (inputPath));
+			PlanOwner inner (adoptWitness (scan));
+			PlanOwner sorting (adoptSortKeys (inner, keys));
+			static_cast <SortPlan *> (sorting.get ())->setAdaptiveEnabled (adaptive);
+			PlanOwner witnessed (adoptWitness (sorting));
+			plan = adoptWrite (witnessed, outputPath);
 		}
 		else
 		{
-			plan = new WritePlan (
-					new SortPlan (new ScanPlan ((RowCount) countValue,
-							(RowSize) sizeValue, inputPath)),
-					outputPath);
+			PlanOwner scan (new ScanPlan ((RowCount) countValue,
+					(RowSize) sizeValue, inputPath));
+			PlanOwner sorting (adoptSortLegacy (scan));
+			static_cast <SortPlan *> (sorting.get ())->setAdaptiveEnabled (adaptive);
+			plan = adoptWrite (sorting, outputPath);
 		}
 		it = plan->init ();
 		it->run ();  // commit () confirms the output buffer reached the file
@@ -358,4 +527,8 @@ int main (int argc, char * argv [])
 		fflush (stderr);
 		return 1;
 	}
+#ifdef CS764_CLI_MAIN
+} // CS764_CLI_MAIN
+#else
 } // main
+#endif
