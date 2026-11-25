@@ -1,31 +1,30 @@
 import os
-import numpy as np
+
 import matplotlib.pyplot as plt
-from skimage import io, color, util
-from skimage.util import view_as_windows
-from sklearn.cluster import KMeans
+import numpy as np
 from scipy.spatial import cKDTree
+from skimage import io
+from sklearn.cluster import KMeans
 
 
 def tracking_tester(data_params, tracking_params):
 
-    os.makedirs(data_params['out_dir'], exist_ok=True)
-    plt.close('all')
+    os.makedirs(data_params["out_dir"], exist_ok=True)
+    plt.close("all")
     fig, ax = plt.subplots()
 
     trackingbox_color = [0, 255, 0]
 
     # starting object location
-    r = np.array(tracking_params['rect'], dtype=int)
+    r = np.array(tracking_params["rect"], dtype=int)
     rprev = r.copy()
 
     # for each frame
-    for i, frame_id in enumerate(data_params['frame_ids']):
-
+    for i, frame_id in enumerate(data_params["frame_ids"]):
         # generate image filename
-        fname = data_params['genFname'](frame_id)
-        f_in = os.path.join(data_params['data_dir'], fname)
-        f_out = os.path.join(data_params['out_dir'], fname)
+        fname = data_params["genFname"](frame_id)
+        f_in = os.path.join(data_params["data_dir"], fname)
+        f_out = os.path.join(data_params["out_dir"], fname)
 
         # read the image
         img = io.imread(f_in)
@@ -39,8 +38,7 @@ def tracking_tester(data_params, tracking_params):
             img = img[:, :, 0:3]
 
         # TODO: search rectangle (larger than the region of interest)
-        rs = expand_rect(
-            rprev, tracking_params['search_radius'], img.shape)
+        _rs = expand_rect(rprev, tracking_params["search_radius"], img.shape)
         rprev = r.copy()
 
         if i == 0:
@@ -50,9 +48,9 @@ def tracking_tester(data_params, tracking_params):
             pass  # remove.
         else:
             # for every image after the first
-            # 1. compute the indexed image using the color map from the first image using rgb2ind
-            # 2. calculate the search region of interest based on the previous image location
-            # 3. generate all sliding windows within the region of interest (hint: use view_as_windows)
+            # 1. Compute the indexed image with the first frame palette (rgb2ind).
+            # 2. Calculate the search region based on the previous object location.
+            # 3. Generate sliding windows (hint: skimage.util.view_as_windows).
             # 4. for each window, calculate a histogram
             # 5. find the best match, update the current object location (r)
 
@@ -64,8 +62,8 @@ def tracking_tester(data_params, tracking_params):
 
         ax.clear()
         ax.imshow(img_boxed)
-        ax.set_title(f"Frame {i+1}")
-        ax.axis('off')
+        ax.set_title(f"Frame {i + 1}")
+        ax.axis("off")
 
         io.imsave(f_out, save_annotated_img(fig))
 
@@ -86,10 +84,10 @@ def draw_box(img, rect, color=(255, 0, 0), thickness=2):
     """Draw rectangular box on an RGB image (like MATLAB's drawBox)."""
     x, y, w, h = rect.astype(int)
     img = img.copy()
-    img[y:y+thickness, x:x+w] = color
-    img[y+h-thickness:y+h, x:x+w] = color
-    img[y:y+h, x:x+thickness] = color
-    img[y:y+h, x+w-thickness:x+w] = color
+    img[y : y + thickness, x : x + w] = color
+    img[y + h - thickness : y + h, x : x + w] = color
+    img[y : y + h, x : x + thickness] = color
+    img[y : y + h, x + w - thickness : x + w] = color
     return img
 
 
@@ -134,8 +132,7 @@ def rgb2ind(img, n_colors=16, palette=None, random_state=0):
 
     if palette is None:
         # Compute palette with KMeans
-        kmeans = KMeans(n_clusters=n_colors,
-                        random_state=random_state, n_init=5)
+        kmeans = KMeans(n_clusters=n_colors, random_state=random_state, n_init=5)
         labels = kmeans.fit_predict(pixels)
         palette = np.clip(kmeans.cluster_centers_, 0, 1)
     else:
@@ -179,5 +176,5 @@ def show_quantized_image(indexed_img, palette, ax=None, title="Quantized Image")
 
     ax.imshow(quantized_img)
     ax.set_title(title)
-    ax.axis('off')
+    ax.axis("off")
     plt.show()

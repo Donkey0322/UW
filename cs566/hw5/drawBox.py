@@ -1,5 +1,4 @@
 import numpy as np
-import cv2
 
 
 def draw_box(img, rect, rgb, thickness):
@@ -39,7 +38,7 @@ def draw_box(img, rect, rgb, thickness):
     # -----------------
 
     if (thickness - 1) % 2 != 0:
-        raise ValueError('thickness has to be an odd number.')
+        raise ValueError("thickness has to be an odd number.")
     thickness = (thickness - 1) // 2
 
     # fill the outter box
@@ -63,18 +62,21 @@ def draw_box(img, rect, rgb, thickness):
 
     oh = outter_patch.shape[0]
     ow = outter_patch.shape[1]
-    outter_box = np.stack((
-        np.ones((oh, ow)) * rgb[0],
-        np.ones((oh, ow)) * rgb[1],
-        np.ones((oh, ow)) * rgb[2]
-    ), axis=2)
+    outter_box = np.stack(
+        (
+            np.ones((oh, ow)) * rgb[0],
+            np.ones((oh, ow)) * rgb[1],
+            np.ones((oh, ow)) * rgb[2],
+        ),
+        axis=2,
+    )
 
     if img.dtype == np.float64 or img.dtype == np.float32:
         outter_box = outter_box.astype(np.float64) / 255.0
     elif img.dtype == np.uint8:
         pass
     else:
-        raise TypeError(f'Unsupported image type: {img.dtype}')
+        raise TypeError(f"Unsupported image type: {img.dtype}")
 
     img[oy_start:oy_end, ox_start:ox_end, :] = outter_box
     img[iy_start:iy_end, ix_start:ix_end, :] = inner_patch
