@@ -1,0 +1,136 @@
+Asynchronous read-ahead 實作與驗收報告
+日期：2026-11-25（America/Chicago）
+
+1. 分支、基底與範圍
+分支：feature/async-read-ahead
+基底：decc3738c6e47cfe40650c285998c5e94eb27d0e（feat: add cache-sized in-memory subruns and enhance sorting options (#13)）
+接手時 main 與 origin/main 一致且工作區乾淨；未找到適用的 AGENTS.md。
+沒有回退已驗收功能，沒有 commit、push 或 merge。
+預設 off；僅最後串流合併的一個選定 disk run。其他 reader、中間合併與 Join replay 保持同步。
+
+2. Buffer layout 與成本
+使用原有 new char[HDD_PAGE_SIZE]；FILE 關閉、與該 buffer 脫離後，才 placement-construct 真實 context。
+A = alignof(max_align_t)，C = ceil(sizeof(context)/A)*A，B = floor((P-C)/(2*A))*A。
+P <= C 時 B = 0；B < 128 時同步 fallback。配置範圍 C + 2*B <= P。
+本機 arm64 macOS：A=8；production C=320；測試 hook C=328。
+production：page128 B=0（fallback），page800 B=240，page1024 B=352，page4096 B=1888，page500000 B=249840。
+RunReader sizeof 修改前後均為 56；_async/_failed 使用原有 padding，FILE/context 使用正常 pointer union。
+原始 decc373 與新實作均以獨立 replacement-new 成本 probe 量測：
+  page4096：reader=56 allocated=4152 live=4152；delete 後 live=0、exit=0。
+新功能 probe 另外量到 READERCOST tracked=1 bytes=4152 expected=4152。
+非同步 context、雙 buffer 都包含在這筆原有配置，不新增 fan-in 成本、不增加 spill 或重寫。
+
+3. 真正啟用與非同步進度
+production benchmark 中 ra_reads == ra_off_thread_reads，表示背景 raw syscall 在不同於 main 的 thread 執行。
+啟用單輪：worker starts/ends=1/1，requests=5，reads=6，used_blocks=5，used_bytes=1464。
+啟用多輪：worker starts/ends=1/1，requests=3，reads=4，used_blocks=3，used_bytes=5272。
+reads 包含 short read / EINTR / EOF 的 syscall attempts；requests 是排入的一個 block 工作。
+確定性 barrier（無 sleep）：worker 已進入未完成的 read hook；main 等到同一個 reader 的 activeBytes 增加 8，
+仍輸出獨立遞增 oracle 的第 5425 筆，才解除 barrier。證據：
+  PROGRESS pending_read=1 correct_output=1 active_bytes=8 output=5425
+完整 drain 到 8000 筆；early case 在該 pending read 尚未解除時 delete，stop callback 解開等待並 join。
+Barrier 有 10 秒 timeout 與 stop callback；production benchmark 未定義 CS764_READ_AHEAD_TEST。
+
+4. 正確性與 on/off 排程
+Python 完整列 oracle 涵蓋固定長度、空/單筆/相等/遞增/反向/亂序，及 TSV、NULL、複合鍵、長字串、PLAIN 穩定順序、DISTINCT、COUNT。
+每種 adaptive/cache-runs 設定均交叉 read-ahead on/off。
+檢查 on/off 初始 runs、rounds、fan-in/limit、中間 fan-in、resident、重寫 rows/bytes、read/write bytes、run/merge comparisons 一致。
+合成 TSV run 明確讓四 byte 長度從 block 最後一 byte 開始，並讓 payload 跨三個 block；同時驗證 NULL。
+另檢查 run 截斷、非法欄位 tag、多餘尾 byte、重複 EOF/init、兩個交錯 iterator，以及 iterator 設定不受後續 plan flag 改動影響。
+
+5. 記憶體契約與統計
+MEMORY_SIZE 是單一 Sort 的受控 operator-new 工作集，不是 RSS；新功能沿用原預算。
+reader buffer_bytes 是完整 P，block_bytes 是有效 B，controlled_alloc_bytes 是啟用 reader 的 56+P（未啟用為 0，不表示同步 readers 沒有配置），peak_accounted 是完整 Sort 峰值。
+既有 read_bytes 保留 delivered decoder/manifest bytes 語意；raw_pread_bytes 分開列出，不重複相加。
+raw_pread_bytes 含初始 main-thread fill，used/discarded 僅針對 worker-filled 資料；不能解讀為實體磁碟傳輸。
+一般建置保留獨立配置追蹤，所有測試中的帳本與啟用時獨立配置峰值均未超過 MEMORY_SIZE。
+4096/page128 走 buffer-small；4096/page800 可啟用，兩者均維持原排序支援範圍與預算。
+Native pthread stack 與 pthread/libc 內部配置不屬於受控 operator-new 契約；本機預設 pthread stack probe 為 524288 bytes。
+allocator headers、OS cache 與既有契約排除的 iterator object 也不計入；受控 metadata/buffer 未移往 malloc。
+worker TLS allocation guard 在 replacement-new 接觸全域 registry 前 abort；一般建置所有啟用與 hook 測試均通過此 guard。
+
+6. 失敗與生命週期
+context 與 descriptor 在 pthread_create 前已有 owner；worker 先等待請求，main 再填 active block，之後才排入背景工作。
+pthread_create 失敗時尚未做 pread，raw counter=0；避免 fallback 隱藏初始 raw I/O。建構中失敗由 SortExternal/RunReader 清理。
+停止新請求 -> 喚醒/停止 hook -> join -> close descriptor -> 摧毀 mutex/cond/context -> free page -> 刪除 Sort temp files。
+測試覆蓋：pthread 啟動失敗並同步完成、EIO、EINTR、short read、啟動 worker 後 init 失敗、Record new 失敗、pending read 提早 delete、輸出後才發生錯誤。
+EIO/Record 失敗後 repeated next 仍丟 PlanError；不轉成 EOF。固定 Record 在 throwing read 前已由 unique_ptr 持有。
+每個 probe 在 process exit 前檢查 Record、SortIterator、worker、descriptor、C++ 配置與 sort temp 路徑回到起點。
+正常 EOF 在 iterator 仍存活時就要求 live workers=0；statistics 在 join 後、context 析構前保存。
+不使用 detached thread、pthread_cancel 或 busy-wait。
+ASan 的獨立配置追蹤、worker-new guard、新 Record operator-new 注入及三個 CLI plan-new 注入未執行，明列 NOT-RUN，不計通過。
+本機 LeakSanitizer 回報 detect_leaks is not supported；LSan 未驗證。ASan/UBSan 不代表 RSS 或所有 native 配置洩漏皆已驗證。
+
+7. Benchmark on/off 對照（全部通過完整列 oracle）
+configuration | n | page | off/on comparisons | off/on runs | off/on rounds | off/on ledger=independent peak | enabled/on
+memory | 32 | 4096 | 136/136 | 0/0 | 0/0 | 2304/2304 (budget 65536) | 0
+fallback | 300 | 128 | 2405/2405 | 11/11 | 1/1 | 4080/4080 (budget 4096) | 0
+final-stream | 2000 | 1024 | 21723/21723 | 16/16 | 1/1 | 64608/64608 (budget 65536) | 1
+multi-round | 8000 | 4096 | 101246/101246 | 16/16 | 2/2 | 65520/65520 (budget 65536) | 1
+CSV：bench/read-ahead/stats.csv（8 rows；seed=764，adaptive/cache=on，production observer/hooks=off）。
+版本欄位 decc373-dirty，對應未 commit 的本次工作。每組的所有旗標、worker/read counters、raw/used/discarded bytes、run/round 與配置量測均保留於 CSV。
+
+8. 實際指令與 exit status
+make test-read-ahead -> exit 0；log=/tmp/ra-post-fix-make-test-read-ahead.log
+make test-cache-runs -> exit 0；log=/tmp/ra-make-test-cache-runs.log
+make test-adaptive -> exit 0；log=/tmp/ra-make-test-adaptive.log
+make bench-read-ahead -> exit 0；log=/tmp/ra-post-fix-make-bench-read-ahead.log
+make test -> exit 0；log=/tmp/ra-post-fix-make-test.log
+make test-sanitizer -> exit 0；log=/tmp/ra-post-fix-make-test-sanitizer.log
+git diff --check -> exit 0；log=/tmp/ra-post-fix-git-diff---check.log
+一般新 suite：21 passed / 0 failed。Sanitizer 新 suite：20 passed / 0 failed；Record operator-new 注入為 NOT-RUN，不計通過。
+原三個 CLI plan-new 失敗案例於一般建置均 allocs 0 -> 0 / cleaned=1；ASan 三例為 NOT-RUN。
+修正後既有 IteratorTest 48 cases / 0 failed；舊 suite 未刪案例或改預算。
+官方 plain：expected=19，status=passed，runner returncode=0；build/public-tests/plain/runner-summary.txt。
+官方 sanitizer：expected=19，status=passed，runner returncode=0；build/public-tests/sanitizer/runner-summary.txt。
+第一次 make test（exit=2）不計通過：新終止 guard 曾遮蔽既有 COUNT summary error；已保留原 reducer error/failed flags 修正。另有 temp 目錄全域計數受到並行的針對性診斷干擾，最終全部循序重跑原案例，不改門檻。
+最後另修正 worker 建立先於初始 pread，讓啟動失敗不產生未保留的 raw I/O；修正後再次跑 dedicated suite、benchmark、完整一般與 sanitizer 驗收。
+原始失敗 log=/tmp/ra-make-test.log；修正後針對性 IteratorTest log=/tmp/ra-iterator-fix.log；最終完整一般 log=/tmp/ra-post-fix-make-test.log。
+
+9. ThreadSanitizer（與 ASan 分開建置）
+編譯旗標：-g -O1 -std=c++11 -fsanitize=thread -fno-omit-frame-pointer -pthread，加本機 SDK include 與 CS764_READ_AHEAD_TEST。
+針對性 10 個 case 全部 exit=0，無 TSan 報告；這是指定路徑的動態檢查，不等同所有排程均無 race 的證明。
+  barrier -> exit 0；/tmp/ra-tsan-barrier.log
+  early -> exit 0；/tmp/ra-tsan-early.log
+  short -> exit 0；/tmp/ra-tsan-short.log
+  eintr -> exit 0；/tmp/ra-tsan-eintr.log
+  io-error -> exit 0；/tmp/ra-tsan-io-error.log
+  late-error -> exit 0；/tmp/ra-tsan-late-error.log
+  start-fail -> exit 0；/tmp/ra-tsan-start-fail.log
+  init-fail -> exit 0；/tmp/ra-tsan-init-fail.log
+  isolation -> exit 0；/tmp/ra-tsan-isolation.log
+  run-tsv -> exit 0；/tmp/ra-tsan-run-tsv.log
+
+10. 修改檔案與保存狀態
+  Makefile
+  README.md
+  RunStore.cpp
+  RunStore.h
+  Sort.cpp
+  Sort.h
+  Test.cpp
+  bench/bench_adaptive.py
+  bench/bench_cache_runs.py
+  bench/bench_read_ahead.py
+  bench/collect_stats.py
+  bench/read-ahead/report.txt
+  bench/read-ahead/stats.csv
+  external_driver.cpp
+  tests/read_ahead_probe.h
+  tests/test_adaptive_sort.py
+  tests/test_cache_runs.py
+  tests/test_cli_plan_alloc.py
+  tests/test_count.py
+  tests/test_distinct.py
+  tests/test_external_sort.py
+  tests/test_filter.py
+  tests/test_inner_join.py
+  tests/test_outer_join.py
+  tests/test_read_ahead.py
+  tests/test_semi_anti_join.py
+  tests/test_set_operations.py
+  tools/run_public_tests.py
+官方套件與 SHA256SUMS 無任何 diff。SHA256SUMS 本身 SHA256：7bf40002f579cb519e2a028cc4b894aa5e4805a91676343a54086a2f1a48bfb9。
+一般與 sanitizer 官方 runner 都已驗證 package manifest。歷史 benchmark CSV 無 diff，新 benchmark 只寫 bench/read-ahead/stats.csv。
+未量測實體 I/O、硬體 cache 或速度，不提出相關效能宣稱。沒有啟用進階 forecasting、多 worker 或其他加分功能。
+到此停止，保留未 commit 工作區，等待獨立驗證。

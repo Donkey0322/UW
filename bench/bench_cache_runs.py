@@ -84,7 +84,7 @@ def compile_driver(directory, memory, page, cache):
     binary = os.path.join(directory, "external_driver")
     header = os.path.join(directory, "mem")
     write_header(header, memory, page, cache)
-    cmd = ["g++", "-I" + header, "-I" + SRC]
+    cmd = ["g++", "-pthread", "-I" + header, "-I" + SRC]
     if FLAGS:
         cmd.extend(FLAGS.split())
     else:

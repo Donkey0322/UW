@@ -1,12 +1,12 @@
 CPPOPT=-g -Og -D_DEBUG
 # -O2 -Os -Ofast
 # -fprofile-generate -fprofile-use
-CPPFLAGS=$(CPPOPT) -Wall -std=c++11 -pedantic -I.
+CPPFLAGS=$(CPPOPT) -Wall -std=c++11 -pedantic -pthread -I.
 # Sanitizer builds do not replace CPPFLAGS. -O1 is the usual setting for
 # ASan/UBSan, and -fno-sanitize-recover=undefined is required so UndefinedBehaviorSanitizer
 # exits non-zero. Apple's UBSan otherwise reports the error and returns 0.
 # LeakSanitizer is not enabled: on this platform AddressSanitizer rejects detect_leaks.
-SAN_FLAGS=-g -O1 -Wall -std=c++11 -pedantic -I. -fsanitize=address,undefined -fno-sanitize-recover=undefined -fno-omit-frame-pointer
+SAN_FLAGS=-g -O1 -Wall -std=c++11 -pedantic -pthread -I. -fsanitize=address,undefined -fno-sanitize-recover=undefined -fno-omit-frame-pointer
 # Probe by compiling a real "#include <cstdio>". printf octal \043 is '#',
 # which keeps make from turning the line into a backslash-hash comment.
 # The SDK -I fallback is added only when that probe fails and the header
@@ -29,7 +29,7 @@ SCRS=
 # headers and code sources
 HDRS=	defs.h Record.h MemHierarchy.h \
 		Iterator.h Scan.h Sort.h Write.h \
-		Witness.h InStream.h MergeJoin.h Aggregate.h Filter.h
+		Witness.h InStream.h MergeJoin.h Aggregate.h Filter.h RunStore.h
 SRCS=	defs.cpp Assert.cpp Record.cpp Test.cpp \
 		Iterator.cpp Scan.cpp Sort.cpp Write.cpp \
 		Witness.cpp InStream.cpp MergeJoin.cpp Aggregate.cpp \
@@ -69,7 +69,7 @@ QUERY_TEST_ARGS=--query-bin="$(CURDIR)/Query.exe" \
 .PHONY : test test-regression test-public test-public-sanitizer \
 	test-sanitizer test-sanitizer-regression clean queries \
 	query1 query2 query3 query4 query5 query6 test-queries \
-	test-adaptive test-cache-runs bench-adaptive bench-cache-runs
+	test-adaptive test-cache-runs test-read-ahead bench-adaptive bench-cache-runs bench-read-ahead
 
 # Official tests run from the vendored suite. Flags already include the SDK
 # probe above. Plain and sanitizer keep separate work directories.
@@ -137,6 +137,12 @@ test-adaptive : Test.exe
 	python3 tests/test_cli_plan_alloc.py --flags="$(CPPFLAGS)"
 	python3 tests/test_adaptive_sort.py --flags="$(CPPFLAGS)" --test="$(CURDIR)/Test.exe"
 
+test-read-ahead : Test.exe
+	python3 tests/test_read_ahead.py --flags="$(CPPFLAGS)" --test="$(CURDIR)/Test.exe"
+
+bench-read-ahead :
+	python3 bench/bench_read_ahead.py --flags="$(CPPFLAGS)"
+
 test-cache-runs : Test.exe
 	python3 tests/test_cache_runs.py --flags="$(CPPFLAGS)" --test="$(CURDIR)/Test.exe"
 
@@ -153,6 +159,7 @@ test-regression : Test.exe IteratorTest.exe Query.exe $(SPILL128) $(SPILL800)
 	python3 tests/test_in_memory_sort.py "$(CURDIR)/Test.exe" || status=$$?; \
 	python3 tests/test_adaptive_sort.py --flags="$(CPPFLAGS)" --test="$(CURDIR)/Test.exe" || status=$$?; \
 	python3 tests/test_cli_plan_alloc.py --flags="$(CPPFLAGS)" || status=$$?; \
+	python3 tests/test_read_ahead.py --flags="$(CPPFLAGS)" --test="$(CURDIR)/Test.exe" || status=$$?; \
 	python3 tests/test_cache_runs.py --flags="$(CPPFLAGS)" --test="$(CURDIR)/Test.exe" || status=$$?; \
 	python3 tests/test_tsv_sort.py "$(CURDIR)/Test.exe" || status=$$?; \
 	python3 tests/test_external_sort.py --flags="$(CPPFLAGS)" || status=$$?; \
@@ -221,6 +228,7 @@ test-sanitizer-regression :
 	python3 tests/test_in_memory_sort.py "$(CURDIR)/build/san/Test.exe" || status=$$?; \
 	python3 tests/test_adaptive_sort.py --flags="$(SAN_FLAGS)" --test="$(CURDIR)/build/san/Test.exe" || status=$$?; \
 	python3 tests/test_cli_plan_alloc.py --flags="$(SAN_FLAGS)" || status=$$?; \
+	python3 tests/test_read_ahead.py --flags="$(SAN_FLAGS)" --test="$(CURDIR)/build/san/Test.exe" || status=$$?; \
 	python3 tests/test_cache_runs.py --flags="$(SAN_FLAGS)" --test="$(CURDIR)/build/san/Test.exe" || status=$$?; \
 	python3 tests/test_tsv_sort.py "$(CURDIR)/build/san/Test.exe" || status=$$?; \
 	python3 tests/test_external_sort.py --flags="$(SAN_FLAGS)" || status=$$?; \

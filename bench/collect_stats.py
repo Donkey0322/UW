@@ -30,7 +30,7 @@ QUERY_SOURCES = [
 
 def cxx_flags(include):
     # The override header must precede the project -I so MEMORY_SIZE wins.
-    flags = ["g++", "-std=c++11", "-O1", "-Wall"]
+    flags = ["g++", "-pthread", "-std=c++11", "-O1", "-Wall"]
     if include:
         flags.append("-I" + include)
     flags.append("-I" + ROOT)

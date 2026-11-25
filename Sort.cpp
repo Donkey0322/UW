@@ -433,7 +433,7 @@ struct SortIterator::SortExternal
 SortPlan::SortPlan (Plan * const input)
 	: _input (input), _keys (), _outputKeys (), _mode (PLAIN), _counted (ALL_ROWS),
 	  _countFault (CountFaultNone), _legacy (true), _defect (SortOk),
-	  _adaptive (true), _cacheRuns (true),
+	  _adaptive (true), _cacheRuns (true), _readAhead (false),
 	  _finishedComparisons (0), _finishedFieldComparisons (0)
 {
 	TRACE (false);
@@ -444,7 +444,7 @@ SortPlan::SortPlan (Plan * const input, std::vector<int> const & keys,
 try
 	: _input (input), _keys (keys), _outputKeys (), _mode (mode), _counted (counted),
 	  _countFault (CountFaultNone), _legacy (false), _defect (SortOk),
-	  _adaptive (true), _cacheRuns (true),
+	  _adaptive (true), _cacheRuns (true), _readAhead (false),
 	  _finishedComparisons (0), _finishedFieldComparisons (0)
 {
 	TRACE (false);
@@ -525,6 +525,9 @@ SortIterator::SortIterator (SortPlan const * const plan) :
 	_batchAscending (0), _batchStrictDescending (0), _skippedMerges (0),
 	_adaptiveEnabled (plan != NULL && plan->_adaptive),
 	_cacheRunsEnabled (plan != NULL && plan->_cacheRuns),
+    _readAheadEnabled (plan != NULL && plan->_readAhead), _streamFailed (false),
+    _readAheadFallback (_readAheadEnabled ? "no-disk-run" : "disabled"),
+    _readAheadStats (),
 	_cacheSplitBatches (0), _cacheSubruns (0),
 	_cacheMinSubrunRows (~(uint64_t) 0), _cacheMaxSubrunRows (0),
 	_cacheWorksetBound (0), _cacheInterLevels (0),
@@ -614,6 +617,7 @@ SortIterator::~SortIterator ()
 		for (size_t i = 0;  i < _external->cursors.size ();  ++ i)
 			if (_external->cursors [i].reader != NULL)
 			{
+				_external->cursors [i].reader->stopReadAhead (_readAheadStats);
 				_finalReadBytes += _external->cursors [i].reader->bytesRead ();
 				_runDataRead += _external->cursors [i].reader->bytesRead ();
 				_bytesRead += _external->cursors [i].reader->bytesRead ();
@@ -800,6 +804,7 @@ Record * SortIterator::pullSorted (bool & charged)
 			_finalReadBytes += chosen.reader->bytesRead ();
 			_runDataRead += chosen.reader->bytesRead ();
 			_bytesRead += chosen.reader->bytesRead ();
+			chosen.reader->stopReadAhead (_readAheadStats);
 			delete chosen.reader;
 			chosen.reader = NULL;
 			releaseAccounted ((uint64_t) sizeof (RunReader) + (uint64_t) HDD_PAGE_SIZE);
@@ -1240,15 +1245,24 @@ Record * SortIterator::next ()
 	// Output allocations belong to this sort. A caller that set a scratch
 	// phase (a join reading its child) must not inherit the replacement row.
 	childAllocPhase (0);
-	if (_plan->_mode == DISTINCT)
-		return nextDistinct ();
-	if (_plan->_mode == COUNT)
-		return nextCount ();
-
-	bool charged = false;
-	Record * const row = pullSorted (charged);
-	(void) charged;
-	return row;
+    try
+    {
+        // Reducers retain their established terminal error and summary flags.
+        if (_plan->_mode == DISTINCT) return nextDistinct ();
+        if (_plan->_mode == COUNT) return nextCount ();
+        if (_streamFailed) throw PlanError ("sort stream failed");
+        bool charged = false;
+        return pullSorted (charged);
+    }
+    catch (...)
+    {
+        _streamFailed = true;
+        if (_external)
+            for (size_t i = 0; i < _external->cursors.size (); ++i)
+                if (_external->cursors[i].reader)
+                    _external->cursors[i].reader->stopReadAhead (_readAheadStats);
+        throw;
+    }
 } // SortIterator::next
 
 InputPeek SortIterator::peekNext (uint64_t const room)
@@ -1881,6 +1895,30 @@ void SortIterator::printStats () const
 				(unsigned long) _consumed,
 				(unsigned long) _output,
 				(unsigned long) _groupComparisons);
+    fprintf (stderr, "sort-stats-read-ahead ra_requested=%d ra_enabled=%d "
+        "ra_fallback=%s ra_workers_started=%llu ra_workers_ended=%llu "
+        "ra_max_alive=%llu ra_requests=%llu ra_reads=%llu ra_off_thread_reads=%llu "
+        "ra_used_blocks=%llu ra_used_bytes=%llu ra_waits=%llu ra_discarded_bytes=%llu "
+        "ra_raw_pread_bytes=%llu ra_block_bytes=%llu ra_control_bytes=%llu "
+        "ra_reader_buffer_bytes=%llu ra_controlled_alloc_bytes=%llu ra_peak_accounted=%llu\n",
+        _readAheadEnabled ? 1 : 0, _readAheadStats.starts ? 1 : 0,
+        _readAheadFallback,
+        (unsigned long long) _readAheadStats.starts,
+        (unsigned long long) _readAheadStats.ends,
+        (unsigned long long) _readAheadStats.maxAlive,
+        (unsigned long long) _readAheadStats.requests,
+        (unsigned long long) _readAheadStats.reads,
+        (unsigned long long) _readAheadStats.offThreadReads,
+        (unsigned long long) _readAheadStats.usedBlocks,
+        (unsigned long long) _readAheadStats.usedBytes,
+        (unsigned long long) _readAheadStats.waits,
+        (unsigned long long) _readAheadStats.discarded,
+        (unsigned long long) _readAheadStats.rawBytes,
+        (unsigned long long) _readAheadStats.blockBytes,
+        (unsigned long long) _readAheadStats.controlBytes,
+        (unsigned long long) HDD_PAGE_SIZE,
+        (unsigned long long) (_readAheadStats.starts ? sizeof (RunReader) + HDD_PAGE_SIZE : 0),
+        (unsigned long long) _peakAccounted);
 	fprintf (stderr, "sort-stats-fields field_comparisons=%lu\n",
 			(unsigned long) _fieldComparisons);
 	// batch_* counts sortRows ranges, not initial_disk_runs.
@@ -1996,7 +2034,7 @@ void SortIterator::printStats () const
 	fprintf (stderr,
 			"sort-stats-note accounted_bytes is the charged working set. "
 			"serialized run bytes are initial_disk_bytes and intermediate_*_bytes. "
-			"write_bytes and fwrite_bytes count fread/fwrite calls, including the "
+			"write_bytes and fwrite_bytes count program writes, including the "
 			"8-byte row-count rewrite in RunWriter::finish. serialized_run_bytes is the "
 			"run file size without that rewrite. Neither is a physical disk transfer "
 			"or Scan input I/O.\n");
@@ -2008,7 +2046,7 @@ void SortIterator::printStats () const
 			"sort-stats-external-note merge_rounds is a pass that merges two or more runs. "
 			"The final next() pass counts only when it merges. Zero runs means the input "
 			"stayed in memory. Run metadata is a disk manifest, not a resident list of every run. "
-			"write_bytes and read_bytes are fread and fwrite bytes, not physical disk transfers. "
+			"write_bytes counts program writes; read_bytes counts delivered run/manifest bytes, not physical disk transfers. "
 			"peak_accounted is this SortIterator's operator-new working set, including buffer "
 			"overlap while a container grows, and is not process RSS.\n");
 	fflush (stderr);
@@ -3835,6 +3873,9 @@ void SortIterator::streamRuns (TempSpace & temps, uint64_t const maxRecord)
 			_external->cursors.resize (runs.size ());
 			(void) cursorCharge;
 
+            size_t readAheadCandidate = 0;
+            for (size_t i = 1; i < runs.size (); ++i)
+                if (runs[i].rows > runs[readAheadCandidate].rows) readAheadCandidate = i;
 			for (size_t i = 0;  i < runs.size ();  ++ i)
 			{
 				requireCharge (readerCost (), kMergeProblem);
@@ -3849,6 +3890,14 @@ void SortIterator::streamRuns (TempSpace & temps, uint64_t const maxRecord)
 					releaseAccounted (readerCost ());
 					throw;
 				}
+                if (_readAheadEnabled && i == readAheadCandidate)
+                {
+                    _readAheadFallback = _external->cursors [i].reader->enableReadAhead ();
+#ifdef CS764_READ_AHEAD_TEST
+                    if (cs764_read_ahead_test_hooks && cs764_read_ahead_test_hooks->failAfterStart)
+                        throw PlanError ("read-ahead test init failure");
+#endif
+                }
 				_external->cursors [i].order = runs [i].order;
 				_external->cursors [i].row = _external->cursors [i].reader->next ();
 				if (_external->cursors [i].row != NULL)

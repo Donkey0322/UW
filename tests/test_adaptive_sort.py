@@ -89,7 +89,7 @@ def write_header(directory, memory, page):
 def compile_driver(directory, memory=None, page=None):
     os.makedirs(directory, exist_ok=True)
     binary = os.path.join(directory, "external_driver")
-    cmd = ["g++"]
+    cmd = ["g++", "-pthread"]
     if memory is not None:
         header = os.path.join(directory, "mem")
         write_header(header, memory, page)

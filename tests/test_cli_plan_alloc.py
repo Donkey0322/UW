@@ -48,7 +48,7 @@ def main():
             handle.write("k\nb\na\n")
 
         binary = os.path.join(work, "cli_plan_leak")
-        cmd = ["g++", "-I" + SRC]
+        cmd = ["g++", "-pthread", "-I" + SRC]
         if FLAGS:
             cmd.extend(FLAGS.split())
         else:

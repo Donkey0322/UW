@@ -185,8 +185,8 @@ def run_make(make_bin, work, engine, cxx, flags, prefixes):
         "ENGINE=" + engine,
         "CXX=" + cxx,
     ]
-    if flags:
-        command.append("ENGINE_FLAGS=" + flags)
+    command.append("ENGINE_FLAGS=" + (flags or "-std=c++11") + " -pthread")
+    command.append("ENGINE_LIBS=-pthread")
     if prefixes:
         command.append("TESTS=" + " ".join(prefixes))
     try:

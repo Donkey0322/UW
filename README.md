@@ -51,9 +51,11 @@ The paragraph above is the instructor's description of the starter code. The in-
 
 External sort, `DISTINCT`, `COUNT`, the eight merge joins, `UNION` / `INTERSECT` / `DIFFERENCE`, and the nine `Filter` operators are implemented. Their contracts are in the sections below. Query plans 1–6 are implemented in `queries/` and are not a claim that the whole rubric is finished.
 
+Adaptive batch sort and cache-sized in-memory subruns are implemented. Optional asynchronous read-ahead is implemented for one selected run in the final merge; it defaults off. Their scope and measurements are described below.
+
 Still open, and not treated as done:
 
-- Asynchronous read-ahead, cache-sized runs, offset-value coding, and `HashJoin` are not implemented.
+- Offset-value coding and `HashJoin` are not implemented.
 - `COUNT_DISTINCT` as one operator is not implemented. Query 6 uses two existing operators instead.
 - Queries 7 and 8 (two distinct counts, and the nested `NOT EXISTS`) are not implemented.
 - Official tests `t01`–`t19` cover the operators they name. Passing them does not mean the rubric is complete.
@@ -220,6 +222,144 @@ Whole-batch adaptive monotonic fast paths still bypass partitioning and keep the
 
 Subrun orderedness is checked only when compiled with `-DCS764_CACHE_VERIFY`. That observer uses a separate comparison counter and does not change sort results, memory accounting, or production comparison counts. Default builds leave `cache_verify_enabled=0` and `cache_verified_blocks=0`. `make test-cache-runs` rebuilds with alternate `CACHE_SIZE` values (override `-I` before the project root) and also builds one observer binary for the dedicated subrun check. `make bench-cache-runs` writes `bench/cache-runs/stats.csv` from the production (observer-off) build and records `cache_verify_enabled`. Acceptance is comparison-count equality and correctness, not wall-clock speedup. Plain measurement paths also track `Record::compareKeys` calls so unclassified compares cannot hide.
 
+## Asynchronous read-ahead (optional, default off)
+
+`SortPlan::setReadAheadEnabled(bool)` controls one plan. Each iterator copies
+that setting at construction. Enable it with either CLI:
+
+```sh
+./Test.exe --count 100000 --size 8 --read-ahead on --adaptive on --cache-runs on
+# external_driver is built by the Python test/benchmark helpers:
+external_driver sort-fixed input.txt output.txt 100000 8 read-ahead=on adaptive=on cache-runs=on
+make test-read-ahead
+make bench-read-ahead
+```
+
+Use `--read-ahead off` / `read-ahead=off` to disable it. Unknown values, missing
+values and duplicate tuning options fail. Test.cpp retains PlanOwner ownership
+while setting all three flags. The three existing CLI plan-allocation failure
+checks remain in the regression suite.
+
+Only the **final streaming external merge** can enable read-ahead. It selects
+the disk run with the largest row count, then checks that its remaining file
+size is at least two effective blocks. Each SortIterator starts at most one
+joinable POSIX worker. Other readers, intermediate merges and MergeJoin replay
+remain synchronous. When that selected run ends, remaining readers stay
+synchronous; there is no reassignment, multiple-worker scheduler or forecasting.
+In-memory sorts start no worker. Neither fan-in planning nor spills change.
+
+The worker executes offset-based `pread` into one lookahead block while the
+consumer decodes its active block. It builds no Record, compares no keys, touches
+no Witness or allocation-phase hook, and performs no controlled C++ heap
+allocation. A TLS marker lets the plain driver's replacement operator new abort
+before touching its single-threaded allocation registry if worker code ever
+allocates. Only the main thread materializes rows; every Record owns its data.
+The common readSome/readExact decoder handles lengths and payloads crossing
+blocks, NULL, short reads, EINTR and real EOF. fstat is an eligibility hint;
+actual reads still detect truncation, invalid fields and trailing bytes.
+
+The reader's existing `new char[HDD_PAGE_SIZE]` pays for the complete context
+and both blocks. Let P be that reader buffer budget, A = alignof(max_align_t),
+and S = sizeof(ReadAheadContext):
+
+```
+C = ceil(S / A) * A
+B = floor((P - C) / (2 * A)) * A   when P > C; otherwise B = 0
+[C bytes: live control object and alignment][B active][B lookahead][< 2*A slack]
+C + 2*B <= P
+```
+
+B is the **effective raw I/O block size**, not HDD_PAGE_SIZE. B < 128 falls back
+to the original synchronous reader. On this arm64 macOS build, A=8 and C=320
+(production), so page128 falls back, page800 uses B=240, page1024 B=352,
+page4096 B=1888, and the default page500000 B=249840. Test-only hooks add eight
+control bytes (C=328); tests compute their layout from the compiled types.
+`sizeof(RunReader)` is 56 before and after this change. Its actual controlled
+allocation remains 56+P bytes for both paths; synchronous readers gain no fixed
+heap cost. New iterator statistics occupy the iterator object, which has always
+been outside the working-set contract. Live asynchronous metadata is in P.
+
+Initialization first validates the unchanged version-1 run header. It owns a
+duplicated descriptor and closes FILE, detaching stdio's buffer, **before**
+placement-constructing the context in that buffer. It establishes ownership and starts the worker in its condition-variable wait,
+fills the initial active block on the main thread, then queues one lookahead
+request. A failed thread start performs no pread. Thread creation failure destroys the context and rebuilds
+the original buffered FILE at the logical read offset; a bad file, read error,
+or bad_alloc is not treated as fallback. pthread initialization errors propagate.
+
+A mutex and condition variable publish completed buffers and serialize ownership
+handoff. No active block is overwritten and consumers wait only at an exhausted
+block whose replacement is still pending. Worker errors retain errno and become
+PlanError on the main thread; exceptions never cross the thread entry point.
+Reader and sort failures are terminal, including repeated next(). Normal EOF,
+errors and early destruction stop new requests, wake the worker, join it, close
+its descriptor, then destroy synchronization objects and free the page. Sort
+cleanup deletes its temporary files after readers are gone. Destructors do not
+throw. Test barriers have an explicit stop callback and a ten-second timeout.
+
+The independent `sort-stats-read-ahead` line uses only `ra_*` fields:
+
+- requested/enabled and fallback (`disabled`, `no-disk-run`, `buffer-small`,
+  `short-file`, `thread-start`, or `none`);
+- workers_started/ended and max_alive; requests queued versus reads (actual
+  background syscall attempts, including short reads, EINTR and EOF), plus
+  off_thread_reads;
+- used_blocks/used_bytes delivered from worker-filled blocks, waits (block
+  handoffs that required waiting), and discarded_bytes fetched by the worker
+  but never delivered to the decoder;
+- raw_pread_bytes (initial main-thread fill plus background bytes), block_bytes,
+  control_bytes, reader_buffer_bytes (configured P per reader),
+  controlled_alloc_bytes (the enabled reader's full 56+P allocation, zero
+  when no asynchronous reader is enabled), and
+  peak_accounted (the whole sort ledger peak).
+
+Counters are saved after join and before context destruction. Existing
+read_bytes still counts bytes delivered to the run decoder plus the existing
+manifest reads; stdio read-ahead never counted its hidden buffer fills either.
+The new raw_pread_bytes is separate and is **not added** to read_bytes. Neither
+counter measures physical disk traffic, OS cache misses or device transfers.
+
+MEMORY_SIZE remains the controlled operator-new working set of one Sort, not
+RSS. It includes reader objects/pages and all controlled buffers/metadata. Native
+thread stacks, pthread/libc internal storage, allocator headers, OS page cache,
+and the already-excluded iterator object are outside that contract. No
+controlled buffer moves to malloc, and charges are released only after the
+allocation is gone. Plain tests measure independent C++ allocation peaks;
+ASan replaces that probe and explicitly reports it and operator-new injection
+as NOT-RUN, not passed. LeakSanitizer support is reported separately.
+
+`tests/test_read_ahead.py` compares full rows against independent Python oracles
+for on/off crossed with adaptive/cache settings, including stable equal keys,
+TSV/NULL/composite keys, long fields, DISTINCT and COUNT. It compares schedules
+and comparison counts, checks page128/page800 budgets, and requires real worker
+starts, off-thread reads, requests and consumed data. Its compiled-only probe
+blocks a worker read and demonstrates correct output using the same reader's
+still-active block before releasing the barrier. It checks repeated EOF/init,
+interleaved iterators, malformed runs, forced start/read/init/Record failures,
+and early deletion with pending I/O. Records, sort iterators, C++ allocations,
+descriptors, workers and temporary sort directories are checked before exit.
+The probe's two-field TSV run deliberately splits a four-byte length across a
+block and spans several blocks with a payload. Production benchmarks compile
+without CS764_READ_AHEAD_TEST and without the cache verification observer.
+
+The new benchmark writes only `bench/read-ahead/stats.csv`. Paired runs use the
+same input, seed, budget and other switches, covering memory-only, small-page
+fallback, an enabled single-round stream and enabled multiple rounds. It records
+logical counters, budgets and independent allocation tracking. Scheduling can
+change wait counts; no timing, speedup, physical I/O or hardware-cache claim is
+made. Acceptance results and platform limits are in
+`bench/read-ahead/report.txt`.
+
+All repository entry points and independent Python builders use `-pthread`.
+The official Makefile and SHA256SUMS remain unchanged. To build an external
+copy of the official package, supply both compilation and link flags (add the
+SDK C++ include path only if your compiler needs it):
+
+```sh
+make test ENGINE=/absolute/path/to/CS764-project \
+  ENGINE_FLAGS='-std=c++11 -pthread' ENGINE_LIBS='-pthread'
+```
+
 ## External merge
 
 Input that fits in the budget stays in memory and creates no run file, including a TSV table whose later rows are longer than the earlier ones. The next row's own size is what decides. Each spilled batch is a sorted run of the rows that filled it, under `/tmp/cs764-exsort-<pid>-XXXXXX/`, created with `mkdtemp` for that iterator only. The directory is removed on success, on an early `delete`, and when `init` or `next` throws. Cleanup reads that directory and unlinks the names it finds, then removes the directory. It does not keep a list of deleted runs, and it does not touch any other directory.
@@ -232,7 +372,7 @@ Runs are contiguous slices of the input, in input order. The in-memory sort is s
 
 The run file starts with the magic `CS764RUN`, a version, the record kind, the fixed width, the column count, and the row count. Each fixed record is exactly its bytes. Each TSV column is a NULL tag or a length plus its bytes. A short read, a bad magic, or a trailing extra byte throws `truncated run` or `corrupt run`. A short fixed-length *input* file can still end early; a damaged run cannot.
 
-`write_bytes` and `read_bytes` count bytes passed to `fwrite` and `fread`. They are not physical disk transfers. There is no SSD tier and no asynchronous I/O.
+`write_bytes` counts bytes passed to `fwrite`; `read_bytes` counts bytes delivered by run/manifest readers. They are not physical disk transfers. There is no SSD tier. Optional asynchronous read-ahead is described above.
 
 ## Comparison statistics
 
@@ -539,10 +679,10 @@ python3 tests/test_graceful.py --flags="-g -Og -D_DEBUG -Wall -std=c++11 -pedant
 ## Known limitations
 
 - `MEMORY_SIZE` bounds one sort's accounted working memory. It does not bound allocator overhead, other operators, or the process RSS. TSV input that fits is sorted in memory. A source that cannot report the next row's size still spills a non-empty batch before reading another row.
-- Run read and write byte counts are `fread` and `fwrite` totals, not physical disk transfers.
-- Read-ahead, cache-sized runs, and offset-value coding are not implemented. The spill and merge steps below are discrete: I/O is not a continuous function of N.
+- Run byte counts describe delivered reads and program writes, not physical disk transfers. Raw pread bytes are reported separately.
+- Offset-value coding and advanced forecasting are not implemented. Optional read-ahead covers one final-merge run; intermediate merges and Join replay stay synchronous. The logical spill and merge counts are discrete, not a continuous function of N.
 - The witness fingerprint can collide. It is not a proof that two multisets are equal. The multiset sum is commutative, so an off-by-one in one row can cancel an opposite off-by-one in another. COUNT output is folded with a multiply-xor so that pair does not compare equal. A collision can still happen. The expected DISTINCT summary also treats two adjacent rows with the same fingerprint as one unique row, so a collision fails a correct result instead of accepting a wrong one. The Python oracle compares the full rows.
-- `COUNT_DISTINCT` throws `PlanError`. It does not produce an empty result. Query 6 does not use that mode. `UNION`, `INTERSECT`, and `DIFFERENCE` are implemented on TSV. A fixed-length record still throws `MergeJoin supports TSV records only`. `DISTINCT` on a key list that does not cover every column also throws, rather than deduplicating on the named columns only. `COUNT` with an empty key list throws as well. `INNER`, the three outer joins, `LEFT_SEMI`, `RIGHT_SEMI`, `LEFT_ANTI`, `RIGHT_ANTI`, the three set operations, `Filter`, and query plans 1–6 are implemented. Queries 7 and 8 and `HashJoin` are not. The spill and merge steps above are implemented; read-ahead, cache-sized runs, and offset-value coding are not. A `Filter` or `MergeJoin` that can see the next output size reports that row. A source that still returns `Unknown` is spilled as a whole batch. Passing official `t01`–`t19` does not mean the rubric is complete.
+- `COUNT_DISTINCT` throws `PlanError`. It does not produce an empty result. Query 6 does not use that mode. `UNION`, `INTERSECT`, and `DIFFERENCE` are implemented on TSV. A fixed-length record still throws `MergeJoin supports TSV records only`. `DISTINCT` on a key list that does not cover every column also throws, rather than deduplicating on the named columns only. `COUNT` with an empty key list throws as well. `INNER`, the three outer joins, `LEFT_SEMI`, `RIGHT_SEMI`, `LEFT_ANTI`, `RIGHT_ANTI`, the three set operations, `Filter`, and query plans 1–6 are implemented. Queries 7 and 8 and `HashJoin` are not. The spill and merge steps, cache-sized subruns, and optional single-run read-ahead are implemented; offset-value coding is not. A `Filter` or `MergeJoin` that can see the next output size reports that row. A source that still returns `Unknown` is spilled as a whole batch. Passing official `t01`–`t19` does not mean the rubric is complete.
 - The join witness adds 64-bit products of row hashes. Different pairings can collide, and a wrapped sum can overflow without being detected as a collision. It is not a proof of the cartesian product. The Python oracle compares the full rows.
 - DISTINCT removes duplicates while producing the final ordered output. COUNT aggregates on that same final stream. Intermediate runs still contain the original rows, so a run can be larger than the distinct or grouped result. The final pass keeps the open group's key charged in the sort's ledger.
 - Fixed-length records are still one byte string compared with `memcmp`. TSV keys are the selected columns, NULL first, then raw string order.

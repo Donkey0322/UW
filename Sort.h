@@ -3,6 +3,7 @@
 #include <vector>
 
 #include "Aggregate.h"
+#include "RunStore.h"
 #include "PlanTypes.h"
 #include "Witness.h"
 
@@ -52,6 +53,8 @@ public:
 	// original bottom-up sort; only the order of independent merges changes.
 	void setCacheRunsEnabled (bool const enabled) { _cacheRuns = enabled; }
 	bool cacheRunsEnabled () const { return _cacheRuns; }
+    void setReadAheadEnabled (bool enabled) { _readAhead = enabled; }
+    bool readAheadEnabled () const { return _readAhead; }
 
 	bool checksSortedOutput () const { return true; }
 	// COUNT reports positions in the aggregate row, not the input columns.
@@ -75,6 +78,7 @@ private:
 	SortDefect _defect;
 	bool _adaptive;
 	bool _cacheRuns;
+    bool _readAhead;
 	mutable uint64_t _finishedComparisons;
 	mutable uint64_t _finishedFieldComparisons;
 }; // class SortPlan
@@ -304,6 +308,9 @@ private:
 	uint64_t _skippedMerges;
 	bool _adaptiveEnabled;
 	bool _cacheRunsEnabled;
+    bool _readAheadEnabled, _streamFailed;
+    char const * _readAheadFallback;
+    ReadAheadStats _readAheadStats;
 	uint64_t _cacheSplitBatches;
 	uint64_t _cacheSubruns;
 	uint64_t _cacheMinSubrunRows;

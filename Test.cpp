@@ -182,6 +182,8 @@ static void usage (FILE * const out)
 			"  --adaptive on|off\n"
 			"                Per-sort batch adaptive merge. Default: on.\n"
 			"                off uses the original bottom-up merge sort.\n"
+			"  --read-ahead on|off\n"
+            "                One final disk run; default off.\n"
 			"  --cache-runs on|off\n"
 			"                Per-sort cache-sized in-memory subruns. Default: on.\n"
 			"                Same merge tree; only independent merge order changes.\n"
@@ -313,6 +315,8 @@ int main (int argc, char * argv [])
 	bool sizeSet = false;
 	bool adaptive = true;
 	bool cacheRuns = true;
+    bool readAhead = false;
+    bool seenAdaptive = false, seenCache = false, seenReadAhead = false;
 
 	for (int i = 1;  i < argc;  ++ i)
 	{
@@ -394,7 +398,9 @@ int main (int argc, char * argv [])
 		taken = takeOption (arg, "--adaptive", argc, argv, i, value);
 		if (taken != 0)
 		{
-			if (taken < 0)
+			if (seenAdaptive) return fail ("duplicate --adaptive");
+            seenAdaptive = true;
+            if (taken < 0)
 				return fail ("--adaptive requires on or off");
 			if (strcmp (value, "on") == 0)
 				adaptive = true;
@@ -408,7 +414,9 @@ int main (int argc, char * argv [])
 		taken = takeOption (arg, "--cache-runs", argc, argv, i, value);
 		if (taken != 0)
 		{
-			if (taken < 0)
+			if (seenCache) return fail ("duplicate --cache-runs");
+            seenCache = true;
+            if (taken < 0)
 				return fail ("--cache-runs requires on or off");
 			if (strcmp (value, "on") == 0)
 				cacheRuns = true;
@@ -418,6 +426,18 @@ int main (int argc, char * argv [])
 				return fail ("--cache-runs must be on or off");
 			continue;
 		}
+
+        taken = takeOption (arg, "--read-ahead", argc, argv, i, value);
+        if (taken != 0)
+        {
+            if (seenReadAhead) return fail ("duplicate --read-ahead");
+            seenReadAhead = true;
+            if (taken < 0) return fail ("--read-ahead requires on or off");
+            if (strcmp (value, "on") == 0) readAhead = true;
+            else if (strcmp (value, "off") == 0) readAhead = false;
+            else return fail ("--read-ahead must be on or off");
+            continue;
+        }
 
 		if (arg [0] == '-')
 		{
@@ -512,6 +532,7 @@ int main (int argc, char * argv [])
 			SortPlan * const sortPlan = static_cast <SortPlan *> (sorting.get ());
 			sortPlan->setAdaptiveEnabled (adaptive);
 			sortPlan->setCacheRunsEnabled (cacheRuns);
+            sortPlan->setReadAheadEnabled (readAhead);
 			PlanOwner witnessed (adoptWitness (sorting));
 			plan = adoptWrite (witnessed, outputPath);
 		}
@@ -523,6 +544,7 @@ int main (int argc, char * argv [])
 			SortPlan * const sortPlan = static_cast <SortPlan *> (sorting.get ());
 			sortPlan->setAdaptiveEnabled (adaptive);
 			sortPlan->setCacheRunsEnabled (cacheRuns);
+            sortPlan->setReadAheadEnabled (readAhead);
 			plan = adoptWrite (sorting, outputPath);
 		}
 		it = plan->init ();
