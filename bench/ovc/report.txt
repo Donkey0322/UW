@@ -1,0 +1,118 @@
+Offset-value coding 實作與驗收報告
+日期：2026-11-25（America/Chicago）
+
+1. 基底／分支／範圍
+基底：fdbd83ef926cdf29ae4adbe47effeb25297a412b；接手時為乾淨 main，與預期相符。
+分支：feature/offset-value-coding；未發現適用 AGENTS.md。未 commit、push、merge、reset 或 stash。
+僅最後串流合併。預設 off；記憶體內、初始 run generation、中間合併、reducers、其他運算子與 run 格式不變。
+
+2. Code／tree invariant
+新增 Ovc.h 的獨立 loser tree，原 winner tournament 保留，不套用錯誤的 loser invariant。
+code = 64-bit field slot + 64-bit byte offset + 16-bit value + complete-equality state。空葉 index=-1。
+節點 loser code 相對於其 local winner；沿舊 global winner 路徑的所有 code 共用該 winner 為 reference。
+successor 與仍存活的 predecessor 比較建立 carry；各層保留勝者的舊 code 供下一層共用 reference，並更新新 loser 相對新 local winner 的 code。
+offset／value 不同可直接決定；相同 partial code 跳過已知相等 symbol 從下一座標延伸；完整相等另有狀態。
+只保留葉 index 和 scalar code，不保留已輸出／已釋放 Record*；穩定 tie-break 是既有 run order／leaf index，不放入字串 key。
+Virtual key 不複製整條 key，也不掃過已知 prefix 來尋找 continuation：直接按 key-slot/byte 尋址。
+TSV NULL=[0]；非 NULL=[1, unsigned-byte+1...,0]；固定 bytes=[unsigned-byte+1...,0]。維持 NULL、prefix、unsigned binary 與指定欄位順序。
+直接 Record 測試涵蓋空字串、embedded NUL、0xff、非自然 keys {2,0}，以及 70000 byte offset。TSV parser 的空欄位拒絕規則維持不變。
+參考及完整推導：README 的 Offset-value coding 章節；EDBT 2023 section 3 與 arXiv:2209.08420 sections 3.2–3.4。
+
+3. 記憶體與 fallback
+受控 state = sizeof(OvcTree) + power-of-two(fan-in)*sizeof(Node)。本機 object=48 bytes、node=32 bytes；16 slots 為 560 bytes。
+object 與精確 new[] array 皆先記帳，沒有 vector 擴容、完整 normalized key 副本或 O(N) code array。
+Cursor、Record、SortExternal 的固定成本未增加。新的設定／歷史 counters 在既有排除的 iterator object；所有 live node/code 在已記帳 state。
+view object 計入 tree；固定 native stack locals 不屬於 controlled operator-new 契約。pthread/libc、native stack、allocator headers、RSS／OS cache 沿用既有限制。
+保留 replacement/reducer reserve；COUNT 額外檢查既有 key/output projection 上界。重複 grouping 欄位無法以單份 raw row 約束複製 heap，故 projection-reserve fallback。
+其他理由：disabled、in-memory、single-source、budget、representation。I/O、corruption、bad_alloc 均不吞成成功 fallback。
+OVC off 保留原配置重疊；on 才先釋放已無用途的 manifest window。未降低 fan-in、增加初始 spill 或中間重寫。
+4096/page128、4096/page800、65536/page4096 均檢查帳本及一般建置獨立配置峰值 <= budget。
+
+4. 正確性、啟用、清理
+小型 differential：3 sources 的四符號 sorted-pair 10^3 組合全列舉；另測 2、5 sources。逐筆比較 row identity，能檢出穩定順序錯誤。
+offset-only、value-only、collision continuation、完整相等、空葉／提早及接連耗盡／剩單一來源均有非零觀察 counter。
+正式 8000 筆 external 測資交叉 adaptive × cache × read-ahead × OVC 16 組，完整列符合獨立 oracle。
+該矩陣所有 OVC=on 皆 enabled=1；所有 read-ahead=on 皆 ra_enabled=1，其他兩個開關任意。
+固定長度、TSV、NULL、prefix、複合／非自然 key、多欄 payload、長 prefix、重複、反向、已排序、亂序，以及 PLAIN／DISTINCT／COUNT 均有完整列 oracle。
+PLAIN／DISTINCT／COUNT Witness 另外以 8000 筆驗證，三者實際 OVC enabled=1、verified=1；固定 input 的 COUNT 另有專用 probe。
+正常 EOF 時 iterator 尚存活即要求 worker=0。early delete、重複 EOF/init、兩個 iterator 交錯與 flag snapshot 皆通過。
+確定性失敗：OVC object new、node array new、真實 local node/code 已安裝後的 partial build、輸出後 replay、successor object/payload、背景 run read error。
+state allocation scan 6 個失敗點後成功；post-init scan 4 個失敗點後成功（含 Witness clone），每次在 process exit 前檢查 Record、SortIterator、未配對配置、worker、descriptor、temp dirs 回到起點。
+失敗 Witness 不得 verified，後續 next() 保持拋錯。read-ahead worker 未新增 key 比較、C++ heap 配置或 phase hook；RunStore 無 diff。
+
+5. 比較分類與量測
+comparisonCount = legacy compareRows comparisons + OVC initial/successor/continuation/code-only；全部有效候選 tuple 都計數，空葉及穩定 tie-break 不計一般 key 比較。
+實際 fixed PLAIN compareKeys 呼叫保持觀測：key_compares + ovc_comparisons = run + merge + verify。沒有刪除舊檢查或偽造呼叫。
+ovc_symbols 計兩邊所有 virtual symbols（含 tag/end）；ovc_key_bytes 計 payload-byte loads。包含 initialization、successor 與 continuation；無 key-copy/轉換掃描隱藏成本。
+production off／budget fallback 的 memcmp/string::compare bytes 為未知，work_measured=0，不能解讀為真的零成本。
+保守 full-scan control 用相同 loser tree／sources／key core，每個 replay 比較從 0 開始，且不做自己不需要的 successor code 建立；OVC 獨自負擔該額外比較及 symbol work。
+兩個長 prefix workload 的 30% 門檻不變；不是牆鐘、硬體 cache、實體 I/O 或所有資料速度保證。
+
+6. Benchmark 結果（完整數據在 stats.csv）
+configuration | shape | n | seed | enabled/fallback | rounds | metadata | ledger/independent peak | budget
+memory | short | 32 | 42 | 0/in-memory | 0 | 0 | 2304/2304 | 65536
+metadata-fallback | short | 2000 | 42 | 0/budget | 1 | 0 | 65368/65368 | 65536
+small | short | 80 | 42 | 1/none | 1 | 176 | 4048/4048 | 4096
+small-active | short | 300 | 42 | 1/none | 1 | 560 | 4080/4080 | 4096
+small-fallback | short | 57 | 42 | 0/budget | 1 | 0 | 4048/4048 | 4096
+external | long-tail | 8000 | 7 | 1/none | 2 | 560 | 65528/65528 | 65536
+external | long-tail | 8000 | 42 | 1/none | 2 | 560 | 65528/65528 | 65536
+external | long-groups | 8000 | 7 | 1/none | 2 | 560 | 65528/65528 | 65536
+external | long-groups | 8000 | 42 | 1/none | 2 | 560 | 65528/65528 | 65536
+external | equal | 8000 | 7 | 1/none | 2 | 560 | 65528/65528 | 65536
+external | equal | 8000 | 42 | 1/none | 2 | 560 | 65528/65528 | 65536
+external | short | 8000 | 7 | 1/none | 2 | 560 | 65520/65520 | 65536
+external | short | 8000 | 42 | 1/none | 2 | 560 | 65520/65520 | 65536
+
+受控 symbol work（OVC 含所有 code 建立成本；full-scan 不付額外 successor 建立）:
+shape | seed | OVC symbols | full-scan symbols | ratio | reduction
+long-tail | 7 | 4093718 | 13939056 | 0.293687 | 70.63%
+long-tail | 42 | 4093718 | 13939198 | 0.293684 | 70.63%
+long-groups | 7 | 4067710 | 13561082 | 0.299955 | 70.00%
+long-groups | 42 | 4067710 | 13590546 | 0.299304 | 70.07%
+equal | 7 | 4111486 | 3552254 | 1.157430 | -15.74%
+equal | 42 | 4111486 | 3552254 | 1.157430 | -15.74%
+short | 7 | 41344 | 133324 | 0.310102 | 68.99%
+short | 42 | 41358 | 133434 | 0.309951 | 69.00%
+
+相等鍵可能增加 symbol work；短均勻隨機 ASCII key 也完整列出，未僅挑選有利測資。
+每組都保存 base commit／dirty、所有旗標、budget/page/shape/seed、run/fan/round/rewrites、tuple/code/bytes、oracle 與獨立配置追蹤。
+
+7. 實際執行狀態
+make test-ovc -> exit 0；/tmp/ovc-final-make-test-ovc.log
+make test-read-ahead -> exit 0；/tmp/ovc-make-test-read-ahead.log
+make test-cache-runs -> exit 0；/tmp/ovc-make-test-cache-runs.log
+make test-adaptive -> exit 0；/tmp/ovc-make-test-adaptive.log
+make bench-ovc -> exit 0；/tmp/ovc-final-make-bench-ovc.log
+make test -> exit 0；/tmp/ovc-make-test.log
+make test-sanitizer -> exit 0；/tmp/ovc-make-test-sanitizer.log
+git diff --check -> exit 0；/tmp/ovc-final-git-diff---check.log
+graceful final -> exit 0；/tmp/ovc-graceful-final.log
+ASan-OVC final -> exit 0；/tmp/ovc-ASan-OVC-final.log
+make -j4 Test.exe IteratorTest.exe -> exit 0；/tmp/ovc-final-build.log
+official plain: 19/19，returncode=0；build/public-tests/plain/runner-summary.txt
+official sanitizer: 19/19，returncode=0；build/public-tests/sanitizer/runner-summary.txt
+
+最後一般 OVC suite：24 passed / 0 failed；ASan OVC：20 passed / 0 failed，4 個 operator-new 注入／scan NOT-RUN。
+ASan replacement-new 的四個 OVC 注入／scan 與獨立配置追蹤明列 NOT-RUN，不計通過。其他資源／語意檢查仍執行。
+本機 LeakSanitizer 不支援，未當作洩漏偵測通過。本階段未另執行 TSan，不宣稱窮盡所有排程。
+初始一次新 suite 因把空字串放進 TSV 而失敗；parser 保留原拒絕規則，改由直接 Record 覆蓋空字串，未降低效益或記憶體門檻。
+後續加強 full-scan control、COUNT projection reserve 與 partial-build failure hook 後，又以最後的 dedicated／ASan OVC suite 覆驗。
+
+8. 修改檔案
+  Makefile
+  Ovc.h
+  README.md
+  Sort.cpp
+  Sort.h
+  Test.cpp
+  bench/bench_ovc.py
+  bench/ovc/report.txt
+  bench/ovc/stats.csv
+  external_driver.cpp
+  tests/ovc_probe.h
+  tests/test_cache_runs.py
+  tests/test_offset_value_coding.py
+
+官方套件／SHA256SUMS 未改；既有 benchmark CSV 均保留，只有 bench/ovc 的新結果。
+未實作其他加分功能，未 commit、push 或 merge。停止，等待獨立驗證。

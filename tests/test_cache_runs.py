@@ -174,7 +174,7 @@ def require_classified_keys(info):
     run = int(info["run_comparisons"])
     merge = int(info["merge_comparisons"])
     verify = int(info.get("cache_verify_comparisons", "0"))
-    if key != run + merge + verify:
+    if key + int(info.get("ovc_comparisons", "0")) != run + merge + verify:
         raise AssertionError(
             "unclassified key compares: key=%d run=%d merge=%d verify=%d" % (
                 key, run, merge, verify))

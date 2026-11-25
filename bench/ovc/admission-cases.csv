@@ -1,0 +1,13 @@
+case,read_ahead,ovc,rows,exit,enabled,fallback,runs,fan_in,fan_in_limit,rounds,peak,budget,alloc_tracked,alloc_peak,intermediate_out_rows,intermediate_out_bytes
+A,off,off,88,0,0,disabled,8,6,6,2,4040,4096,1,4040,21,1866
+A,off,on,88,0,1,none,8,6,6,2,4056,4096,1,4056,21,1866
+A,on,off,88,0,0,disabled,8,6,6,2,4040,4096,1,4040,21,1866
+A,on,on,88,0,1,none,8,6,6,2,4056,4096,1,4056,21,1866
+B,off,off,1451,0,0,disabled,13,14,13,1,65352,65536,1,65352,0,0
+B,off,on,1451,0,1,none,13,14,13,1,65352,65536,1,65352,0,0
+B,on,off,1451,0,0,disabled,13,14,13,1,65352,65536,1,65352,0,0
+B,on,on,1451,0,1,none,13,14,13,1,65352,65536,1,65352,0,0
+C,off,off,196,0,0,disabled,13,14,13,1,65288,65536,1,65288,0,0
+C,off,on,196,0,1,none,13,14,13,1,65288,65536,1,65288,0,0
+C,on,off,196,0,0,disabled,13,14,13,1,65288,65536,1,65288,0,0
+C,on,on,196,0,1,none,13,14,13,1,65288,65536,1,65288,0,0

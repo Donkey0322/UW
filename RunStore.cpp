@@ -642,7 +642,11 @@ Record * RunReader::nextBody ()
         uint32_t const length = readU32 ();
         if ((uint64_t) length > (uint64_t) MEMORY_SIZE) corrupt ();
         fields[c].null = false;
-        fields[c].text.resize (length);
+        // Match Scan's direct-length construction and Record's clone layout.
+        // resize() grows an empty SSO string geometrically (28 -> capacity 47
+        // on libc++), exceeding the run-generation maxRecord bound (31).
+        // The destination is empty, so this owns just one payload allocation.
+        std::string(length, '\0').swap(fields[c].text);
         if (length) readExact (&fields[c].text[0], length);
     }
     std::unique_ptr<Record> row (new Record (std::move (fields)));

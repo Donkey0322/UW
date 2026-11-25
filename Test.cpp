@@ -182,7 +182,8 @@ static void usage (FILE * const out)
 			"  --adaptive on|off\n"
 			"                Per-sort batch adaptive merge. Default: on.\n"
 			"                off uses the original bottom-up merge sort.\n"
-			"  --read-ahead on|off\n"
+			"  --ovc on|off  Final-merge offset-value coding; default off.\n"
+            "  --read-ahead on|off\n"
             "                One final disk run; default off.\n"
 			"  --cache-runs on|off\n"
 			"                Per-sort cache-sized in-memory subruns. Default: on.\n"
@@ -316,6 +317,7 @@ int main (int argc, char * argv [])
 	bool adaptive = true;
 	bool cacheRuns = true;
     bool readAhead = false;
+    bool ovc=false, seenOvc=false;
     bool seenAdaptive = false, seenCache = false, seenReadAhead = false;
 
 	for (int i = 1;  i < argc;  ++ i)
@@ -439,6 +441,18 @@ int main (int argc, char * argv [])
             continue;
         }
 
+        taken = takeOption(arg,"--ovc",argc,argv,i,value);
+        if (taken!=0)
+        {
+            if (seenOvc) return fail("duplicate --ovc");
+            seenOvc=true;
+            if (taken<0) return fail("--ovc requires on or off");
+            if (strcmp(value,"on")==0) ovc=true;
+            else if (strcmp(value,"off")==0) ovc=false;
+            else return fail("--ovc must be on or off");
+            continue;
+        }
+
 		if (arg [0] == '-')
 		{
 			fprintf (stderr, "error: unknown option %s\n", arg);
@@ -533,6 +547,7 @@ int main (int argc, char * argv [])
 			sortPlan->setAdaptiveEnabled (adaptive);
 			sortPlan->setCacheRunsEnabled (cacheRuns);
             sortPlan->setReadAheadEnabled (readAhead);
+            sortPlan->setOffsetValueCodingEnabled(ovc);
 			PlanOwner witnessed (adoptWitness (sorting));
 			plan = adoptWrite (witnessed, outputPath);
 		}
@@ -545,6 +560,7 @@ int main (int argc, char * argv [])
 			sortPlan->setAdaptiveEnabled (adaptive);
 			sortPlan->setCacheRunsEnabled (cacheRuns);
             sortPlan->setReadAheadEnabled (readAhead);
+            sortPlan->setOffsetValueCodingEnabled(ovc);
 			plan = adoptWrite (sorting, outputPath);
 		}
 		it = plan->init ();

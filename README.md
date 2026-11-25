@@ -55,7 +55,7 @@ Adaptive batch sort and cache-sized in-memory subruns are implemented. Optional 
 
 Still open, and not treated as done:
 
-- Offset-value coding and `HashJoin` are not implemented.
+- `HashJoin` is not implemented. Final-merge OVC is optional and defaults off.
 - `COUNT_DISTINCT` as one operator is not implemented. Query 6 uses two existing operators instead.
 - Queries 7 and 8 (two distinct counts, and the nested `NOT EXISTS`) are not implemented.
 - Official tests `t01`–`t19` cover the operators they name. Passing them does not mean the rubric is complete.
@@ -221,6 +221,172 @@ The full-range auxiliary array is still charged and allocated once. Cache window
 Whole-batch adaptive monotonic fast paths still bypass partitioning and keep the N-1 comparison counts. Cache merges remain run-generation comparisons, not external merge comparisons.
 
 Subrun orderedness is checked only when compiled with `-DCS764_CACHE_VERIFY`. That observer uses a separate comparison counter and does not change sort results, memory accounting, or production comparison counts. Default builds leave `cache_verify_enabled=0` and `cache_verified_blocks=0`. `make test-cache-runs` rebuilds with alternate `CACHE_SIZE` values (override `-I` before the project root) and also builds one observer binary for the dedicated subrun check. `make bench-cache-runs` writes `bench/cache-runs/stats.csv` from the production (observer-off) build and records `cache_verify_enabled`. Acceptance is comparison-count equality and correctness, not wall-clock speedup. Plain measurement paths also track `Record::compareKeys` calls so unclassified compares cannot hide.
+
+## Offset-value coding (OVC), final streaming merge only
+
+OVC defaults **off**. `SortPlan::setOffsetValueCodingEnabled(bool)` is per plan
+and copied at iterator construction. Enable with `Test.exe --ovc on` or the
+external driver token `ovc=on`; `off` disables it. These compose with adaptive,
+cache-runs and read-ahead. Duplicate, missing and unknown values fail before
+plan execution. Test.cpp keeps intermediate plans in PlanOwner.
+
+This implementation adds a separate bounded **loser tree**, not a renamed
+winner tournament. OVC does not change in-memory sorting, run generation,
+intermediate merges, reducers, other operators, or the version-1 run format.
+Witness still checks complete row data independently. It consumes no OVC codes.
+
+The design follows the common-reference rule and local-loser invariant in
+[Graefe/Do, EDBT 2023, section 3](https://openproceedings.org/2023/conf/edbt/3-paper-42.pdf)
+and the sorting background in
+[Do/Graefe, sections 3.2–3.4](https://arxiv.org/pdf/2209.08420).
+A code records the first difference from a preceding, smaller reference key.
+When two codes share a reference, the later offset sorts first; at the same
+offset, smaller values sort first. Matching codes require more key inspection.
+
+Here a code is `(field slot:uint64, byte:uint64, value:uint16, completeEqual)`.
+A valid leaf has a live row; exhausted leaves use index -1 and never undergo
+key comparison. `completeEqual` explicitly distinguishes proven full equality
+from a matching partial code. No pointer to an emitted/predecessor Record is
+stored. Stable tie-breaks use existing input run order, then leaf index, outside
+the string key; they do not alter DISTINCT/COUNT equality.
+
+At each internal node, the stored row index is the **loser**, and its code is
+relative to that node's local winner. On the global winner's path every stored
+loser is therefore coded relative to that global winner. Replacement first
+compares the same-run successor with the still-live old winner, creating a code
+relative to it. Replay compares this carry code with the stored code at each
+node, both relative to that old winner. Different offsets/values need no new
+key access. For equal partial codes the known matching symbol is skipped and
+comparison resumes at its next coordinate. The new loser is encoded relative
+to the new local winner; for a code-only decision its old code is already the
+correct loser code. The winning **old** code is carried to the next level, so
+the common reference remains the predecessor throughout replay. The old row
+is released only after replay; no lifetime extension or key copy is required.
+Initialization builds local winners bottom-up and records each match's loser
+and first-difference code using the full comparison core. It does not apply
+loser-tree update rules to the existing winner tournament.
+
+The virtual key view has no normalized-key allocation. Fixed records expose
+unsigned byte+1 symbols followed by 0. TSV fields expose NULL as `[0]`, and
+non-NULL as `[1, byte+1..., 0]`, in the supplied key-slot order (e.g. {2,0}).
+Thus NULL precedes every string, a string prefix precedes its extension,
+embedded NUL/high bytes keep unsigned byte order, and only equal whole fields
+advance to the next field. The tag/end alphabet prevents boundary ambiguity.
+Coordinates address the actual field and byte directly: skipping a known
+prefix does not scan that prefix again. Payload columns are not included.
+All coordinates are 64-bit, without packed shifts or 8/16-bit truncation.
+Direct Record tests include empty strings (the TSV parser still rejects empty
+cells), embedded NUL, high bytes, and differences past byte 65536.
+
+Admission uses the actual simultaneous lifetimes. Let M be the maximum raw
+record size and G the sum of `max(0, M-currentHeadBytes)` for disk heads.
+Resident rows are already fully charged, so they contribute no such growth.
+The additional reserve is G+M for PLAIN and G+3*M for DISTINCT: replacement
+needs old hold plus replacement (2*M), whereas retainHold needs output, old
+hold and new clone (3*M). These are separate instants, not an additive 5*M.
+COUNT retains its checked replacement/key/output projection reserve plus G.
+
+RunReader constructs each TSV string directly at its decoded length, matching
+Scan/clone allocation rather than growing an empty string with resize. On this
+libc++ a 28-byte string therefore retains capacity 31 instead of 47. The header,
+wire bytes, byte counters, and common synchronous/read-ahead decoder are
+unchanged. This makes the run-generation size bound safe for future decoded
+heads and replacement records; round-trip tests cover allocation boundaries,
+NULL masks, clone sizes, and cross-block payloads.
+
+Memory is O(fan-in): `sizeof(OvcTree) + powerOfTwo(fan-in)*sizeof(Node)` with
+one exact `new[]`, no vector growth or per-row metadata. On this arm64 build a
+node is 32 bytes and the tree is 48 bytes (16 slots = 560 controlled bytes).
+The virtual view object is included in OvcTree; fixed automatic position/code
+locals use the native call stack, outside the operator-new contract.
+All heap state is charged before either allocation; the current row handoff and
+reducer reserve must still fit. The old tournament stays allocated/charged as
+well. OVC off adds no Cursor/Record or SortExternal cost. Iterator settings,
+pointers and historical counters live in the already-excluded iterator object;
+all live OVC nodes/codes are in the charged heap state. No controlled metadata
+or buffers are moved to malloc. Async read-ahead keeps its original page budget.
+When OVC is requested the final manifest window is freed before arming the
+trees; production off retains its original allocation overlap. Fan-in planning,
+initial spill and intermediate rewrite choices are unchanged.
+
+Fallback reasons are `disabled`, `in-memory`, `single-source`, `budget`, and
+`representation` (checked size/reserve arithmetic), and `projection-reserve`
+(repeated COUNT grouping columns whose copied heap multiplicity is not bounded
+by one raw row; these keep the original sorter). Fixed-input COUNT also reserves
+its existing TSV key/output projection bound. A state allocation failure,
+I/O error or corruption is propagated, never converted to successful fallback.
+State/build/replay exceptions with read-ahead active join workers during the
+existing cleanup. Repeated next after failure remains failed. No OVC work runs
+on the read-ahead worker.
+
+`sort-stats-ovc` uses only `ovc_*` fields:
+
+- requested/enabled/fallback and full_scan_control describe the chosen path.
+- initial counts full key comparisons building nodes; successor counts the
+  additional predecessor/successor comparisons. Both count as merge tuples.
+- code_only counts comparisons decided without reading key symbols, including
+  proven equality; offset_decisions/value_decisions distinguish the two common
+  first-difference cases. continuation counts comparisons entering the key core.
+- symbols counts every virtual symbol loaded on both sides, including tags and
+  terminators; key_bytes counts each actual payload-byte load on both sides.
+  Building codes, successor comparisons and extending collisions all contribute.
+  No conversion scan or full normalized-key copy is omitted: there is none.
+- equalities counts full equality outcomes (including repeated code decisions).
+  empty counts matches involving exhausted/artificial leaves; these are not
+  tuple comparisons. fields examined still feeds fieldComparisonCount.
+- metadata_bytes/metadata_peak report the charged exact object plus array.
+  work_measured=1 only for the instrumented OVC/control path. Production off
+  and budget fallback use the existing compareKeys core; their byte work is
+  **unknown**, not a claim of zero actual work.
+- comparisons = initial + successor + continuation + code_only. tuple_total
+  retains the sort's total comparison count; legacy_comparisons counts the
+  existing compareRows path. tuple_total = legacy_comparisons + comparisons.
+
+The fixed PLAIN driver's actual `Record::compareKeys` observation now checks
+`key_compares + ovc_comparisons == run_comparisons + merge_comparisons + verify`.
+The legacy off equation remains its special case. No compareKeys calls are
+fabricated. Witness/reducer comparisons are outside the sort's tuple count.
+
+For a fair symbol-work control use `ovc=on ovc-control=on` in the external
+driver, or `setOffsetValueCodingFullScanControl(true)`. This uses the same
+loser tree, sources and key core,
+but forces every replay key comparison to start at coordinate zero. It omits
+the extra predecessor/successor comparison because it does not need a carry
+code: OVC alone pays that cost. Initialization comparisons are needed in both. It is a
+measurement control, distinct from production `ovc=off` (memcmp/string compare,
+whose internal byte inspections are not known). Source schedules and stable
+outputs are checked against production off as well. Full-scan control is not a
+new sort feature and is not the default OVC path.
+
+```sh
+make test-ovc
+make bench-ovc
+make test-read-ahead
+make test-cache-runs
+make test-adaptive
+make test
+make test-sanitizer
+git diff --check
+```
+
+All temporary-sort suites run sequentially. The new suite covers exhaustive
+small sorted-run combinations, full stable-row oracles, 16 switch combinations,
+small budgets, code/equality/exhaustion cases, and failures before state
+allocation, during build/replay, successor allocation and after output on run
+read errors. Ordinary builds scan successive allocation failures and check
+records, sort iterators, unpaired allocations, workers, descriptors and temporary
+directories before exit. ASan replacement-new probes explicitly report NOT-RUN;
+unsupported LSan is not a pass. Early deletion, repeated EOF/init and interleaved
+iterators are included. Existing suites and official files are retained.
+
+`bench/bench_ovc.py` writes only `bench/ovc/stats.csv`; it records base/dirty,
+all settings, oracle, tuple/code/symbol work, sources, rewrites and both ledger
+and independent allocation peaks. Two controlled long-prefix distributions
+must save at least 30% of symbols **including** code building. Equal keys and
+uniform short random ASCII keys are reported too, with multiple seeds.
+That threshold is a workload-specific byte-work result, not a speed guarantee.
+No wall-clock correctness criterion, hardware-cache or physical-I/O claim is
+made. Final results and limitations are in `bench/ovc/report.txt`.
 
 ## Asynchronous read-ahead (optional, default off)
 
@@ -680,9 +846,9 @@ python3 tests/test_graceful.py --flags="-g -Og -D_DEBUG -Wall -std=c++11 -pedant
 
 - `MEMORY_SIZE` bounds one sort's accounted working memory. It does not bound allocator overhead, other operators, or the process RSS. TSV input that fits is sorted in memory. A source that cannot report the next row's size still spills a non-empty batch before reading another row.
 - Run byte counts describe delivered reads and program writes, not physical disk transfers. Raw pread bytes are reported separately.
-- Offset-value coding and advanced forecasting are not implemented. Optional read-ahead covers one final-merge run; intermediate merges and Join replay stay synchronous. The logical spill and merge counts are discrete, not a continuous function of N.
+- Advanced forecasting is not implemented; OVC is limited to the final merge. Optional read-ahead covers one final-merge run; intermediate merges and Join replay stay synchronous. The logical spill and merge counts are discrete, not a continuous function of N.
 - The witness fingerprint can collide. It is not a proof that two multisets are equal. The multiset sum is commutative, so an off-by-one in one row can cancel an opposite off-by-one in another. COUNT output is folded with a multiply-xor so that pair does not compare equal. A collision can still happen. The expected DISTINCT summary also treats two adjacent rows with the same fingerprint as one unique row, so a collision fails a correct result instead of accepting a wrong one. The Python oracle compares the full rows.
-- `COUNT_DISTINCT` throws `PlanError`. It does not produce an empty result. Query 6 does not use that mode. `UNION`, `INTERSECT`, and `DIFFERENCE` are implemented on TSV. A fixed-length record still throws `MergeJoin supports TSV records only`. `DISTINCT` on a key list that does not cover every column also throws, rather than deduplicating on the named columns only. `COUNT` with an empty key list throws as well. `INNER`, the three outer joins, `LEFT_SEMI`, `RIGHT_SEMI`, `LEFT_ANTI`, `RIGHT_ANTI`, the three set operations, `Filter`, and query plans 1–6 are implemented. Queries 7 and 8 and `HashJoin` are not. The spill and merge steps, cache-sized subruns, and optional single-run read-ahead are implemented; offset-value coding is not. A `Filter` or `MergeJoin` that can see the next output size reports that row. A source that still returns `Unknown` is spilled as a whole batch. Passing official `t01`–`t19` does not mean the rubric is complete.
+- `COUNT_DISTINCT` throws `PlanError`. It does not produce an empty result. Query 6 does not use that mode. `UNION`, `INTERSECT`, and `DIFFERENCE` are implemented on TSV. A fixed-length record still throws `MergeJoin supports TSV records only`. `DISTINCT` on a key list that does not cover every column also throws, rather than deduplicating on the named columns only. `COUNT` with an empty key list throws as well. `INNER`, the three outer joins, `LEFT_SEMI`, `RIGHT_SEMI`, `LEFT_ANTI`, `RIGHT_ANTI`, the three set operations, `Filter`, and query plans 1–6 are implemented. Queries 7 and 8 and `HashJoin` are not. The spill and merge steps, cache-sized subruns, and optional single-run read-ahead and final-merge OVC are implemented. A `Filter` or `MergeJoin` that can see the next output size reports that row. A source that still returns `Unknown` is spilled as a whole batch. Passing official `t01`–`t19` does not mean the rubric is complete.
 - The join witness adds 64-bit products of row hashes. Different pairings can collide, and a wrapped sum can overflow without being detected as a collision. It is not a proof of the cartesian product. The Python oracle compares the full rows.
 - DISTINCT removes duplicates while producing the final ordered output. COUNT aggregates on that same final stream. Intermediate runs still contain the original rows, so a run can be larger than the distinct or grouped result. The final pass keeps the open group's key charged in the sort's ledger.
 - Fixed-length records are still one byte string compared with `memcmp`. TSV keys are the selected columns, NULL first, then raw string order.

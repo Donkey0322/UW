@@ -12,6 +12,10 @@
 #include <MemHierarchy.h>
 #include "RunStore.h"
 
+#ifdef CS764_OVC_TEST
+void (*cs764_ovc_test_hook)(int) = NULL;
+#endif
+
 // Set by the allocation test before init(). The engine leaves it null.
 // Phase 1 is inside the child. Phase 0 is a peek returning: do not adopt.
 // A prefetch that peek retained still belongs to the child. Phase 2 is
@@ -433,7 +437,7 @@ struct SortIterator::SortExternal
 SortPlan::SortPlan (Plan * const input)
 	: _input (input), _keys (), _outputKeys (), _mode (PLAIN), _counted (ALL_ROWS),
 	  _countFault (CountFaultNone), _legacy (true), _defect (SortOk),
-	  _adaptive (true), _cacheRuns (true), _readAhead (false),
+	  _adaptive (true), _cacheRuns (true), _readAhead (false), _ovcEnabled (false), _ovcControl (false),
 	  _finishedComparisons (0), _finishedFieldComparisons (0)
 {
 	TRACE (false);
@@ -444,7 +448,7 @@ SortPlan::SortPlan (Plan * const input, std::vector<int> const & keys,
 try
 	: _input (input), _keys (keys), _outputKeys (), _mode (mode), _counted (counted),
 	  _countFault (CountFaultNone), _legacy (false), _defect (SortOk),
-	  _adaptive (true), _cacheRuns (true), _readAhead (false),
+	  _adaptive (true), _cacheRuns (true), _readAhead (false), _ovcEnabled (false), _ovcControl (false),
 	  _finishedComparisons (0), _finishedFieldComparisons (0)
 {
 	TRACE (false);
@@ -528,6 +532,9 @@ SortIterator::SortIterator (SortPlan const * const plan) :
     _readAheadEnabled (plan != NULL && plan->_readAhead), _streamFailed (false),
     _readAheadFallback (_readAheadEnabled ? "no-disk-run" : "disabled"),
     _readAheadStats (),
+    _ovcRequested (plan != NULL && plan->_ovcEnabled),
+    _ovcControl (plan != NULL && plan->_ovcControl), _ovc (NULL), _ovcStats (),
+    _ovcFallback (_ovcRequested ? "in-memory" : "disabled"), _ovcBytes (0),
 	_cacheSplitBatches (0), _cacheSubruns (0),
 	_cacheMinSubrunRows (~(uint64_t) 0), _cacheMaxSubrunRows (0),
 	_cacheWorksetBound (0), _cacheInterLevels (0),
@@ -583,6 +590,8 @@ SortIterator::SortIterator (SortPlan const * const plan) :
 			_rows [i] = NULL;
 		}
 		_rows.clear ();
+		delete _ovc;
+        _ovc = NULL;
 		delete _external;
 		_external = NULL;
 		for (size_t i = 0;  i < _residentHold.size ();  ++ i)
@@ -625,6 +634,8 @@ SortIterator::~SortIterator ()
 		if (_external->treeBytes != 0)
 			releaseAccounted (_external->treeBytes);
 	}
+    delete _ovc;
+    _ovc = NULL;
 	delete _external;
 	_external = NULL;
 	if (_hold != NULL)
@@ -728,10 +739,10 @@ Record * SortIterator::pullSorted (bool & charged)
 		return row;
 	}
 
-	if (_external->tree.winner () < 0)
+	if (streamWinner () < 0)
 		return NULL;
 
-	size_t const best = (size_t) _external->tree.winner ();
+	size_t const best = (size_t) streamWinner ();
 	auto const play = [&] (int const left, int const right) -> int
 	{
 		if (left < 0)
@@ -795,7 +806,7 @@ Record * SortIterator::pullSorted (bool & charged)
 		}
 		chosen.row = incoming;
 		chosen.rowBytes = bytes;
-		_external->tree.setLeaf (best, (int) best);
+		if (!_ovc) _external->tree.setLeaf (best, (int) best);
 	}
 	else
 	{
@@ -809,9 +820,32 @@ Record * SortIterator::pullSorted (bool & charged)
 			chosen.reader = NULL;
 			releaseAccounted ((uint64_t) sizeof (RunReader) + (uint64_t) HDD_PAGE_SIZE);
 		}
-		_external->tree.setLeaf (best, -1);
+		if (!_ovc) _external->tree.setLeaf (best, -1);
 	}
-	_external->tree.replay (best, play);
+    try
+    {
+        if (_ovc)
+        {
+            uint64_t c=_ovcStats.comparisons(), f=_ovcStats.fields;
+#ifdef CS764_OVC_TEST
+            if (cs764_ovc_test_hook) cs764_ovc_test_hook(3);
+#endif
+            try {
+            _ovc->replace((int)best,*out,
+                [&](int i) { return _external->cursors[(size_t)i].row; },
+                [&](int a,int b) {
+                    uint64_t x=_external->cursors[(size_t)a].order, y=_external->cursors[(size_t)b].order;
+                    return x!=y?x<y:a<b;
+                });
+            } catch (...) { syncOvcCounters(c,f); throw; }
+            syncOvcCounters(c,f);
+        }
+        else _external->tree.replay (best, play);
+    }
+    catch (...)
+    {
+        releaseAccounted(outBytes); delete out; throw;
+    }
 
 	releaseAccounted (outBytes);
 	// Count every ordered row, including one DISTINCT later drops.
@@ -1288,9 +1322,9 @@ InputPeek SortIterator::peekNext (uint64_t const room)
 			return InputPeek::unknown ();
 		return InputPeek::known ((uint64_t) _rows [_produced]->accountedBytes ());
 	}
-	if (_external->tree.winner () < 0)
+	if (streamWinner () < 0)
 		return InputPeek::eof ();
-	Cursor const & top = _external->cursors [(size_t) _external->tree.winner ()];
+	Cursor const & top = _external->cursors [(size_t) streamWinner ()];
 	if (_plan->_mode == DISTINCT  &&  top.row != NULL  &&  sameAsHold (* top.row))
 		return InputPeek::unknown ();
 	return InputPeek::known (top.rowBytes);
@@ -1895,6 +1929,22 @@ void SortIterator::printStats () const
 				(unsigned long) _consumed,
 				(unsigned long) _output,
 				(unsigned long) _groupComparisons);
+    fprintf(stderr,"sort-stats-ovc ovc_requested=%d ovc_enabled=%d ovc_fallback=%s "
+        "ovc_full_scan_control=%d ovc_code_only=%llu ovc_offset_decisions=%llu ovc_value_decisions=%llu "
+        "ovc_continuations=%llu ovc_initial=%llu ovc_successor=%llu ovc_comparisons=%llu "
+        "ovc_symbols=%llu ovc_key_bytes=%llu ovc_equalities=%llu ovc_empty=%llu "
+        "ovc_metadata_bytes=%llu ovc_metadata_peak=%llu ovc_work_measured=%d "
+        "ovc_tuple_total=%llu ovc_legacy_comparisons=%llu\n",
+        _ovcRequested?1:0,_ovcBytes?1:0,_ovcFallback,_ovcControl?1:0,
+        (unsigned long long)_ovcStats.codeOnly,(unsigned long long)_ovcStats.offsets,
+        (unsigned long long)_ovcStats.values,(unsigned long long)_ovcStats.continuation,
+        (unsigned long long)_ovcStats.initial,(unsigned long long)_ovcStats.successor,
+        (unsigned long long)_ovcStats.comparisons(),(unsigned long long)_ovcStats.symbols,
+        (unsigned long long)_ovcStats.bytes,(unsigned long long)_ovcStats.equalities,
+        (unsigned long long)_ovcStats.empty,(unsigned long long)_ovcBytes,
+        (unsigned long long)_ovcBytes,_ovcBytes?1:0,
+        (unsigned long long)_comparisons,
+        (unsigned long long)(_comparisons-_ovcStats.comparisons()));
     fprintf (stderr, "sort-stats-read-ahead ra_requested=%d ra_enabled=%d "
         "ra_fallback=%s ra_workers_started=%llu ra_workers_ended=%llu "
         "ra_max_alive=%llu ra_requests=%llu ra_reads=%llu ra_off_thread_reads=%llu "
@@ -3450,7 +3500,15 @@ void SortIterator::mergeGroup (DiskRun const * const group, size_t const count,
 	}
 } // SortIterator::mergeGroup
 
-void SortIterator::armTree ()
+int SortIterator::streamWinner () const
+{ return _ovc ? _ovc->winner() : _external->tree.winner(); }
+void SortIterator::syncOvcCounters (uint64_t c, uint64_t f)
+{
+    uint64_t d=_ovcStats.comparisons()-c;
+    _comparisons+=d; _mergeComparisons+=d; _fieldComparisons+=_ovcStats.fields-f;
+}
+
+void SortIterator::armTree (uint64_t maxRecord)
 {
 	if (_external == NULL)
 		return;
@@ -3483,6 +3541,83 @@ void SortIterator::armTree ()
 	}
 	for (size_t i = 0;  i < leaves;  ++ i)
 		_external->tree.setLeaf (i, _external->cursors [i].row == NULL ? -1 : (int) i);
+    if (_ovcRequested)
+    {
+        _ovcFallback = leaves<2 ? "single-source" : "budget";
+        uint64_t bytes=OvcTree::bytes((size_t)shape.base);
+        // Preserve all of the existing replacement/reducer reserve. The
+        // old tournament remains charged too; no fan-in or spill changes.
+        bool range=maxRecord<=(UINT64_MAX-64)/4;
+        uint64_t reserve=range?maxRecord:UINT64_MAX;
+        // Let A be charged cursor heads + resident rows + merge metadata.
+        // Replacement peaks at A + old hold + replacement = A + 2*M.
+        // retainHold peaks at A + output + old hold + new clone = A + 3*M.
+        // They are different instants: reserve max(2*M,3*M), not their sum.
+        if (range && _plan->_mode==DISTINCT) reserve=3*maxRecord;
+        if (range && _plan->_mode==COUNT)
+        {
+            reserve=3*maxRecord+64;
+            // Reuse the accepted projection bound as well: fixed input
+            // becomes TSV, whose key/output may exceed the raw row size.
+            bool unique=true;
+            for (size_t i=0;i<_plan->_keys.size();++i)
+                for (size_t j=0;j<i;++j)
+                    if (_plan->_keys[i]==_plan->_keys[j]) unique=false;
+            if (!unique) _ovcFallback="projection-reserve";
+            int kind=-1;
+            for (size_t i=0;i<leaves;++i)
+                if (_external->cursors[i].row) {kind=_external->cursors[i].row->isTsv()?1:0;break;}
+            uint64_t keyBytes=0,outputBytes=0;
+            upperCountSizes(_plan->_input->columnCount(),_plan->_keys.size(),maxRecord,kind,keyBytes,outputBytes);
+            if (keyBytes>UINT64_MAX-maxRecord || outputBytes>UINT64_MAX-maxRecord-keyBytes) range=false;
+            else if (maxRecord+keyBytes+outputBytes>reserve) reserve=maxRecord+keyBytes+outputBytes;
+            // Repeated projections can duplicate a heap string. Without a
+            // bound for that multiplicity, retain the original sorter.
+            if (!unique) range=false;
+        }
+        // First heads may contain NULLs/small fields. Every disk head can
+        // later grow to M independently; resident rows are already charged
+        // in full and must not be charged a second time here.
+        uint64_t growth=0;
+        for (size_t i=0;i<leaves;++i)
+        {
+            Cursor const & c=_external->cursors[i];
+            if (!c.resident && c.row && c.rowBytes<maxRecord)
+            {
+                uint64_t delta=maxRecord-c.rowBytes;
+                if (growth>UINT64_MAX-delta) range=false;
+                else growth+=delta;
+            }
+        }
+        if (growth>UINT64_MAX-reserve) range=false;
+        else reserve+=growth;
+        if (!range && strcmp(_ovcFallback,"projection-reserve")!=0) _ovcFallback="representation";
+        if (range && leaves>=2 && bytes <= UINT64_MAX-reserve && fitsAt(_accounted,bytes+reserve))
+        {
+            requireCharge(bytes,kMergeProblem);
+            try
+            {
+#ifdef CS764_OVC_TEST
+                if (cs764_ovc_test_hook) cs764_ovc_test_hook(1);
+#endif
+                _ovc=new OvcTree((size_t)shape.base,_plan->_legacy?NULL:&_plan->_keys,_ovcControl,_ovcStats);
+                _ovcBytes=bytes;
+                uint64_t c=_ovcStats.comparisons(), f=_ovcStats.fields;
+                try {
+                _ovc->build(leaves,
+                    [&](int i) { return _external->cursors[(size_t)i].row; },
+                    [&](int a,int b) {
+                        uint64_t x=_external->cursors[(size_t)a].order, y=_external->cursors[(size_t)b].order;
+                        return x!=y?x<y:a<b;
+                    });
+                } catch (...) { syncOvcCounters(c,f); throw; }
+                syncOvcCounters(c,f);
+                _ovcFallback="none";
+                return;
+            }
+            catch (...) { if (!_ovc) releaseAccounted(bytes); throw; }
+        }
+    }
 	_external->tree.rebuild ([&] (int const left, int const right) -> int
 	{
 		if (left < 0)
@@ -3934,8 +4069,9 @@ void SortIterator::streamRuns (TempSpace & temps, uint64_t const maxRecord)
 			_countingMerge = true;
 			++ _mergeRounds;
 		}
-		if ( ! _external->cursors.empty ())
-			armTree ();
+        // Preserve the accepted off-path allocation overlap exactly. OVC
+        // attempts may release the no-longer-needed manifest window first.
+        if (!_ovcRequested && !_external->cursors.empty()) armTree(maxRecord);
 		{
 			std::vector<DiskRun> trash;
 			runs.swap (trash);
@@ -3943,7 +4079,7 @@ void SortIterator::streamRuns (TempSpace & temps, uint64_t const maxRecord)
 		if (runCharge != 0)
 			releaseAccounted (runCharge);
 		runCharge = 0;
-		(void) maxRecord;
+        if (_ovcRequested && !_external->cursors.empty()) armTree(maxRecord);
 	}
 	catch (...)
 	{

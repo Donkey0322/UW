@@ -4,6 +4,7 @@
 
 #include "Aggregate.h"
 #include "RunStore.h"
+#include "Ovc.h"
 #include "PlanTypes.h"
 #include "Witness.h"
 
@@ -55,6 +56,9 @@ public:
 	bool cacheRunsEnabled () const { return _cacheRuns; }
     void setReadAheadEnabled (bool enabled) { _readAhead = enabled; }
     bool readAheadEnabled () const { return _readAhead; }
+    void setOffsetValueCodingEnabled (bool v) { _ovcEnabled=v; }
+    bool offsetValueCodingEnabled () const { return _ovcEnabled; }
+    void setOffsetValueCodingFullScanControl (bool v) { _ovcControl=v; }
 
 	bool checksSortedOutput () const { return true; }
 	// COUNT reports positions in the aggregate row, not the input columns.
@@ -79,6 +83,7 @@ private:
 	bool _adaptive;
 	bool _cacheRuns;
     bool _readAhead;
+    bool _ovcEnabled, _ovcControl;
 	mutable uint64_t _finishedComparisons;
 	mutable uint64_t _finishedFieldComparisons;
 }; // class SortPlan
@@ -256,7 +261,9 @@ private:
 	uint64_t cheapestReduceRows (TempSpace const & temps, uint64_t const excess,
 			uint64_t const groupCap, uint64_t & readBytes);
 	void mergeUntil (TempSpace & temps, uint64_t const maxRecord);
-	void armTree ();
+	void armTree (uint64_t maxRecord);
+    int streamWinner () const;
+    void syncOvcCounters (uint64_t comparisons, uint64_t fields);
 	void mergeGroup (DiskRun const * const group, size_t const count,
 			TempSpace & temps, DiskRun & produced);
 	void streamRuns (TempSpace & temps, uint64_t const maxRecord);
@@ -311,6 +318,14 @@ private:
     bool _readAheadEnabled, _streamFailed;
     char const * _readAheadFallback;
     ReadAheadStats _readAheadStats;
+    bool _ovcRequested, _ovcControl;
+    OvcTree * _ovc;
+    OvcStats _ovcStats;
+    char const * _ovcFallback;
+    uint64_t _ovcBytes;
+public:
+    uint64_t offsetValueComparisons () const { return _ovcStats.comparisons(); }
+private:
 	uint64_t _cacheSplitBatches;
 	uint64_t _cacheSubruns;
 	uint64_t _cacheMinSubrunRows;

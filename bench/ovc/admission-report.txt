@@ -1,0 +1,45 @@
+OVC admission 修正驗收報告
+基底 HEAD：fdbd83ef926cdf29ae4adbe47effeb25297a412b
+分支：feature/offset-value-coding（保留先前所有未提交變更，未 reset/stash/commit/push/merge）
+未找到適用 AGENTS.md。
+
+修正：RunReader 將 resize 改為直接 length 建構並 swap 到空欄位。28-byte 字串 cap=31，與 Scan／clone 一致，避免 decoder cap=47 超過原 maxRecord。沒有改 run 格式或 read-ahead worker／雙緩衝協定。
+admission 的基底 A 包含 cursor heads、全部 resident rows 與原 merge metadata；G 為每個 disk head 到 M=maxRecord 的獨立增長之和，resident 已全額計帳不再加 G。
+PLAIN 額外 G+M；DISTINCT 額外 G+max(2M,3M)=G+3M：replacement 同時有舊 hold＋replacement；clone 時有 output＋old hold＋new clone。不是把兩階段相加。COUNT 使用原有 checked key/output projection reserve，再加 G。OVC state 在上述上界仍 fit 時才配置／記帳，否則 budget fallback。
+retainHold 的例外清理／sticky failure 不變。沒有降低 fan-in、增加 spill／重寫、提高預算或全面停用 reducer OVC。
+
+A/B/C 皆重新建立 Random(714)，標題 c0/c1/c2；逐筆完整列 oracle（PLAIN 檢查穩定順序、COUNT countedColumn=2 排除 NULL 但保留 0-count group，output keys 是 [2,0] 投影的位置 0,1）。
+case | RA setting | OVC | exit | rows | enabled/reason | runs/fan/limit/rounds | ledger/independent | budget
+A | off | off | 0 | 88 | 0/disabled | 8/6/6/2 | 4040/4040 | 4096
+A | off | on | 0 | 88 | 1/none | 8/6/6/2 | 4056/4056 | 4096
+A | on | off | 0 | 88 | 0/disabled | 8/6/6/2 | 4040/4040 | 4096
+A | on | on | 0 | 88 | 1/none | 8/6/6/2 | 4056/4056 | 4096
+B | off | off | 0 | 1451 | 0/disabled | 13/14/13/1 | 65352/65352 | 65536
+B | off | on | 0 | 1451 | 1/none | 13/14/13/1 | 65352/65352 | 65536
+B | on | off | 0 | 1451 | 0/disabled | 13/14/13/1 | 65352/65352 | 65536
+B | on | on | 0 | 1451 | 1/none | 13/14/13/1 | 65352/65352 | 65536
+C | off | off | 0 | 196 | 0/disabled | 13/14/13/1 | 65288/65288 | 65536
+C | off | on | 0 | 196 | 1/none | 13/14/13/1 | 65288/65288 | 65536
+C | on | off | 0 | 196 | 0/disabled | 13/14/13/1 | 65288/65288 | 65536
+C | on | on | 0 | 196 | 1/none | 13/14/13/1 | 65288/65288 | 65536
+off/on 的初始 runs、fan-in、rounds、read/write bytes、resident rows、中間輸出 rows/bytes 均有相等斷言。fan_in 是來源總數（可含 resident），fan_in_limit 是 disk limit，故 B/C 的 14/13 合法且 on/off 相同。
+
+新增回歸：A/B/C 全部 RA off/on × OVC off/on；500 列的 12 組字串長度跨 SSO／heap 邊界、NULL 混合、三個模式；round-trip 11 lengths × 8 NULL masks × sync/async × 50 rows，檢查 decoded/clone accounted <= source，非 NULL capacity 相等，完整內容與 repeated EOF。
+原有 state/array/partial-build/replay/Record 配置失敗掃描、worker/read error、early delete、interleave、sticky next、Witness failure 與程序結束前的 Record/iterator/heap/worker/fd/temp cleanup 仍執行。長前綴原門檻仍為 <=0.70，未放寬；原有 larger-budget 實際 code-only／16 組開關啟用案例仍通過。
+另列 OVC off 失敗測資（不是本次新增回歸，未宣稱修好）: 0 件
+另列 OVC off 失敗測資（不是本次新增回歸，未宣稱修好）-san: 0 件
+
+實際指令：
+make test-ovc -> exit 0；/tmp/admission-make-test-ovc.log
+make test-read-ahead -> exit 0；/tmp/admission-make-test-read-ahead.log
+make test -> exit 0；/tmp/admission-make-test.log
+make test-sanitizer -> exit 0；/tmp/admission-make-test-sanitizer.log
+git diff --check -> exit 0；/tmp/admission-git-diff---check.log
+official plain 19/19；build/public-tests/plain/runner-summary.txt
+official sanitizer 19/19；build/public-tests/sanitizer/runner-summary.txt
+ASan 的 operator-new 注入及獨立配置追蹤仍為 NOT-RUN，不計通過；本機 LSan 不支援，不宣稱洩漏檢測通過。native thread stack/libc/RSS 維持原契約排除範圍。
+
+本次 admission 修改／新增：RunStore.cpp、Sort.cpp、README.md、tests/ovc_probe.h、tests/test_offset_value_coding.py、tests/ovc_admission.py、bench/ovc/admission-report.txt、bench/ovc/admission-cases.csv。其他已存在未提交變更均保留。
+停止，等待獨立驗證。
+
+新 OVC suite：一般 26 passed / 0 failed；ASan 22 passed / 0 failed，4 項 operator-new 注入 NOT-RUN。RA 欄為設定值；page128 的 read-ahead=on 仍依既有 buffer-small 規則同步 fallback。
