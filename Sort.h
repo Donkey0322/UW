@@ -37,6 +37,7 @@ public:
 	~SortPlan ();
 	Iterator * init () const;
 	int columnCount () const;
+	PlanRecordKind recordKind () const { return _mode == COUNT ? PlanRecordsTsv : _input->recordKind (); }
 	// Comparisons of the iterator this plan finished most recently.
 	// Witness checks are not included. A second init replaces this number
 	// only when that iterator is destroyed.

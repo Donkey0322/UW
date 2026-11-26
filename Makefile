@@ -29,16 +29,16 @@ SCRS=
 # headers and code sources
 HDRS=	defs.h Record.h MemHierarchy.h \
 		Iterator.h Scan.h Sort.h Write.h \
-		Witness.h InStream.h MergeJoin.h Aggregate.h Filter.h RunStore.h Ovc.h
+		Witness.h InStream.h MergeJoin.h HashJoin.h Aggregate.h Filter.h RunStore.h Ovc.h
 SRCS=	defs.cpp Assert.cpp Record.cpp Test.cpp \
 		Iterator.cpp Scan.cpp Sort.cpp Write.cpp \
-		Witness.cpp InStream.cpp MergeJoin.cpp Aggregate.cpp \
+		Witness.cpp InStream.cpp MergeJoin.cpp HashJoin.cpp Aggregate.cpp \
 		RunStore.cpp Filter.cpp IteratorTest.cpp
 
 # compilation targets
 OBJS=	defs.o Assert.o Record.o Test.o \
 		Iterator.o Scan.o Sort.o Write.o \
-		Witness.o InStream.o MergeJoin.o Aggregate.o \
+		Witness.o InStream.o MergeJoin.o HashJoin.o Aggregate.o \
 		RunStore.o Filter.o
 
 # RCS assists
@@ -50,14 +50,14 @@ MSG=no message
 Test.exe : Makefile $(OBJS)
 	g++ $(CPPFLAGS) -o Test.exe $(OBJS)
 
-IteratorTest.exe : Makefile IteratorTest.o defs.o Assert.o Record.o Iterator.o Scan.o Sort.o Write.o Witness.o RunStore.o InStream.o Aggregate.o MergeJoin.o Filter.o
-	g++ $(CPPFLAGS) -o IteratorTest.exe IteratorTest.o defs.o Assert.o Record.o Iterator.o Scan.o Sort.o Write.o Witness.o RunStore.o InStream.o Aggregate.o MergeJoin.o Filter.o
+IteratorTest.exe : Makefile IteratorTest.o defs.o Assert.o Record.o Iterator.o Scan.o Sort.o Write.o Witness.o RunStore.o InStream.o Aggregate.o MergeJoin.o HashJoin.o Filter.o
+	g++ $(CPPFLAGS) -o IteratorTest.exe IteratorTest.o defs.o Assert.o Record.o Iterator.o Scan.o Sort.o Write.o Witness.o RunStore.o InStream.o Aggregate.o MergeJoin.o HashJoin.o Filter.o
 
 QUERY_SRCS=queries/QueryMain.cpp queries/QueryBuild.cpp \
 		queries/q01.cpp queries/q02.cpp queries/q03.cpp \
 		queries/q04.cpp queries/q05.cpp queries/q06.cpp
 QUERY_ENGINE=defs.cpp Assert.cpp Record.cpp Iterator.cpp Scan.cpp Sort.cpp \
-		Write.cpp Witness.cpp InStream.cpp MergeJoin.cpp Aggregate.cpp \
+		Write.cpp Witness.cpp InStream.cpp MergeJoin.cpp HashJoin.cpp Aggregate.cpp \
 		RunStore.cpp Filter.cpp
 QUERY_BIN=./Query.exe
 QUERY_HDRS=queries/QueryPlans.h
@@ -69,12 +69,12 @@ QUERY_TEST_ARGS=--query-bin="$(CURDIR)/Query.exe" \
 .PHONY : test test-regression test-public test-public-sanitizer \
 	test-sanitizer test-sanitizer-regression clean queries \
 	query1 query2 query3 query4 query5 query6 test-queries \
-	test-adaptive test-cache-runs test-read-ahead test-ovc bench-ovc bench-adaptive bench-cache-runs bench-read-ahead
+	test-adaptive test-cache-runs test-read-ahead test-ovc test-hash-join bench-hash-join bench-ovc bench-adaptive bench-cache-runs bench-read-ahead
 
 # Official tests run from the vendored suite. Flags already include the SDK
 # probe above. Plain and sanitizer keep separate work directories.
 PUBLIC_RUNNER = python3 "$(CURDIR)/tools/run_public_tests.py" \
-	--engine "$(CURDIR)" --cxx "g++" --make "$(MAKE)"
+	--adapter "$(CURDIR)/tests/adapters" --engine "$(CURDIR)" --cxx "g++" --make "$(MAKE)"
 
 Query.exe : Makefile $(QUERY_SRCS) $(QUERY_ENGINE) $(HDRS) $(QUERY_HDRS) PlanTypes.h
 	g++ $(CPPFLAGS) -o Query.exe $(QUERY_SRCS) $(QUERY_ENGINE)
@@ -137,6 +137,12 @@ test-adaptive : Test.exe
 	python3 tests/test_cli_plan_alloc.py --flags="$(CPPFLAGS)"
 	python3 tests/test_adaptive_sort.py --flags="$(CPPFLAGS)" --test="$(CURDIR)/Test.exe"
 
+test-hash-join :
+	python3 tests/test_hash_join.py --flags="$(CPPFLAGS)"
+
+bench-hash-join :
+	python3 bench/bench_hash_join.py --flags="$(CPPFLAGS)"
+
 test-ovc : Test.exe
 	python3 tests/test_offset_value_coding.py --flags="$(CPPFLAGS)" --test="$(CURDIR)/Test.exe"
 
@@ -177,6 +183,7 @@ test-regression : Test.exe IteratorTest.exe Query.exe $(SPILL128) $(SPILL800)
 	python3 tests/test_collect_parse.py || status=$$?; \
 	python3 tests/test_distinct.py --flags="$(CPPFLAGS)" || status=$$?; \
 	python3 tests/test_count.py --flags="$(CPPFLAGS)" || status=$$?; \
+	python3 tests/test_hash_join.py --flags="$(CPPFLAGS)" || status=$$?; \
 	python3 tests/test_inner_join.py --flags="$(CPPFLAGS)" || status=$$?; \
 	python3 tests/test_outer_join.py --flags="$(CPPFLAGS)" || status=$$?; \
 	python3 tests/test_semi_anti_join.py --flags="$(CPPFLAGS)" || status=$$?; \
@@ -216,9 +223,9 @@ test-sanitizer-regression :
 	fi
 	g++ $(SAN_FLAGS) -o build/san/Test.exe \
 		defs.cpp Assert.cpp Record.cpp Test.cpp Iterator.cpp Scan.cpp Sort.cpp Write.cpp \
-		Witness.cpp InStream.cpp MergeJoin.cpp Aggregate.cpp RunStore.cpp Filter.cpp
+		Witness.cpp InStream.cpp MergeJoin.cpp HashJoin.cpp Aggregate.cpp RunStore.cpp Filter.cpp
 	g++ $(SAN_FLAGS) -o build/san/IteratorTest.exe \
-		defs.cpp Assert.cpp Record.cpp Iterator.cpp Scan.cpp Sort.cpp Write.cpp Witness.cpp RunStore.cpp InStream.cpp Aggregate.cpp MergeJoin.cpp Filter.cpp IteratorTest.cpp
+		defs.cpp Assert.cpp Record.cpp Iterator.cpp Scan.cpp Sort.cpp Write.cpp Witness.cpp RunStore.cpp InStream.cpp Aggregate.cpp MergeJoin.cpp HashJoin.cpp Filter.cpp IteratorTest.cpp
 	g++ $(SAN_FLAGS) -o build/san/Query.exe $(QUERY_SRCS) $(QUERY_ENGINE)
 	mkdir -p build/san/p128 build/san/p800
 	sed -e 's/^#define MEMORY_SIZE.*/#define MEMORY_SIZE     4096UL/' \
@@ -247,6 +254,7 @@ test-sanitizer-regression :
 	python3 tests/test_collect_parse.py || status=$$?; \
 	python3 tests/test_distinct.py --flags="$(SAN_FLAGS)" || status=$$?; \
 	python3 tests/test_count.py --flags="$(SAN_FLAGS)" || status=$$?; \
+	python3 tests/test_hash_join.py --flags="$(SAN_FLAGS)" || status=$$?; \
 	python3 tests/test_inner_join.py --flags="$(SAN_FLAGS)" || status=$$?; \
 	python3 tests/test_outer_join.py --flags="$(SAN_FLAGS)" || status=$$?; \
 	python3 tests/test_semi_anti_join.py --flags="$(SAN_FLAGS)" || status=$$?; \
@@ -273,9 +281,9 @@ $(OBJS) IteratorTest.o : Ovc.h
 $(OBJS) : Makefile defs.h
 Record.o : Record.h
 Test.o : Iterator.h Scan.h Sort.h Write.h
-IteratorTest.o : Makefile defs.h Record.h Iterator.h Scan.h Sort.h Write.h Witness.h InStream.h MergeJoin.h
+IteratorTest.o : Makefile defs.h Record.h Iterator.h Scan.h Sort.h Write.h Witness.h InStream.h MergeJoin.h HashJoin.h
 Iterator.o Scan.o Sort.o Write.o : Iterator.h Record.h
-Witness.o InStream.o MergeJoin.o Aggregate.o Filter.o : Iterator.h Record.h
+Witness.o InStream.o MergeJoin.o HashJoin.o Aggregate.o Filter.o : Iterator.h Record.h
 Aggregate.o : Aggregate.h Record.h Witness.h
 Scan.o : Scan.h
 Sort.o : Sort.h Ovc.h MemHierarchy.h RunStore.h
@@ -284,6 +292,7 @@ Write.o : Write.h
 Witness.o : Witness.h
 InStream.o : InStream.h
 MergeJoin.o : MergeJoin.h
+HashJoin.o : HashJoin.h MemHierarchy.h Witness.h
 Filter.o : Filter.h Witness.h PlanTypes.h
 
 list : Makefile

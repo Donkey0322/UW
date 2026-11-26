@@ -21,6 +21,7 @@ public:
 	~MergeJoinPlan ();
 	Iterator * init () const;
 	int columnCount () const;
+	PlanRecordKind recordKind () const { return PlanRecordsTsv; }
 private:
 	Plan * const _left;
 	Plan * const _right;

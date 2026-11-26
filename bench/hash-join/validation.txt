@@ -1,0 +1,133 @@
+INNER HashJoin implementation and validation handoff (2026-11-25)
+Branch: feature/inner-hash-join
+Base / unchanged HEAD: 21c1a372f9ef73866011a6bb1dd4e77070f3cb28
+Initial state: clean main...origin/main at the expected base. No applicable AGENTS.md found.
+Final state: dirty feature branch, no reset, stash, commit, push or merge.
+
+Final verification, sequential, after implementation changes:
+make test-hash-join: exit 0 | build/hash-join-validation/test-hash-join.log
+make bench-hash-join: exit 0 | build/hash-join-validation/bench-hash-join.log
+make test-public: exit 0 | build/hash-join-validation/test-public.log
+make test: exit 0 | build/hash-join-validation/test.log
+make test-sanitizer: exit 0 | build/hash-join-validation/test-sanitizer.log
+git diff --check: exit 0
+Official suite: 19/19 in test-public, make test and make test-sanitizer.
+Official manifest independently rechecked: zero mismatches; tests/public has no Git changes.
+The original official adapter/manifest/package was not modified. ADAPTER selects tests/adapters.
+
+Implementation:
+- True right-build / streaming-left INNER hash join on unsorted TSV Records.
+- Full tuple bytes, tuple-order length-delimited hashing, full-key collision checks, all duplicates.
+- NULL key components never match; output is left fields then right fields; no numeric coercion.
+- One probe Record and bucket cursor; no materialized pair product. No input sorting inside HashJoin.
+- init initializes children; first next exhausts build, then pulls probes only as needed.
+- Left input order, then current bucket-chain traversal; right duplicate order and key sorting are not promised.
+- Constructor failure retains caller ownership of children. Factories guard both children until success.
+- Iterator-init guards both children; runtime failure immediately frees its state and child iterators.
+- Independent AVL observer owns exact key copies and R-tagged counts/two sums from original build rows.
+- Original probe rows contribute expected L/R products before reducer lookup/skip. No reducer feedback.
+- Child Witness raw summaries checked at EOF; expected completes only after both normal exhaustions.
+- Record allocation visitation now includes heaps retained in logically NULL fields, matching accountedBytes.
+
+Representative 4096-byte success:
+Left: (a,L), (b,M); right: (b,R), (a,S); keys {0}/{0}.
+Full output (two rows):
+a	L	a	S
+b	M	b	R
+Actual exit 0; verified=1; ledger peak=770; independent operator-new peak=770; budget=4096.
+Boundary sweep n=1..29: 16 successes, 13 safe refusals, including successful rehash boundaries.
+17 duplicate keys succeed while 17 unique keys refuse with observer/probe/output overlap charged.
+
+Opaque handoff refusal limitation (not a successful budget result):
+5000-byte probe payload; budget=4096; right=(k,R).
+Scan Known preview: exit 1, ledger peak=273, independent peak=273.
+Opaque / Room-Unknown: exit 1, ledger peak=273, independent peak=5393.
+The opaque source has already allocated and transferred its row before its size is known.
+Every returned live block is adopted even on rejection; the failed attempt is not hidden in child accounting.
+HashJoin then deletes that row, closes children, stays failed, complete=0 and verified=0.
+All successful cases require both ledger and independent peaks <= budget.
+Controlled HashJoin structures/output check and charge before allocation; Known rows reserve before handoff.
+Child parsing scratch/prefetch stays child-owned; caller-owned output is detached at handoff.
+Budget is requested operator-new working storage, not RSS or a shared pipeline budget.
+The fixed iterator control object, embedded scalar summaries, plans/key vectors and native/FILE costs follow
+the existing operator contract and are excluded by allocation identity, never a fixed-size peak subtraction.
+
+Collision, Witness, streaming and exception evidence:
+Forced collision: 30 probes x 20 distinct build keys; 600 candidate/equality checks; exactly 20 outputs.
+Full-row nested-loop Python Counter oracles check complete output rows and multiplicities.
+12 reducer defects actually change the full output multiset and each returns exit 1 via Witness rejection:
+  1 first right match only; 2 repeat match; 3 drop match; 4 first key only;
+  5 hash-only equality; 6 match NULL keys; 7 payload participates in hash;
+  8 discard build row before insertion; 9 discard first build hash group before insertion;
+ 10 skip probe before lookup; 11 mutate non-key payload; 12 swap left/right fields.
+Payload/swap cases preserve output count while changing full rows. Group-drop leaves other groups emitted.
+Virtual potential product: 1,000,000 probes x 40 builds = 40,000,000 pairs; take 5 outputs after only 1 probe.
+20,000 probes: 20,000 outputs; maximum 4 live Records including fixture/output; both peaks=561.
+Direct cases cover binary/empty strings, NULL payloads retaining heaps, allocation boundaries, reinit and interleave.
+Ordinary build: 481 successive operator-new failures, first successful position 482; five deterministic sites.
+Five sites cover initial bucket, node, rehash, observer update and output. Total induced failures=486.
+Plan/key-copy/iterator allocations, both child init failures, first/late build/probe failures and early delete covered.
+Actual WritePlan write failure: caught, subsequent call throws, verified=0, cleanup=1.
+Before process exit: Record/HashJoinIterator, unmatched new/delete, descriptor and temp-directory deltas are zero.
+While a failed HashJoin iterator still exists: Record, descriptor and temp-directory counts already return to baseline.
+
+Sanitizer scope:
+ASan/UBSan full suite exit 0; HashJoin five groups passed; five deterministic exception sites executed.
+NOT-RUN under ASan: successive operator-new injection, independent operator-new peaks and allocation balances.
+NOT-RUN: LeakSanitizer (platform reports detect_leaks unsupported). This is not counted as passed.
+Numeric independent_peak=0 with alloc_tracked=0 in sanitizer logs is an unavailable measurement, not a measured zero.
+
+Benchmark (seed 714, dirty=1; each HashJoin/left Sort/right Sort/MergeJoin has its own 1,000,000-byte budget):
+unique: build=600 probe=900 output=600 buckets=1024 load=0.585938 rehashes=7 hash_calls=1500 hash_bytes=22500 candidates=934 equality=600 observer_cmp=13158 observer_keys=600 observer_bytes=46800 ledger=136880 independent=136880 exits=0/0 oracle=PASS Sort+MergeJoin=PASS
+duplicates: build=120 probe=160 output=1014 buckets=128 load=0.937500 rehashes=4 hash_calls=280 hash_bytes=2926 candidates=1014 equality=1014 observer_cmp=1006 observer_keys=19 observer_bytes=1396 ledger=19028 independent=19028 exits=0/0 oracle=PASS Sort+MergeJoin=PASS
+NULL-payload: build=130 probe=180 output=854 buckets=128 load=0.937500 rehashes=4 hash_calls=283 hash_bytes=2985 candidates=854 equality=854 observer_cmp=1085 observer_keys=23 observer_bytes=1692 ledger=19324 independent=19324 exits=0/0 oracle=PASS Sort+MergeJoin=PASS
+constant: build=80 probe=60 output=4800 buckets=128 load=0.625000 rehashes=4 hash_calls=140 hash_bytes=2380 candidates=4800 equality=4800 observer_cmp=139 observer_keys=1 observer_bytes=80 ledger=12272 independent=12272 exits=0/0 oracle=PASS Sort+MergeJoin=PASS
+Unique distribution: 934 candidates versus 540000 for a full build scan per probe.
+Forced collision is not enabled in the benchmark. Worst-case candidates can be build*probe.
+Duplicate output itself costs m*n. No wall-clock threshold or universal linear/speedup claim.
+
+Remaining scope limits:
+- Other HashJoin variants and external/partitioned/recursive hash join are not implemented.
+- A fitting build does not guarantee a later probe/output fits; refusal can follow partial output and remains sticky.
+- Fingerprint collisions remain possible; Python full-row oracles provide a separate test layer.
+- Existing TSV scanner rejects empty fields; empty/binary strings are tested with direct Records.
+
+Changed/new files (all retained for independent review):
+  Filter.h
+  HashJoin.cpp
+  HashJoin.h
+  InStream.h
+  Iterator.h
+  Makefile
+  MergeJoin.h
+  README.md
+  Record.cpp
+  Scan.h
+  Sort.h
+  Witness.h
+  Write.h
+  bench/bench_adaptive.py
+  bench/bench_cache_runs.py
+  bench/bench_hash_join.py
+  bench/collect_stats.py
+  bench/hash-join/stats.csv
+  bench/hash-join/validation.txt
+  external_driver.cpp
+  tests/adapters/EnginePlans.h
+  tests/hash_join_probe.h
+  tests/test_adaptive_sort.py
+  tests/test_cache_runs.py
+  tests/test_cli_plan_alloc.py
+  tests/test_count.py
+  tests/test_distinct.py
+  tests/test_external_sort.py
+  tests/test_filter.py
+  tests/test_hash_join.py
+  tests/test_inner_join.py
+  tests/test_outer_join.py
+  tests/test_public_runner.py
+  tests/test_semi_anti_join.py
+  tests/test_set_operations.py
+  tools/run_public_tests.py
+
+Stopped after implementation and validation. Await independent verification; no commit/push/merge.

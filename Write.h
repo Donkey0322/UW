@@ -13,6 +13,7 @@ public:
 	~WritePlan ();
 	Iterator * init () const;
 	int columnCount () const;
+	PlanRecordKind recordKind () const { return _input->recordKind (); }
 private:
 	Plan * const _input;
 	char const * const _outputPath;

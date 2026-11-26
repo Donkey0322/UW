@@ -25,6 +25,7 @@ public:
 	~ScanPlan ();
 	Iterator * init () const;
 	int columnCount () const;
+	PlanRecordKind recordKind () const { return _kind == ScanTsv ? PlanRecordsTsv : PlanRecordsFixed; }
 private:
 	ScanKind const _kind;
 	RowCount const _count;

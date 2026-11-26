@@ -19,6 +19,7 @@ public:
 	~FilterPlan ();
 	Iterator * init () const;
 	int columnCount () const;
+	PlanRecordKind recordKind () const { return _input->recordKind (); }
 private:
 	Plan * const _input;
 	int const _column;

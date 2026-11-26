@@ -5,6 +5,8 @@
 
 typedef uint64_t RowCount;
 
+enum PlanRecordKind { PlanRecordsUnknown, PlanRecordsFixed, PlanRecordsTsv };
+
 class Plan
 {
 	friend class Iterator;
@@ -15,6 +17,8 @@ public:
 	// TSV tables report their header width. Fixed-length input reports 1.
 	// Plans that do not know a width report -1.
 	virtual int columnCount () const;
+	// Unknown sources are checked on their first returned Record.
+	virtual PlanRecordKind recordKind () const { return PlanRecordsUnknown; }
 private:
 }; // class Plan
 

@@ -17,6 +17,7 @@
 #include "InStream.h"
 #include "Filter.h"
 #include "MergeJoin.h"
+#include "HashJoin.h"
 #include "Scan.h"
 #include "Sort.h"
 #include "Witness.h"
@@ -389,6 +390,21 @@ static void transferOwned (void * const pointer)
 	}
 } // transferOwned
 
+extern "C" void (*cs764_hash_handoff)(Record *);
+static void hashDetachVisit(void *pointer, void *)
+{
+    if(!g_tracking) return;
+    for(size_t i=0;i<g_slotCount;++i) if(g_slots[i].pointer==pointer) {
+        if(g_slots[i].phase==0) {
+            g_sortLive-=g_slots[i].bytes;
+            ownerSub(g_slots[i].owner,g_slots[i].bytes);
+        } else if(g_slots[i].phase==6) g_joinLive-=g_slots[i].bytes;
+        g_slots[i].phase=7; g_slots[i].owner=NULL;
+        return;
+    }
+}
+static void hashDetach(Record *row) { row->visitAllocations(hashDetachVisit,NULL); }
+
 static void adoptChildAllocations ()
 {
 	for (size_t i = 0;  i < g_slotCount;  ++ i)
@@ -544,6 +560,7 @@ static void allocStart ()
 	cs764_push_sort_owner = cs764_driver_push_owner;
 	cs764_pop_sort_owner = cs764_driver_pop_owner;
 	cs764_adopt_record = cs764_driver_adopt_record;
+	cs764_hash_handoff = hashDetach;
 } // allocStart
 
 static int allocTracked ()
@@ -564,6 +581,7 @@ static unsigned long long allocWorkingPeak ()
 	cs764_push_sort_owner = NULL;
 	cs764_pop_sort_owner = NULL;
 	cs764_adopt_record = NULL;
+	cs764_hash_handoff = NULL;
 	return peak;
 } // allocWorkingPeak
 
@@ -4285,6 +4303,10 @@ static int adaptiveIsolation ()
 #include "tests/ovc_probe.h"
 #endif
 
+#ifdef CS764_HASH_JOIN_TEST
+#include "tests/hash_join_probe.h"
+#endif
+
 int main (int argc, char * argv [])
 {
 	try
@@ -4295,6 +4317,9 @@ int main (int argc, char * argv [])
 #endif
 #ifdef CS764_OVC_TEST
         if(argc==4 && strcmp(argv[1],"ovc-probe")==0) return ovcProbe(argv[2],argv[3]);
+#endif
+#ifdef CS764_HASH_JOIN_TEST
+        if(argc>=3 && strcmp(argv[1],"hash-probe")==0) return hashProbe(argc,argv);
 #endif
 		if (argc < 2)
 			return fail ("missing mode");

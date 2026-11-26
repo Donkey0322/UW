@@ -38,7 +38,7 @@ SOURCES = [
     "RunStore.cpp",
     "InStream.cpp",
     "Aggregate.cpp",
-    "MergeJoin.cpp",
+    "MergeJoin.cpp", "HashJoin.cpp",
     "Filter.cpp",
 ]
 

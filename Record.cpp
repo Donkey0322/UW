@@ -231,8 +231,8 @@ void Record::visitAllocations (void (* const visit) (void * pointer, void * arg)
 		visit (const_cast <TsvField *> (_fields.data ()), arg);
 	for (size_t i = 0;  i < _fields.size ();  ++ i)
 	{
-		if (_fields [i].null)
-			continue;
+		// NULL controls the logical value, not std::string's ownership.
+		// Direct Records may retain a heap even in a NULL payload field.
 		std::string const & text = _fields [i].text;
 		char const * const data = text.data ();
 		char const * const object = reinterpret_cast <char const *> (& text);

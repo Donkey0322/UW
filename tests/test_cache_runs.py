@@ -27,7 +27,7 @@ SANITIZER = "sanitize" in FLAGS
 SOURCES = [
     "external_driver.cpp", "defs.cpp", "Assert.cpp", "Record.cpp",
     "Iterator.cpp", "Scan.cpp", "Sort.cpp", "Write.cpp", "Witness.cpp",
-    "RunStore.cpp", "InStream.cpp", "Aggregate.cpp", "MergeJoin.cpp", "Filter.cpp",
+    "RunStore.cpp", "InStream.cpp", "Aggregate.cpp", "MergeJoin.cpp", "HashJoin.cpp", "Filter.cpp",
 ]
 
 STAT_RE = re.compile(

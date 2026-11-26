@@ -100,6 +100,7 @@ public:
 	~WitnessPlan ();
 	Iterator * init () const;
 	int columnCount () const;
+	PlanRecordKind recordKind () const { return _input->recordKind (); }
 	// The most recently created iterator only. An older iterator finishing
 	// does not mark a newer, unfinished iterator as verified.
 	// False after init, after a partial consume, and after a failed check.

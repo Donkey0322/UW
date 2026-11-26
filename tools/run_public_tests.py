@@ -179,7 +179,7 @@ def copy_suite(suite, work):
         shutil.copyfile(src, dst)
 
 
-def run_make(make_bin, work, engine, cxx, flags, prefixes):
+def run_make(make_bin, work, engine, cxx, flags, prefixes, adapter=None):
     command = [
         make_bin, "-C", work, "test",
         "ENGINE=" + engine,
@@ -187,6 +187,8 @@ def run_make(make_bin, work, engine, cxx, flags, prefixes):
     ]
     command.append("ENGINE_FLAGS=" + (flags or "-std=c++11") + " -pthread")
     command.append("ENGINE_LIBS=-pthread")
+    if adapter:
+        command.append("ADAPTER=" + os.path.abspath(adapter))
     if prefixes:
         command.append("TESTS=" + " ".join(prefixes))
     try:
@@ -226,7 +228,7 @@ def within(path, parent):
         return False
 
 
-def execute(engine, cxx, flags, work, prefixes, make_bin):
+def execute(engine, cxx, flags, work, prefixes, make_bin, adapter=None):
     root = project_root()
     suite = suite_dir(root)
     problems = verify_manifest(suite)
@@ -252,7 +254,7 @@ def execute(engine, cxx, flags, work, prefixes, make_bin):
         work, "build", os.path.basename(os.path.abspath(engine)), "last-run.txt")
     if os.path.isfile(stale):
         os.remove(stale)
-    code, stdout, stderr = run_make(make_bin, work, engine, cxx, flags, prefixes)
+    code, stdout, stderr = run_make(make_bin, work, engine, cxx, flags, prefixes, adapter)
     write_text(os.path.join(work, "runner-stdout.txt"), stdout)
     write_text(os.path.join(work, "runner-stderr.txt"), stderr)
     judged = judge(stdout, chosen, code)
@@ -275,6 +277,7 @@ def execute(engine, cxx, flags, work, prefixes, make_bin):
 
 def main(argv):
     parser = argparse.ArgumentParser(description="Run the vendored official tests.")
+    parser.add_argument("--adapter", default=None, help="Project-owned EnginePlans.h directory.")
     parser.add_argument("--engine", default=None,
                         help="Engine source directory. Defaults to this project.")
     parser.add_argument("--cxx", default="g++")
@@ -291,7 +294,7 @@ def main(argv):
     if not os.path.isabs(work):
         work = os.path.join(root, work)
     status, problems, stdout, _stderr = execute(
-        engine, args.cxx, args.flags, work, args.tests, args.make)
+        engine, args.cxx, args.flags, work, args.tests, args.make, args.adapter)
     for item in problems:
         print(item, file=sys.stderr)
     if status == 0:

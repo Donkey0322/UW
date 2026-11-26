@@ -30,7 +30,7 @@ SOURCES = [
     "Write.cpp",
     "Witness.cpp",
     "InStream.cpp",
-    "MergeJoin.cpp",
+    "MergeJoin.cpp", "HashJoin.cpp",
     "Aggregate.cpp",
     "RunStore.cpp",
     "Filter.cpp",

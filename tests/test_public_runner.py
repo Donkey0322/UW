@@ -9,6 +9,7 @@ import importlib.util
 import os
 import sys
 import unittest
+from unittest import mock
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 RUNNER_PATH = os.path.join(ROOT, "tools", "run_public_tests.py")
@@ -28,6 +29,15 @@ def transcript(names, verdict="PASS"):
 
 
 class PublicRunnerJudgeTest(unittest.TestCase):
+    def test_project_adapter_is_passed_to_official_make(self):
+        with mock.patch.object(runner.subprocess, "run") as run:
+            run.return_value = mock.Mock(returncode=0, stdout=b"", stderr=b"")
+            runner.run_make("make", "/tmp/work", ROOT, "g++", "-std=c++11", [],
+                            os.path.join(ROOT, "tests", "adapters"))
+            command = run.call_args[0][0]
+            self.assertIn("ADAPTER=" + os.path.join(ROOT, "tests", "adapters"), command)
+            self.assertIn("test", command)
+
     def test_nineteen_pass_lines_succeed(self):
         self.assertEqual(runner.judge(transcript(runner.FULL_TESTS), runner.FULL_TESTS, 0), [])
 

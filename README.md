@@ -55,7 +55,7 @@ Adaptive batch sort and cache-sized in-memory subruns are implemented. Optional 
 
 Still open, and not treated as done:
 
-- `HashJoin` is not implemented. Final-merge OVC is optional and defaults off.
+- In-memory TSV `INNER HashJoin` is implemented for unsorted inputs; other HashJoin variants and external hash join are not. Final-merge OVC is optional and defaults off.
 - `COUNT_DISTINCT` as one operator is not implemented. Query 6 uses two existing operators instead.
 - Queries 7 and 8 (two distinct counts, and the nested `NOT EXISTS`) are not implemented.
 - Official tests `t01`–`t19` cover the operators they name. Passing them does not mean the rubric is complete.
@@ -848,7 +848,7 @@ python3 tests/test_graceful.py --flags="-g -Og -D_DEBUG -Wall -std=c++11 -pedant
 - Run byte counts describe delivered reads and program writes, not physical disk transfers. Raw pread bytes are reported separately.
 - Advanced forecasting is not implemented; OVC is limited to the final merge. Optional read-ahead covers one final-merge run; intermediate merges and Join replay stay synchronous. The logical spill and merge counts are discrete, not a continuous function of N.
 - The witness fingerprint can collide. It is not a proof that two multisets are equal. The multiset sum is commutative, so an off-by-one in one row can cancel an opposite off-by-one in another. COUNT output is folded with a multiply-xor so that pair does not compare equal. A collision can still happen. The expected DISTINCT summary also treats two adjacent rows with the same fingerprint as one unique row, so a collision fails a correct result instead of accepting a wrong one. The Python oracle compares the full rows.
-- `COUNT_DISTINCT` throws `PlanError`. It does not produce an empty result. Query 6 does not use that mode. `UNION`, `INTERSECT`, and `DIFFERENCE` are implemented on TSV. A fixed-length record still throws `MergeJoin supports TSV records only`. `DISTINCT` on a key list that does not cover every column also throws, rather than deduplicating on the named columns only. `COUNT` with an empty key list throws as well. `INNER`, the three outer joins, `LEFT_SEMI`, `RIGHT_SEMI`, `LEFT_ANTI`, `RIGHT_ANTI`, the three set operations, `Filter`, and query plans 1–6 are implemented. Queries 7 and 8 and `HashJoin` are not. The spill and merge steps, cache-sized subruns, and optional single-run read-ahead and final-merge OVC are implemented. A `Filter` or `MergeJoin` that can see the next output size reports that row. A source that still returns `Unknown` is spilled as a whole batch. Passing official `t01`–`t19` does not mean the rubric is complete.
+- `COUNT_DISTINCT` throws `PlanError`. It does not produce an empty result. Query 6 does not use that mode. `UNION`, `INTERSECT`, and `DIFFERENCE` are implemented on TSV. A fixed-length record still throws `MergeJoin supports TSV records only`. `DISTINCT` on a key list that does not cover every column also throws, rather than deduplicating on the named columns only. `COUNT` with an empty key list throws as well. `INNER`, the three outer joins, `LEFT_SEMI`, `RIGHT_SEMI`, `LEFT_ANTI`, `RIGHT_ANTI`, the three set operations, `Filter`, and query plans 1–6 are implemented. Queries 7 and 8, non-INNER HashJoin variants, and external hash join are not implemented. The spill and merge steps, cache-sized subruns, and optional single-run read-ahead and final-merge OVC are implemented. A `Filter` or `MergeJoin` that can see the next output size reports that row. A source that still returns `Unknown` is spilled as a whole batch. Passing official `t01`–`t19` does not mean the rubric is complete.
 - The join witness adds 64-bit products of row hashes. Different pairings can collide, and a wrapped sum can overflow without being detected as a collision. It is not a proof of the cartesian product. The Python oracle compares the full rows.
 - DISTINCT removes duplicates while producing the final ordered output. COUNT aggregates on that same final stream. Intermediate runs still contain the original rows, so a run can be larger than the distinct or grouped result. The final pass keeps the open group's key charged in the sort's ledger.
 - Fixed-length records are still one byte string compared with `memcmp`. TSV keys are the selected columns, NULL first, then raw string order.
@@ -856,3 +856,151 @@ python3 tests/test_graceful.py --flags="-g -Og -D_DEBUG -Wall -std=c++11 -pedant
 - The Python oracle compares record bytes. It does not rebuild `rand()`, so generated runs are checked by repeating the same seed and by checking the statistics bound, while file runs are checked against `sorted()`.
 - LeakSanitizer is not available on this platform. Record ownership on the exception paths is checked with live-object counters.
 - Stopping before end of input closes the output file from the destructor. That path does not throw, so a flush error is reported only by `next()` at end of input or by `commit()`.
+
+
+### In-memory INNER HashJoin
+
+`HashJoinPlan(left, right, leftKeys, rightKeys, INNER)` accepts unsorted TSV
+sources and always builds the right side. It does not sort either input.
+`init()` initializes both children without pulling rows itself. The first
+`next()` exhausts the right child into the hash table and independent observer,
+then pulls only enough left rows to produce the first match. Subsequent calls
+retain one probe row and a bucket cursor, returning one pair at a time. Even
+when the right side is empty, the left side is exhausted before verification.
+The output is the original left columns followed by the original right columns;
+`columnCount()` is their sum. Left rows are visited in input order, and their
+matches follow the current bucket chain. Insertion and rehash can reverse that
+chain. Results are not key sorted and right duplicate order is not promised.
+
+Any NULL key component prevents a match; NULL payloads survive. Every duplicate
+is retained: m left rows and n right rows with the same non-NULL key produce
+m*n pairs. Keys compare full bytes, including binary and empty strings in direct
+Records. Numeric strings are not converted. Hashing includes length-delimited
+key values in tuple order, without physical column indices or payloads, so
+left `{2,0}` can match right `{1,3}`. Hash equality is followed by complete key
+equality. The existing TSV scanner continues to reject empty TSV fields; use
+its existing `\N` representation for NULL. No TSV format rules were changed.
+
+Only INNER is accepted. All seven other HashJoin types, missing/unequal/empty
+key lists, and known invalid indices (even empty tables) throw `PlanError`.
+Known fixed-record sources are rejected at construction. `Plan::recordKind()`
+lets Scan, Filter, Witness, Sort, InStream, Write and join plans publish or
+forward this information. Custom sources may report unknown; their Record kind,
+keys and stable schema are checked on handoff. An empty opaque source cannot
+reveal a kind or width it does not publish. Existing MergeJoin variants and set
+operations keep their implementations.
+
+A successful HashJoinPlan constructor owns both children. If allocation,
+key-vector copying, or constructor validation throws, both children remain
+caller-owned, matching the keyed MergeJoin constructor/factory contract. Keep
+children guarded until construction succeeds:
+
+```cpp
+#include <memory>
+#include "HashJoin.h"
+#include "Scan.h"
+#include "Witness.h"
+
+std::vector<int> lk{2, 0}, rk{1, 3};
+std::unique_ptr<Plan> left(new ScanPlan("left.tsv"));
+std::unique_ptr<Plan> right(new ScanPlan("right.tsv"));
+std::unique_ptr<Plan> join(new HashJoinPlan(left.get(), right.get(), lk, rk));
+left.release(); right.release();
+std::unique_ptr<Plan> checked(new WitnessPlan(join.get()));
+join.release();
+std::unique_ptr<Iterator> it(checked->init());
+while (std::unique_ptr<Record> row{it->next()}) {
+    if (!row->write(stdout)) throw PlanError("output write failed");
+}
+```
+
+Both child iterators are guarded during init, including right-init and outer
+iterator-allocation failure. Each execution has its own table, probe cursor,
+summary and sticky failure. An exception frees the table, observer and probe,
+and destroys both child iterators immediately, closing their resources;
+later `next()` calls throw rather than returning EOF. Early destruction frees
+all retained rows. There are no HashJoin workers or temporary directories.
+
+The budget is **one operator's controlled operator-new working set**, not RSS
+or a shared pipeline budget. Exactly sized bucket arrays, intrusive nodes,
+build Records (actual vector/string capacities), probe Record, independent
+observer nodes/key buffers, and pending output are counted. Rehash charges the
+new pointer array while the old array and all rows still exist. Output charges
+its Record, exact field buffer and directly constructed string heaps before
+allocation; there is no output product buffer or key temporary allocation.
+The fixed iterator control object, plan/key vectors, child-owned prefetch,
+caller-owned returned rows, FILE/libc allocations and native stacks follow the
+existing operator contract and are outside that working set. Observer summaries
+and AVL control pointers are embedded in the control object; every dynamic byte
+of the observer is charged. No estimated standard-container node overhead or
+malloc-backed operator structures are used.
+
+A Known preview is checked/reserved before row handoff. NeedRoom is refused;
+Unknown sources are never assumed to repeat a previous size. For Unknown, the
+child has already allocated and transferred the returned row when its cost
+becomes known. Measurement adopts it immediately, even if admission then fails;
+the local guard deletes it. Thus an oversized opaque handoff can exceed the
+independent budget peak on that failed attempt, which the refusal tests report
+explicitly. Known oversize previews are refused before handoff. The operator
+cannot prevent allocations inside an opaque child. Successful executions
+enforce both the ledger and the independent
+allocation-identity peak. The measurement uses the existing per-owner scopes,
+adopts only the returned Record's live blocks, and detaches outputs at handoff.
+Allocation visitation includes heaps retained in logically NULL direct-Record
+fields, matching `accountedBytes()`; NULL semantics do not erase ownership.
+Child scratch freed before return and child prefetch are not adopted. Build
+admission, observer insertion, probe handoff, rehash and output construction each
+check their actual simultaneous working set; a fitting build alone does not
+guarantee that a later probe/output fits. Insufficient memory throws PlanError
+and retains failure status. This version has **no external hash join**, spill,
+partitioning or recursive splitting; use a smaller right table or another plan.
+
+The always-enabled observer has a separate AVL exact-key index with its own
+length-delimited key copies. Original right rows update counts and two R-tagged
+fingerprint sums *before* reducer insertion. Original left rows query this index
+*before* reducer lookup/skip and add the corresponding expected count and
+L/R-tagged fingerprint products. It never consults buckets, candidate chains,
+reducer fault flags or actual output. Child Witness raw summaries are checked
+at exhaustion. Expected becomes complete only after both children finish and a
+final `next()` returns NULL. Outer Witness verifies the output against it;
+partial consumption and failures do not verify. Fingerprints can collide; the
+independent Python nested-loop oracle separately compares complete output row
+multisets and multiplicities.
+
+`tests/adapters/EnginePlans.h` maps the public constructor to this implementation
+and enables `CS764_HAS_HASH_JOIN`. The official suite is unchanged byte for byte;
+the runner passes its optional `--adapter` via the official Makefile's `ADAPTER`
+parameter while preserving manifest checks and strict per-test PASS checking.
+The public suite has 19 basic tests and does not itself exercise HashJoin; the
+project test includes a real-adapter smoke test.
+
+```sh
+make test-hash-join
+make bench-hash-join
+make test-public
+make test
+make test-sanitizer
+```
+
+The HashJoin suite includes shuffled full-row oracles, forced collisions,
+composite/null/binary/length-boundary cases, Sort composition, independent
+Witness reducer faults, repeated EOF/init, interleaving, a virtual 40-million-pair
+prefix, bounded live Records across 20,000 probes, 4096-byte admission/rehash
+boundaries, child failures, allocation-site failures, a successive operator-new
+failure scan and an actual WritePlan write failure. It checks Record/iterator,
+new/delete, descriptor and global temp-directory balances *before process exit*.
+Suites that count global directories run sequentially. Under ASan, independent
+operator-new measurement and operator-new injection are explicitly NOT-RUN;
+deterministic exception sites still run. Unsupported LSan is NOT-RUN, not passed.
+
+`bench/hash-join/stats.csv` records base/dirty/seed, separate operator budgets,
+build/probe/output rows, buckets/load/rehashes, key hash byte work, candidate and
+full-key equality checks, separate observer comparison/key/storage costs,
+ledger/independent peaks, full-row oracle results and Sort+MergeJoin results on
+the same unsorted rows. The unique-key case asserts bucket lookup visits far
+fewer candidates than build_rows*probe_rows. Heavy duplication incurs the output
+product, and forced collisions can incur that many candidate visits even with
+no matches. AVL observation adds O(log distinct_keys) comparisons per non-NULL
+row, plus byte comparison/fingerprint work and copied key storage. No elapsed
+speed threshold, universal linear-time claim or guaranteed advantage over merge
+join is made. Each Sort, HashJoin and MergeJoin in a pipeline has its own budget.

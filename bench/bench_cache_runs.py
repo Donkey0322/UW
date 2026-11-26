@@ -25,7 +25,7 @@ for arg in sys.argv[1:]:
 SOURCES = [
     "external_driver.cpp", "defs.cpp", "Assert.cpp", "Record.cpp",
     "Iterator.cpp", "Scan.cpp", "Sort.cpp", "Write.cpp", "Witness.cpp",
-    "RunStore.cpp", "InStream.cpp", "Aggregate.cpp", "MergeJoin.cpp", "Filter.cpp",
+    "RunStore.cpp", "InStream.cpp", "Aggregate.cpp", "MergeJoin.cpp", "HashJoin.cpp", "Filter.cpp",
 ]
 CACHE_RE = re.compile(
     r"sort-stats-cache cache_enabled=(\d+) cache_size=(\d+) "

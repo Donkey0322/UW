@@ -18,7 +18,7 @@ SDK = "/Library/Developer/CommandLineTools/SDKs/MacOSX.sdk/usr/include/c++/v1"
 DRIVER_SOURCES = [
     "external_driver.cpp", "defs.cpp", "Assert.cpp", "Record.cpp",
     "Iterator.cpp", "Scan.cpp", "Sort.cpp", "Write.cpp", "Witness.cpp",
-    "RunStore.cpp", "InStream.cpp", "Aggregate.cpp", "MergeJoin.cpp",
+    "RunStore.cpp", "InStream.cpp", "Aggregate.cpp", "MergeJoin.cpp", "HashJoin.cpp",
     "Filter.cpp",
 ]
 QUERY_SOURCES = [

@@ -26,6 +26,7 @@ public:
 	~InStreamPlan ();
 	Iterator * init () const;
 	int columnCount () const;
+	PlanRecordKind recordKind () const { return _mode == COUNT ? PlanRecordsTsv : _input->recordKind (); }
 	void setDefect (InStreamDefect const defect) { _defect = defect; }
 
 	bool checksSortedOutput () const { return _mode == DISTINCT  ||  _mode == COUNT; }
