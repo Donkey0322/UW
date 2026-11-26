@@ -8,6 +8,7 @@
 #include "PlanTypes.h"
 #include "Witness.h"
 
+class TierStorage;
 class Batch;
 class TempSpace;
 struct DiskRun;
@@ -60,6 +61,10 @@ public:
     void setOffsetValueCodingEnabled (bool v) { _ovcEnabled=v; }
     bool offsetValueCodingEnabled () const { return _ovcEnabled; }
     void setOffsetValueCodingFullScanControl (bool v) { _ovcControl=v; }
+    void setStorageTiersEnabled(bool v) { _storageTiers=v; }
+    void setStorageTierDirectories(char const *ssdRoot,char const *hddRoot);
+    void setStorageTierDirectories(std::string const &ssdRoot,std::string const &hddRoot) { setStorageTierDirectories(ssdRoot.c_str(),hddRoot.c_str()); }
+    void setStorageTierLimits(uint64_t ssdBytes,uint64_t hddBytes);
 
 	bool checksSortedOutput () const { return true; }
 	// COUNT reports positions in the aggregate row, not the input columns.
@@ -85,6 +90,9 @@ private:
 	bool _cacheRuns;
     bool _readAhead;
     bool _ovcEnabled, _ovcControl;
+    bool _storageTiers;
+    std::string _ssdRoot,_hddRoot;
+    uint64_t _ssdLimit,_hddLimit;
 	mutable uint64_t _finishedComparisons;
 	mutable uint64_t _finishedFieldComparisons;
 }; // class SortPlan
@@ -110,6 +118,7 @@ public:
 	RowCount producedCount () const;
 	uint64_t comparisonCount () const;
 	uint64_t fieldComparisonCount () const;
+    TierStorage const *storageTierState() const { return _tiers; }
 	// Run generation is the in-memory sort of each batch, including a sort
 	// that never spills. Merge comparisons are the later k-way merges.
 	// Their sum is comparisonCount. Witness checks are in neither.
@@ -384,6 +393,9 @@ private:
 	uint64_t _observedHash2;
 	uint64_t _accounted;
 	uint64_t _peakAccounted;
+    TierStorage *_tiers;
+    bool _tiersRequested;
+    void finishTierStorage();
 	uint64_t _dirAccounted;
 	bool _dirNoted;
 	bool _countingMerge;

@@ -9,6 +9,7 @@
 
 #include "Scan.h"
 #include "Sort.h"
+#include "StorageTierOptions.h"
 #include "Witness.h"
 #include "Write.h"
 
@@ -188,6 +189,8 @@ static void usage (FILE * const out)
 			"  --cache-runs on|off\n"
 			"                Per-sort cache-sized in-memory subruns. Default: on.\n"
 			"                Same merge tree; only independent merge order changes.\n"
+			"  --storage-tiers on|off  Default off; requires both existing roots.\n"
+            "  --ssd-dir PATH --hdd-dir PATH --ssd-limit BYTES --hdd-limit BYTES\n"
 			"  --help        Show this help and exit successfully.\n"
 			"\n"
 			"File mode (--count): --count is a cap, not a required length. Reading\n"
@@ -318,6 +321,7 @@ int main (int argc, char * argv [])
 	bool cacheRuns = true;
     bool readAhead = false;
     bool ovc=false, seenOvc=false;
+    StorageTierOptions tiers;
     bool seenAdaptive = false, seenCache = false, seenReadAhead = false;
 
 	for (int i = 1;  i < argc;  ++ i)
@@ -453,6 +457,18 @@ int main (int argc, char * argv [])
             continue;
         }
 
+        {
+            char const *names[]={"--storage-tiers","--ssd-dir","--hdd-dir","--ssd-limit","--hdd-limit"};
+            bool matched=false;
+            for(int k=0;k<5;++k) {
+                taken=takeOption(arg,names[k],argc,argv,i,value);
+                if(!taken) continue;
+                if(taken<0 || !tiers.set(k,value)) return fail("invalid or duplicate storage tier option");
+                matched=true; break;
+            }
+            if(matched) continue;
+        }
+
 		if (arg [0] == '-')
 		{
 			fprintf (stderr, "error: unknown option %s\n", arg);
@@ -548,6 +564,7 @@ int main (int argc, char * argv [])
 			sortPlan->setCacheRunsEnabled (cacheRuns);
             sortPlan->setReadAheadEnabled (readAhead);
             sortPlan->setOffsetValueCodingEnabled(ovc);
+            tiers.apply(sortPlan);
 			PlanOwner witnessed (adoptWitness (sorting));
 			plan = adoptWrite (witnessed, outputPath);
 		}
@@ -561,6 +578,7 @@ int main (int argc, char * argv [])
 			sortPlan->setCacheRunsEnabled (cacheRuns);
             sortPlan->setReadAheadEnabled (readAhead);
             sortPlan->setOffsetValueCodingEnabled(ovc);
+            tiers.apply(sortPlan);
 			plan = adoptWrite (sorting, outputPath);
 		}
 		it = plan->init ();

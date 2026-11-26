@@ -11,6 +11,12 @@
 #include "Sort.h"
 #include <MemHierarchy.h>
 #include "RunStore.h"
+#include "StorageTiers.h"
+#ifdef CS764_STORAGE_TIERS_TEST
+void (*cs764_tier_hook)(int,int,uint64_t,char const *,uint64_t)=NULL;
+int cs764_tier_active_reservations=0;
+int cs764_tier_live_states=0;
+#endif
 
 #ifdef CS764_OVC_TEST
 void (*cs764_ovc_test_hook)(int) = NULL;
@@ -113,9 +119,13 @@ static int formatTempDirectory (char * const buf, size_t const n)
 class TempSpace
 {
 public:
-	TempSpace () : _seq (0), _ready (false) {}
+	TempSpace () : _seq (0), _tier (NULL) {}
 	~TempSpace () { removeAll (); }
-	std::string const & directory () const { return _dir; }
+	std::string const & directory () const { return _tier ? _tier->owned[1] : _dir; }
+    void configure(TierStorage *tier) { _tier=tier; }
+    TierStorage *tiers() const { return _tier; }
+    bool tiered() const { return _tier!=NULL; }
+    std::string const &runDirectory(unsigned tier) const { return _tier ? _tier->owned[tier] : _dir; }
 
 	// The directory is created on the first call. Paths of finished runs are
 	// not retained: a deleted run's name can be rebuilt from this sequence
@@ -133,14 +143,15 @@ public:
 		removeAll ();
 		_dir.swap (other._dir);
 		_seq = other._seq;
-		_ready = other._ready;
+		_tier = other._tier;
 		other._seq = 0;
-		other._ready = false;
+		other._tier = NULL;
 	}
 
 	void removeAll ()
 	{
-		if (_ready  &&  ! _dir.empty ())
+		if (_tier) { _tier->cleanup(false); _tier=NULL; }
+		if (! _dir.empty ())
 		{
 			DIR * const dir = opendir (_dir.c_str ());
 			if (dir != NULL)
@@ -161,15 +172,15 @@ public:
 			rmdir (_dir.c_str ());
 		}
 		_dir.clear ();
-		_ready = false;
+
 		_seq = 0;
 	}
 
 private:
 	void ensure ()
 	{
-		if (_ready)
-			return;
+		if (_tier) { _tier->ensure(); return; }
+		if (!_dir.empty()) return;
 		char tmpl [256];
 		int const wrote = formatTempDirectory (tmpl, sizeof tmpl);
 		if (wrote < 0  ||  (size_t) wrote >= sizeof tmpl)
@@ -187,13 +198,14 @@ private:
 			rmdir (tmpl);
 			throw;
 		}
-		_ready = true;
+
 	}
 
 	std::string _dir;
 	uint64_t _seq;
-	bool _ready;
+	TierStorage *_tier;
 }; // class TempSpace
+static_assert(sizeof(TempSpace)==sizeof(std::string)+2*sizeof(uint64_t),"off-path temporary state size");
 
 // Creates one temporary directory and drops it. Used to fail the assignment
 // after mkdtemp without depending on a full sort spill.
@@ -202,18 +214,6 @@ extern "C" void cs764_probe_temp_directory ()
 	TempSpace temps;
 	temps.nextSeq ();
 } // cs764_probe_temp_directory
-
-// One manifest record. The file is the list of live runs. Only a fan-in
-// window of these is resident while merging.
-struct DiskRun
-{
-	uint64_t seq;
-	uint64_t order;
-	uint64_t rows;
-	uint32_t fixedSize;
-	uint32_t columns;
-	uint32_t tsv;
-}; // struct DiskRun
 
 struct Cursor
 {
@@ -438,6 +438,7 @@ SortPlan::SortPlan (Plan * const input)
 	: _input (input), _keys (), _outputKeys (), _mode (PLAIN), _counted (ALL_ROWS),
 	  _countFault (CountFaultNone), _legacy (true), _defect (SortOk),
 	  _adaptive (true), _cacheRuns (true), _readAhead (false), _ovcEnabled (false), _ovcControl (false),
+      _storageTiers(false), _ssdLimit(SSD_SIZE), _hddLimit(HDD_SIZE),
 	  _finishedComparisons (0), _finishedFieldComparisons (0)
 {
 	TRACE (false);
@@ -449,6 +450,7 @@ try
 	: _input (input), _keys (keys), _outputKeys (), _mode (mode), _counted (counted),
 	  _countFault (CountFaultNone), _legacy (false), _defect (SortOk),
 	  _adaptive (true), _cacheRuns (true), _readAhead (false), _ovcEnabled (false), _ovcControl (false),
+      _storageTiers(false), _ssdLimit(SSD_SIZE), _hddLimit(HDD_SIZE),
 	  _finishedComparisons (0), _finishedFieldComparisons (0)
 {
 	TRACE (false);
@@ -500,6 +502,18 @@ catch (...)
 	delete input;
 	throw;
 } // SortPlan::SortPlan
+
+void SortPlan::setStorageTierDirectories(char const *ssd,char const *hdd)
+{
+    tierRoot(ssd); tierRoot(hdd);
+    std::string a(ssd),b(hdd); _ssdRoot.swap(a); _hddRoot.swap(b);
+}
+void SortPlan::setStorageTierLimits(uint64_t ssd,uint64_t hdd)
+{
+    if(ssd>(uint64_t)SSD_SIZE || ((uint64_t)HDD_SIZE && (!hdd || hdd>(uint64_t)HDD_SIZE)))
+        throw PlanError("runtime storage tier limit exceeds MemHierarchy");
+    _ssdLimit=ssd; _hddLimit=hdd;
+}
 
 SortPlan::~SortPlan ()
 {
@@ -560,6 +574,7 @@ SortIterator::SortIterator (SortPlan const * const plan) :
 	_distinctFinished (false), _defectUsed (false),
 	_observed (false), _observedHash1 (0), _observedHash2 (0),
 	_accounted (0), _peakAccounted (0),
+    _tiers(NULL), _tiersRequested(plan && plan->_storageTiers),
 	_dirAccounted (0), _dirNoted (false),
 	_countingMerge (false),
 	_residentOrder (0), _residentPointerBytes (0),
@@ -579,8 +594,14 @@ SortIterator::SortIterator (SortPlan const * const plan) :
 	// destructor.
 	try
 	{
-		SortOwnerScope const owned (this);
-		build ();
+        SortOwnerScope const owned (this);
+        if(_tiersRequested) {
+            tierRoot(plan->_ssdRoot.c_str()); tierRoot(plan->_hddRoot.c_str());
+            uint64_t cost=tierAdd(sizeof(TierStorage),tierAdd(Record::plannedStringHeap(plan->_ssdRoot.size()),Record::plannedStringHeap(plan->_hddRoot.size())));
+            requireCharge(cost,"storage tier state does not fit in MEMORY_SIZE");
+            _tiers=new TierStorage(plan->_ssdRoot,plan->_hddRoot,plan->_ssdLimit,plan->_hddLimit);
+        }
+        build ();
 	}
 	catch (...)
 	{
@@ -599,6 +620,7 @@ SortIterator::SortIterator (SortPlan const * const plan) :
 		_residentHold.clear ();
 		delete _inputSummary;
 		_inputSummary = NULL;
+        delete _tiers; _tiers=NULL;
 		throw;
 	}
 	++ g_liveSorts;
@@ -627,7 +649,9 @@ SortIterator::~SortIterator ()
 			if (_external->cursors [i].reader != NULL)
 			{
 				_external->cursors [i].reader->stopReadAhead (_readAheadStats);
-				_finalReadBytes += _external->cursors [i].reader->bytesRead ();
+				if(_tiers) { DiskRun const &r=_tiers->finalRuns[i];
+                    _tiers->stats[r.tier].readBytes+=_external->cursors[i].reader->bytesRead(); }
+                _finalReadBytes += _external->cursors [i].reader->bytesRead ();
 				_runDataRead += _external->cursors [i].reader->bytesRead ();
 				_bytesRead += _external->cursors [i].reader->bytesRead ();
 			}
@@ -666,6 +690,7 @@ SortIterator::~SortIterator ()
 	_inputSummary = NULL;
 
 	printStats ();
+    delete _tiers; _tiers=NULL;
 
 	traceprintf ("produced %lu of %lu rows\n",
 			(unsigned long) (_produced),
@@ -785,8 +810,10 @@ Record * SortIterator::pullSorted (bool & charged)
 				incomingCharged = true;
 			}
 		}
-		else
-			incoming = chosen.reader->next ();
+        else {
+            if(_tiers) TIER_EVENT(11,_tiers->finalRuns[best].tier,_tiers->finalRuns[best].seq,NULL,0);
+            incoming=chosen.reader->next();
+        }
 	}
 	catch (...)
 	{
@@ -812,13 +839,23 @@ Record * SortIterator::pullSorted (bool & charged)
 	{
 		if (chosen.reader != NULL)
 		{
-			_finalReadBytes += chosen.reader->bytesRead ();
+			if(_tiers) {
+                try {
+                    DiskRun const &run=_tiers->finalRuns[best];
+                    _tiers->stats[run.tier].readBytes=tierAdd(_tiers->stats[run.tier].readBytes,chosen.reader->bytesRead());
+                } catch(...) { releaseAccounted(outBytes); delete out; throw; }
+            }
+            _finalReadBytes += chosen.reader->bytesRead ();
 			_runDataRead += chosen.reader->bytesRead ();
 			_bytesRead += chosen.reader->bytesRead ();
 			chosen.reader->stopReadAhead (_readAheadStats);
 			delete chosen.reader;
 			chosen.reader = NULL;
-			releaseAccounted ((uint64_t) sizeof (RunReader) + (uint64_t) HDD_PAGE_SIZE);
+            releaseAccounted ((uint64_t) sizeof (RunReader) + (uint64_t) HDD_PAGE_SIZE);
+            if(_tiers) {
+                try { _tiers->erase(_tiers->finalRuns[best]); }
+                catch(...) { releaseAccounted(outBytes); delete out; throw; }
+            }
 		}
 		if (!_ovc) _external->tree.setLeaf (best, -1);
 	}
@@ -1281,16 +1318,22 @@ Record * SortIterator::next ()
 	childAllocPhase (0);
     try
     {
+        if(_tiers && _streamFailed) throw PlanError("sort stream failed");
         // Reducers retain their established terminal error and summary flags.
-        if (_plan->_mode == DISTINCT) return nextDistinct ();
-        if (_plan->_mode == COUNT) return nextCount ();
+        if (_plan->_mode == DISTINCT) { Record *r=nextDistinct(); if(!r) finishTierStorage(); return r; }
+        if (_plan->_mode == COUNT) { Record *r=nextCount(); if(!r) finishTierStorage(); return r; }
         if (_streamFailed) throw PlanError ("sort stream failed");
         bool charged = false;
-        return pullSorted (charged);
+        Record *r=pullSorted(charged); if(!r) finishTierStorage(); return r;
     }
     catch (...)
     {
         _streamFailed = true;
+        if(_tiers) {
+            _sortedRun.failed=_distinctRun.failed=_aggregateRun.failed=true;
+            _sortedRun.complete=_distinctRun.complete=_aggregateRun.complete=false;
+            try { finishTierStorage(); } catch(...) {}
+        }
         if (_external)
             for (size_t i = 0; i < _external->cursors.size (); ++i)
                 if (_external->cursors[i].reader)
@@ -1298,6 +1341,34 @@ Record * SortIterator::next ()
         throw;
     }
 } // SortIterator::next
+
+void SortIterator::finishTierStorage()
+{
+    if(!_tiers) return;
+    if(_ovc) { delete _ovc; _ovc=NULL; releaseAccounted(_ovcBytes); }
+    if(_external) {
+        uint64_t released=sizeof(SortExternal);
+        released=tierAdd(released,_external->treeBytes);
+        released=tierAdd(released,_external->cursors.capacity()*sizeof(Cursor));
+        released=tierAdd(released,_external->resident.capacity()*sizeof(Record *));
+        for(size_t i=0;i<_external->resident.size();++i)
+            if(_external->resident[i]) released=tierAdd(released,_external->resident[i]->accountedBytes());
+        for(size_t i=0;i<_external->cursors.size();++i) {
+            Cursor &cursor=_external->cursors[i];
+            if(cursor.row) released=tierAdd(released,cursor.rowBytes);
+            RunReader *r=cursor.reader;
+            if(r) {
+                r->stopReadAhead(_readAheadStats);
+                _tiers->stats[_tiers->finalRuns[i].tier].readBytes+=r->bytesRead();
+                _finalReadBytes+=r->bytesRead(); _runDataRead+=r->bytesRead(); _bytesRead+=r->bytesRead();
+                released=tierAdd(released,sizeof(RunReader)+(uint64_t)HDD_PAGE_SIZE);
+            }
+        }
+        delete _external; _external=NULL;
+        releaseAccounted(released);
+    }
+    _tiers->cleanup(true);
+}
 
 InputPeek SortIterator::peekNext (uint64_t const room)
 {
@@ -1903,6 +1974,25 @@ static double log2Factorial (RowCount const n)
 
 void SortIterator::printStats () const
 {
+    fprintf(stderr,"sort-stats-tiers tier_requested=%d tier_enabled=%d tier_ssd_limit=%llu tier_hdd_limit=%llu tier_fallbacks=%llu tier_mixed_groups=%llu tier_mixed_final=%llu tier_resident_disk=%llu tier_ssd_device=%llu tier_hdd_device=%llu tier_same_device=%d tier_control_quota=0 tier_control_write=%llu tier_control_read=%llu",
+        _tiersRequested?1:0,_tiers?1:0,
+        (unsigned long long)(_tiers?_tiers->limits[0]:0),(unsigned long long)(_tiers?_tiers->limits[1]:0),
+        (unsigned long long)(_tiers?_tiers->fallbacks:0),(unsigned long long)(_tiers?_tiers->mixedGroups:0),
+        (unsigned long long)(_tiers?_tiers->mixedFinal:0),(unsigned long long)(_tiers?_tiers->residentDisk:0),
+        (unsigned long long)(_tiers?_tiers->devices[0]:0),(unsigned long long)(_tiers?_tiers->devices[1]:0),
+        _tiers && _tiers->devices[0]==_tiers->devices[1]?1:0,
+        (unsigned long long)_manifestWrite,(unsigned long long)_manifestRead);
+    for(int t=0;t<2;++t) {
+        TierCounters empty; TierCounters const &s=_tiers?_tiers->stats[t]:empty;
+        char const *n=t==0?"ssd":"hdd";
+        fprintf(stderr," tier_%s_initial_runs=%llu tier_%s_initial_rows=%llu tier_%s_initial_bytes=%llu tier_%s_intermediate_runs=%llu tier_%s_intermediate_rows=%llu tier_%s_intermediate_bytes=%llu tier_%s_read_bytes=%llu tier_%s_write_bytes=%llu tier_%s_committed=%llu tier_%s_reserved=%llu tier_%s_peak=%llu tier_%s_deleted_runs=%llu tier_%s_deleted_bytes=%llu tier_%s_reuse_runs=%llu tier_%s_reuse_bytes=%llu",
+            n,(unsigned long long)s.initialRuns,n,(unsigned long long)s.initialRows,n,(unsigned long long)s.initialBytes,
+            n,(unsigned long long)s.intermediateRuns,n,(unsigned long long)s.intermediateRows,n,(unsigned long long)s.intermediateBytes,
+            n,(unsigned long long)s.readBytes,n,(unsigned long long)s.writeBytes,n,(unsigned long long)s.committed,n,(unsigned long long)s.reserved,
+            n,(unsigned long long)s.peak,n,(unsigned long long)s.deletedRuns,n,(unsigned long long)s.deletedBytes,n,(unsigned long long)s.reuseRuns,n,(unsigned long long)s.reuseBytes);
+    }
+    fputc('\n',stderr);
+
 	// N is the number of rows sorted, before DISTINCT drops any of them.
 	double const lower = log2Factorial (_consumed);
 	fprintf (stderr,
@@ -2218,6 +2308,15 @@ static void formatRun (char * const buf, size_t const n,
 		throw PlanError ("cannot create sort temporary directory");
 } // formatRun
 
+static void validateTierRun(char const *path,DiskRun const &run,RunReader const &reader)
+{
+    struct stat st;
+    if(stat(path,&st)!=0) throw PlanError("cannot stat storage tier run");
+    if(st.st_size<0 || (uint64_t)st.st_size!=run.bytes || reader.rowCount()!=run.rows ||
+       reader.tsv()!=(run.tsv!=0) || reader.fixedSize()!=run.fixedSize || reader.columns()!=run.columns)
+        throw PlanError("corrupt storage tier run metadata");
+}
+
 static void putRaw (FILE * const file, void const * const data, size_t const n,
 		uint64_t & bytes)
 {
@@ -2267,8 +2366,8 @@ static uint64_t loadU64 (unsigned char const * const raw)
 class ManifestFile
 {
 public:
-	ManifestFile (char const * const path, bool const writing)
-		: _file (NULL), _bytes (0), _writing (writing)
+	ManifestFile (char const * const path, bool const writing, bool tiered=false)
+		: _file (NULL), _bytes (0), _writing (writing), _tiered(tiered)
 	{
 		_file = fopen (path, writing ? "w+b" : "rb");
 		if (_file == NULL)
@@ -2313,12 +2412,14 @@ public:
 		putU64m (_file, run.rows, _bytes);
 		putU32m (_file, run.fixedSize, _bytes);
 		putU32m (_file, run.columns, _bytes);
-		putU32m (_file, run.tsv, _bytes);
+		putU32m (_file, run.tsv | (_tiered ? run.tier<<1 : 0), _bytes);
+        if(_tiered) putU64m(_file,run.bytes,_bytes);
 	}
 	bool read (DiskRun & run)
 	{
-		unsigned char raw [36];
-		size_t const got = fread (raw, 1, sizeof raw, _file);
+		unsigned char raw [44];
+        size_t const length=_tiered?44:36;
+		size_t const got = fread (raw, 1, length, _file);
 		_bytes += (uint64_t) got;
 		if (got == 0)
 		{
@@ -2326,14 +2427,16 @@ public:
 				throw PlanError ("cannot read run");
 			return false;
 		}
-		if (got != sizeof raw)
+		if (got != length)
 			throw PlanError ("truncated run");
 		run.seq = loadU64 (raw);
 		run.order = loadU64 (raw + 8);
 		run.rows = loadU64 (raw + 16);
 		run.fixedSize = loadU32 (raw + 24);
-		run.columns = loadU32 (raw + 28);
-		run.tsv = loadU32 (raw + 32);
+		uint32_t cols=loadU32(raw+28), flags=loadU32(raw+32);
+        if(cols>0x3fffffff || flags>(uint32_t)(_tiered?3:1)) throw PlanError("corrupt run manifest");
+        run.columns=cols; run.tsv=flags&1; run.tier=_tiered?(flags>>1):0;
+        run.bytes=_tiered?loadU64(raw+36):0;
 		return true;
 	}
 private:
@@ -2341,6 +2444,7 @@ private:
 	char _buffer [256];
 	uint64_t _bytes;
 	bool _writing;
+    bool _tiered;
 }; // class ManifestFile
 
 static void appendManifest (TempSpace & temps, DiskRun const & run, uint64_t & written)
@@ -2365,7 +2469,8 @@ static void appendManifest (TempSpace & temps, DiskRun const & run, uint64_t & w
 		putU64m (file, run.rows, bytes);
 		putU32m (file, run.fixedSize, bytes);
 		putU32m (file, run.columns, bytes);
-		putU32m (file, run.tsv, bytes);
+		putU32m (file, run.tsv | (temps.tiered()?run.tier<<1:0), bytes);
+        if(temps.tiered()) putU64m(file,run.bytes,bytes);
 		if (fflush (file) != 0)
 			throw PlanError ("cannot write run");
 		if (fclose (file) != 0)
@@ -2388,7 +2493,7 @@ static uint64_t countManifest (TempSpace const & temps, uint64_t & readBytes)
 {
 	char path [512];
 	formatLeaf (path, sizeof path, temps.directory (), "manifest.bin");
-	ManifestFile in (path, false);
+	ManifestFile in (path, false, temps.tiered());
 	uint64_t count = 0;
 	DiskRun run;
 	while (in.read (run))
@@ -2855,7 +2960,7 @@ uint64_t SortIterator::directoryReserve () const
 {
 	if (_dirNoted)
 		return 0;
-	return plannedDirectoryHeap ();
+	return _tiers ? _tiers->directoryBytes() : plannedDirectoryHeap ();
 } // SortIterator::directoryReserve
 
 void SortIterator::commitRow (Batch & batch, Record * const row, uint64_t & seen)
@@ -2908,7 +3013,7 @@ void SortIterator::noteDirectory (TempSpace const & temps)
 {
 	if (_dirNoted)
 		return;
-	uint64_t const bytes = stringHeapBytes (temps.directory ());
+	uint64_t const bytes = _tiers ? _tiers->directoryBytes() : stringHeapBytes (temps.directory ());
 	requireCharge (bytes, kSpillProblem);
 	_dirAccounted = bytes;
 	_dirNoted = true;
@@ -2942,7 +3047,7 @@ void SortIterator::noteInitialRun (uint64_t const rows, uint64_t const bytes)
 } // SortIterator::noteInitialRun
 
 static uint64_t diskFanIn (uint64_t const accounted, uint64_t const giveBack,
-		bool const residentLeaf, uint64_t const maxRecord, SortMode const mode);
+		bool const residentLeaf, uint64_t const maxRecord, SortMode const mode, bool tiered);
 
 size_t SortIterator::spillChunk (Batch const & batch, uint64_t const incoming,
 		uint64_t const openRuns) const
@@ -2961,7 +3066,7 @@ size_t SortIterator::spillChunk (Batch const & batch, uint64_t const incoming,
 		for (;  count < batch.rows.size ();  ++ count)
 		{
 			uint64_t const left = freed > _accounted ? 0 : _accounted - freed;
-			if (diskFanIn (left, 0, true, incoming, _plan->_mode) >= runsAfter)
+			if (diskFanIn (left, 0, true, incoming, _plan->_mode, _tiers!=NULL) >= runsAfter)
 				break;
 			freed += (uint64_t) batch.rows [count]->accountedBytes ();
 		}
@@ -3027,24 +3132,35 @@ void SortIterator::spillPrefix (Batch & batch, TempSpace & temps, size_t const c
 	bool const tsv = batch.rows [0]->isTsv ();
 	uint32_t const fixed = tsv ? 0 : (uint32_t) batch.rows [0]->size ();
 	uint32_t const columns = (uint32_t) batch.rows [0]->columns ();
-	uint64_t const seq = temps.nextSeq ();
+    if(columns>0x3fffffff) throw PlanError("run schema too wide");
+    if(_tiers && !_dirNoted) noteDirectory(temps);
+    uint64_t const seq = temps.nextSeq ();
 	noteDirectory (temps);
+    uint64_t expected=0;
+    if(_tiers) {
+        expected=32;
+        for(size_t i=0;i<count;++i) expected=tierAdd(expected,tierSerializedRow(*batch.rows[i]));
+    }
+    TierReservation reservation(_tiers,expected,seq,false,count);
 	requireCharge (writerCost (), kSpillProblem);
 	char path [512];
-	formatRun (path, sizeof path, temps.directory (), seq);
+	formatRun (path, sizeof path, temps.runDirectory(reservation.tier), seq);
 	RunWriter * writer = NULL;
 	uint64_t recordSum = 0;
 	try
 	{
 		writer = new RunWriter (path, tsv, fixed, columns);
+        if(_tiers) TIER_EVENT(4,reservation.tier,seq,path,expected);
 		for (size_t i = 0;  i < count;  ++ i)
 		{
 			writer->write (* batch.rows [i]);
 			recordSum += (uint64_t) batch.rows [i]->accountedBytes ();
 		}
-		writer->finish ();
+		if(_tiers) TIER_EVENT(5,reservation.tier,seq,path,expected);
+        writer->finish ();
 		uint64_t const serial = writer->bytesWritten ();
 		uint64_t const raw = writer->fwriteBytes ();
+        reservation.commit(raw);
 		_bytesWritten += raw;
 		_fwriteBytes += raw;
 		_runDataWrite += serial;
@@ -3062,6 +3178,7 @@ void SortIterator::spillPrefix (Batch & batch, TempSpace & temps, size_t const c
 
 	DiskRun meta;
 	meta.seq = seq;
+    meta.tier=reservation.tier; meta.bytes=expected;
 	meta.order = batch.order;
 	meta.rows = (uint64_t) count;
 	meta.fixedSize = fixed;
@@ -3182,20 +3299,31 @@ void SortIterator::spillBatch (Batch & batch, TempSpace & temps)
 	bool const tsv = batch.rows [0]->isTsv ();
 	uint32_t const fixed = tsv ? 0 : (uint32_t) batch.rows [0]->size ();
 	uint32_t const columns = (uint32_t) batch.rows [0]->columns ();
-	uint64_t const seq = temps.nextSeq ();
+    if(columns>0x3fffffff) throw PlanError("run schema too wide");
+    if(_tiers && !_dirNoted) noteDirectory(temps);
+    uint64_t const seq = temps.nextSeq ();
 	noteDirectory (temps);
+    uint64_t expected=0;
+    if(_tiers) {
+        expected=32;
+        for(size_t i=0;i<batch.rows.size ();++i) expected=tierAdd(expected,tierSerializedRow(*batch.rows[i]));
+    }
+    TierReservation reservation(_tiers,expected,seq,false,batch.rows.size ());
 	requireCharge (writerCost (), kSpillProblem);
 	char path [512];
-	formatRun (path, sizeof path, temps.directory (), seq);
+	formatRun (path, sizeof path, temps.runDirectory(reservation.tier), seq);
 	RunWriter * writer = NULL;
 	try
 	{
 		writer = new RunWriter (path, tsv, fixed, columns);
+        if(_tiers) TIER_EVENT(4,reservation.tier,seq,path,expected);
 		for (size_t i = 0;  i < batch.rows.size ();  ++ i)
 			writer->write (* batch.rows [i]);
-		writer->finish ();
+		if(_tiers) TIER_EVENT(5,reservation.tier,seq,path,expected);
+        writer->finish ();
 		uint64_t const serial = writer->bytesWritten ();
 		uint64_t const raw = writer->fwriteBytes ();
+        reservation.commit(raw);
 		_bytesWritten += raw;
 		_fwriteBytes += raw;
 		_runDataWrite += serial;
@@ -3213,6 +3341,7 @@ void SortIterator::spillBatch (Batch & batch, TempSpace & temps)
 
 	DiskRun meta;
 	meta.seq = seq;
+    meta.tier=reservation.tier; meta.bytes=expected;
 	meta.order = batch.order;
 	meta.rows = (uint64_t) batch.rows.size ();
 	meta.fixedSize = fixed;
@@ -3275,7 +3404,20 @@ void SortIterator::mergeGroup (DiskRun const * const group, size_t const count,
 	Tournament tree;
 	uint64_t treeCharge = 0;
 	bool writerCharged = false;
-	RunWriter * writer = NULL;
+    RunWriter *writer=NULL;
+    uint64_t expected=0,outputRows=0;
+    if(_tiers) {
+        expected=32;
+        for(size_t i=0;i<count;++i) {
+            if(group[i].bytes<32) throw PlanError("corrupt run manifest size");
+            expected=tierAdd(expected,group[i].bytes-32);
+            outputRows=tierAdd(outputRows,group[i].rows);
+        }
+    }
+    // Declared before local readers/writer work so rollback runs after catch
+    // closes them. No inputs are removed from quota before output commits.
+    uint64_t const seq=temps.nextSeq();
+    TierReservation reservation(_tiers,expected,seq,true,outputRows);
 	try
 	{
 		local.reserve (count);
@@ -3291,16 +3433,18 @@ void SortIterator::mergeGroup (DiskRun const * const group, size_t const count,
 		{
 			requireCharge (readerCost (), kMergeProblem);
 			char path [512];
-			formatRun (path, sizeof path, temps.directory (), group [g].seq);
+			formatRun (path, sizeof path, temps.runDirectory(group[g].tier), group [g].seq);
 			try
 			{
-				local [g].reader = new RunReader (path);
+				if(_tiers) TIER_EVENT(7,group[g].tier,group[g].seq,path,group[g].bytes);
+                local [g].reader = new RunReader (path);
 			}
 			catch (...)
 			{
 				releaseAccounted (readerCost ());
 				throw;
 			}
+            if(_tiers) validateTierRun(path,group[g],*local[g].reader);
 			local [g].order = group [g].order;
 			local [g].row = local [g].reader->next ();
 			if (local [g].row != NULL)
@@ -3315,6 +3459,7 @@ void SortIterator::mergeGroup (DiskRun const * const group, size_t const count,
 			}
 		}
 
+        if(_tiers) _tiers->group(group,count,false,false);
 		TournamentShape const shape = tournamentShape (count);
 		requireCharge (shape.bytes, kMergeProblem);
 		treeCharge = shape.bytes;
@@ -3354,11 +3499,11 @@ void SortIterator::mergeGroup (DiskRun const * const group, size_t const count,
 
 		requireCharge (writerCost (), kMergeProblem);
 		writerCharged = true;
-		uint64_t const seq = temps.nextSeq ();
 		char path [512];
-		formatRun (path, sizeof path, temps.directory (), seq);
+		formatRun (path, sizeof path, temps.runDirectory(reservation.tier), seq);
 		bool const tsv = group [0].tsv != 0;
 		writer = new RunWriter (path, tsv, group [0].fixedSize, group [0].columns);
+        if(_tiers) TIER_EVENT(4,reservation.tier,seq,path,expected);
 		uint64_t writtenRows = 0;
 		uint64_t order = group [0].order;
 		for (size_t g = 1;  g < count;  ++ g)
@@ -3396,9 +3541,11 @@ void SortIterator::mergeGroup (DiskRun const * const group, size_t const count,
 			delete old;
 		}
 
-		writer->finish ();
+		if(_tiers) TIER_EVENT(5,reservation.tier,seq,path,expected);
+        writer->finish ();
 		uint64_t const serial = writer->bytesWritten ();
 		uint64_t const raw = writer->fwriteBytes ();
+        reservation.commit(raw);
 		_bytesWritten += raw;
 		_fwriteBytes += raw;
 		_runDataWrite += serial;
@@ -3413,7 +3560,8 @@ void SortIterator::mergeGroup (DiskRun const * const group, size_t const count,
 		{
 			if (local [g].reader != NULL)
 			{
-				_runDataRead += local [g].reader->bytesRead ();
+				if(_tiers) _tiers->stats[group[g].tier].readBytes=tierAdd(_tiers->stats[group[g].tier].readBytes,local[g].reader->bytesRead());
+                _runDataRead += local [g].reader->bytesRead ();
 				_bytesRead += local [g].reader->bytesRead ();
 				delete local [g].reader;
 				local [g].reader = NULL;
@@ -3437,6 +3585,7 @@ void SortIterator::mergeGroup (DiskRun const * const group, size_t const count,
 		cursorCharge = 0;
 
 		produced.seq = seq;
+        produced.tier=reservation.tier; produced.bytes=expected;
 		produced.order = order;
 		produced.rows = writtenRows;
 		produced.fixedSize = group [0].fixedSize;
@@ -3447,7 +3596,7 @@ void SortIterator::mergeGroup (DiskRun const * const group, size_t const count,
 		for (size_t g = 0;  g < count;  ++ g)
 		{
 			char oldPath [512];
-			formatRun (oldPath, sizeof oldPath, temps.directory (), group [g].seq);
+			formatRun (oldPath, sizeof oldPath, temps.runDirectory(group[g].tier), group [g].seq);
 			FILE * const sized = fopen (oldPath, "rb");
 			if (sized != NULL)
 			{
@@ -3459,7 +3608,8 @@ void SortIterator::mergeGroup (DiskRun const * const group, size_t const count,
 				}
 				fclose (sized);
 			}
-			if (unlink (oldPath) != 0)
+			if(_tiers) _tiers->erase(group[g]);
+            else if (unlink (oldPath) != 0)
 				throw PlanError ("cannot write run");
 		}
 	}
@@ -3478,7 +3628,8 @@ void SortIterator::mergeGroup (DiskRun const * const group, size_t const count,
 			}
 			if (local [g].reader != NULL)
 			{
-				_runDataRead += local [g].reader->bytesRead ();
+				if(_tiers) _tiers->stats[group[g].tier].readBytes=tierAdd(_tiers->stats[group[g].tier].readBytes,local[g].reader->bytesRead());
+                _runDataRead += local [g].reader->bytesRead ();
 				_bytesRead += local [g].reader->bytesRead ();
 				delete local [g].reader;
 				local [g].reader = NULL;
@@ -3639,7 +3790,7 @@ void SortIterator::armTree (uint64_t maxRecord)
 // `accounted` and does not take a reader or a page. The final stream does
 // not reserve a writer. `giveBack` is resident bytes that a spill would free.
 static uint64_t diskFanIn (uint64_t const accounted, uint64_t const giveBack,
-		bool const residentLeaf, uint64_t const maxRecord, SortMode const mode)
+		bool const residentLeaf, uint64_t const maxRecord, SortMode const mode, bool tiered)
 {
 	if (accounted > (uint64_t) MEMORY_SIZE)
 		return 0;
@@ -3652,6 +3803,10 @@ static uint64_t diskFanIn (uint64_t const accounted, uint64_t const giveBack,
 	uint64_t const countHold = (mode == COUNT) ? maxRecord + maxRecord + 64 : 0;
 	// The loaded disk row, and the next one charged before it is released.
 	uint64_t fixed = maxRecord + maxRecord + distinctHold + countHold;
+    // Tier mode retains its bounded manifest window through consumption.
+    // The off path frees that window after arming; reserve the replacement
+    // handoff at the now-retained-window peak, rather than spending its bytes.
+    if(tiered) { if(maxRecord>UINT64_MAX-fixed) return 0; fixed+=maxRecord; }
 	if (residentLeaf)
 	{
 		uint64_t const leaf = (uint64_t) sizeof (Cursor) + 4u * (uint64_t) sizeof (int);
@@ -3683,7 +3838,7 @@ uint64_t SortIterator::cheapestReduceRows (TempSpace const & temps, uint64_t con
 	requireCharge (ringCharge, kMergeProblem);
 	char path [512];
 	formatLeaf (path, sizeof path, temps.directory (), "manifest.bin");
-	ManifestFile in (path, false);
+	ManifestFile in (path, false, temps.tiered());
 	std::vector<uint64_t> ring;
 	ring.reserve ((size_t) window);
 	if (ring.capacity () > (size_t) window)
@@ -3739,7 +3894,7 @@ void SortIterator::mergeUntil (TempSpace & temps, uint64_t const maxRecord)
 	uint64_t const limit = fanInFor (maxRecord);
 	bool const residentLeaf = ! _residentHold.empty ();
 	uint64_t const finalDisk = diskFanIn (_accounted, 0, residentLeaf, maxRecord,
-			_plan->_mode);
+			_plan->_mode, _tiers!=NULL);
 	_fanInLimit = finalDisk;
 	if (limit > _intermediateFanIn)
 		_intermediateFanIn = limit;
@@ -3816,7 +3971,7 @@ void SortIterator::mergeUntil (TempSpace & temps, uint64_t const maxRecord)
 				}
 				ring.resize ((size_t) touched);
 				uint64_t const scanBefore = _bytesRead;
-				ManifestFile scan (manifest, false);
+				ManifestFile scan (manifest, false, temps.tiered());
 				DiskRun looked;
 				uint64_t sum = 0;
 				uint64_t index = 0;
@@ -3860,8 +4015,8 @@ void SortIterator::mergeUntil (TempSpace & temps, uint64_t const maxRecord)
 				requireCharge (extra, kMergeProblem);
 				groupCharge += extra;
 			}
-			ManifestFile in (manifest, false);
-			ManifestFile out (tmp, true);
+			ManifestFile in (manifest, false, temps.tiered());
+			ManifestFile out (tmp, true, temps.tiered());
 			uint64_t index = 0;
 			uint64_t const span = touched;
 			uint64_t target = chunk;
@@ -3957,7 +4112,7 @@ void SortIterator::streamRuns (TempSpace & temps, uint64_t const maxRecord)
 			}
 			char manifest [512];
 			formatLeaf (manifest, sizeof manifest, temps.directory (), "manifest.bin");
-			ManifestFile in (manifest, false);
+			ManifestFile in (manifest, false, temps.tiered());
 			DiskRun entry;
 			while (in.read (entry))
 				runs.push_back (entry);
@@ -4015,16 +4170,18 @@ void SortIterator::streamRuns (TempSpace & temps, uint64_t const maxRecord)
 			{
 				requireCharge (readerCost (), kMergeProblem);
 				char path [512];
-				formatRun (path, sizeof path, _external->temps.directory (), runs [i].seq);
+				formatRun (path, sizeof path, _external->temps.runDirectory(runs[i].tier), runs [i].seq);
 				try
 				{
-					_external->cursors [i].reader = new RunReader (path);
+					if(_tiers) TIER_EVENT(7,runs[i].tier,runs[i].seq,path,runs[i].bytes);
+                    _external->cursors [i].reader = new RunReader (path);
 				}
 				catch (...)
 				{
 					releaseAccounted (readerCost ());
 					throw;
 				}
+                if(_tiers) validateTierRun(path,runs[i],*_external->cursors[i].reader);
                 if (_readAheadEnabled && i == readAheadCandidate)
                 {
                     _readAheadFallback = _external->cursors [i].reader->enableReadAhead ();
@@ -4048,7 +4205,8 @@ void SortIterator::streamRuns (TempSpace & temps, uint64_t const maxRecord)
 				}
 			}
 		}
-		if ( ! _residentHold.empty ())
+		if(_tiers) _tiers->group(runs.empty()?NULL:&runs[0],runs.size(),true,!_residentHold.empty());
+        if ( ! _residentHold.empty ())
 		{
 			size_t const at = _external->cursors.size ();
 			_external->cursors.resize (at + 1);
@@ -4072,13 +4230,12 @@ void SortIterator::streamRuns (TempSpace & temps, uint64_t const maxRecord)
         // Preserve the accepted off-path allocation overlap exactly. OVC
         // attempts may release the no-longer-needed manifest window first.
         if (!_ovcRequested && !_external->cursors.empty()) armTree(maxRecord);
-		{
-			std::vector<DiskRun> trash;
-			runs.swap (trash);
-		}
-		if (runCharge != 0)
-			releaseAccounted (runCharge);
-		runCharge = 0;
+        if(_tiers) _tiers->finalRuns.swap(runs);
+        else {
+            std::vector<DiskRun> trash; runs.swap(trash);
+            if(runCharge) releaseAccounted(runCharge);
+        }
+        runCharge=0;
         if (_ovcRequested && !_external->cursors.empty()) armTree(maxRecord);
 	}
 	catch (...)
@@ -4092,9 +4249,13 @@ void SortIterator::streamRuns (TempSpace & temps, uint64_t const maxRecord)
 void SortIterator::build ()
 {
 	Record::resetAccountedCalls ();
-	IteratorOwner input (_plan->_input->init ());
+    // Tier mode retains the immutable child summary through verification.
+    if(_tiers && dynamic_cast<WitnessPlan const *>(_plan->_input))
+        requireCharge(sizeof(WitnessRun),"storage tier summary does not fit in MEMORY_SIZE");
+    IteratorOwner input (_plan->_input->init ());
 	Batch batch;
 	TempSpace temps;
+    temps.configure(_tiers);
 	uint64_t maxRecord = 0;
 	uint64_t seen = 0;
 	uint64_t manifestRuns = 0;
@@ -4494,7 +4655,7 @@ void SortIterator::build ()
 			uint64_t const runsAfter = manifestRuns
 					+ (keep < _residentHold.size () ? 1u : 0u);
 			uint64_t const fan = diskFanIn (_accounted - freed, 0, keep > 0,
-					maxRecord, _plan->_mode);
+					maxRecord, _plan->_mode, _tiers!=NULL);
 			if (fan >= runsAfter)
 			{
 				best = keep;

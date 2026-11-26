@@ -115,6 +115,8 @@ class WitnessIterator : public Iterator
 {
 public:
 	WitnessIterator (WitnessPlan const * const plan, int const epoch);
+    void *operator new(size_t bytes);
+    void operator delete(void *pointer) noexcept;
 	~WitnessIterator ();
 	Record * next ();
 	// Forwards to the child. Does not copy a row and does not advance.

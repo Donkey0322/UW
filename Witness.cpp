@@ -89,6 +89,16 @@ private:
 
 } // namespace
 
+// A child/outer Witness control object is not the consuming operator's
+// dynamic working state. Exclude its actual allocation by identity.
+void *WitnessIterator::operator new(size_t bytes)
+{
+    witnessAllocPhase(4);
+    try { void *p=::operator new(bytes); witnessAllocPhase(0); return p; }
+    catch(...) { witnessAllocPhase(0); throw; }
+}
+void WitnessIterator::operator delete(void *p) noexcept { ::operator delete(p); }
+
 WitnessIterator::WitnessIterator (WitnessPlan const * const plan, int const epoch)
 	: _plan (plan), _epoch (epoch), _input (NULL),
 	  _fold1 (0), _fold2 (0),
@@ -128,7 +138,9 @@ WitnessIterator::WitnessIterator (WitnessPlan const * const plan, int const epoc
 	// child; this object's destructor will not run.
 	if (cs764_witness_key_fail != 0)
 		throw std::bad_alloc ();
-	_keys = op->sortedKeys ();
+	witnessAllocPhase(3);
+    _keys = op->sortedKeys ();
+    witnessAllocPhase(1);
 	// A sort has already drained its input witness. InStream fills the
 	// pointer only when its own input reaches EOF, so verify () reads it again.
 	DistinctCheck const * const check = dynamic_cast <DistinctCheck const *> (child.get ());
@@ -317,7 +329,9 @@ Record * WitnessIterator::next ()
 	if (_failed)
 		throw PlanError ("witness: sort check failed");
 
-	Record * const row = _input->next ();
+    Record *row=NULL;
+    try { row=_input->next(); }
+    catch(...) { _failed=true; _verified=false; _run.failed=true; _run.complete=false; throw; }
 	if (row == NULL)
 	{
 		delete _previous;

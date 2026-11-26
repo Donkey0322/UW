@@ -29,7 +29,7 @@ SCRS=
 # headers and code sources
 HDRS=	defs.h Record.h MemHierarchy.h \
 		Iterator.h Scan.h Sort.h Write.h \
-		Witness.h InStream.h MergeJoin.h HashJoin.h Aggregate.h Filter.h RunStore.h Ovc.h
+		Witness.h InStream.h MergeJoin.h HashJoin.h Aggregate.h Filter.h RunStore.h Ovc.h StorageTiers.h StorageTierOptions.h
 SRCS=	defs.cpp Assert.cpp Record.cpp Test.cpp \
 		Iterator.cpp Scan.cpp Sort.cpp Write.cpp \
 		Witness.cpp InStream.cpp MergeJoin.cpp HashJoin.cpp Aggregate.cpp \
@@ -69,7 +69,7 @@ QUERY_TEST_ARGS=--query-bin="$(CURDIR)/Query.exe" \
 .PHONY : test test-regression test-public test-public-sanitizer \
 	test-sanitizer test-sanitizer-regression clean queries \
 	query1 query2 query3 query4 query5 query6 test-queries \
-	test-adaptive test-cache-runs test-read-ahead test-ovc test-hash-join bench-hash-join bench-ovc bench-adaptive bench-cache-runs bench-read-ahead
+	test-adaptive test-cache-runs test-read-ahead test-ovc test-storage-tiers bench-storage-tiers demo-storage-tiers test-hash-join bench-hash-join bench-ovc bench-adaptive bench-cache-runs bench-read-ahead
 
 # Official tests run from the vendored suite. Flags already include the SDK
 # probe above. Plain and sanitizer keep separate work directories.
@@ -137,6 +137,15 @@ test-adaptive : Test.exe
 	python3 tests/test_cli_plan_alloc.py --flags="$(CPPFLAGS)"
 	python3 tests/test_adaptive_sort.py --flags="$(CPPFLAGS)" --test="$(CURDIR)/Test.exe"
 
+test-storage-tiers : Test.exe
+	python3 tests/test_storage_tiers.py --flags="$(CPPFLAGS)" --test="$(CURDIR)/Test.exe"
+
+bench-storage-tiers :
+	python3 bench/bench_storage_tiers.py --flags="$(CPPFLAGS)"
+
+demo-storage-tiers :
+	python3 bench/bench_storage_tiers.py --flags="$(CPPFLAGS)" --demo
+
 test-hash-join :
 	python3 tests/test_hash_join.py --flags="$(CPPFLAGS)"
 
@@ -183,6 +192,7 @@ test-regression : Test.exe IteratorTest.exe Query.exe $(SPILL128) $(SPILL800)
 	python3 tests/test_collect_parse.py || status=$$?; \
 	python3 tests/test_distinct.py --flags="$(CPPFLAGS)" || status=$$?; \
 	python3 tests/test_count.py --flags="$(CPPFLAGS)" || status=$$?; \
+	python3 tests/test_storage_tiers.py --flags="$(CPPFLAGS)" --test="$(CURDIR)/Test.exe" || status=$$?; \
 	python3 tests/test_hash_join.py --flags="$(CPPFLAGS)" || status=$$?; \
 	python3 tests/test_inner_join.py --flags="$(CPPFLAGS)" || status=$$?; \
 	python3 tests/test_outer_join.py --flags="$(CPPFLAGS)" || status=$$?; \
@@ -254,6 +264,7 @@ test-sanitizer-regression :
 	python3 tests/test_collect_parse.py || status=$$?; \
 	python3 tests/test_distinct.py --flags="$(SAN_FLAGS)" || status=$$?; \
 	python3 tests/test_count.py --flags="$(SAN_FLAGS)" || status=$$?; \
+	python3 tests/test_storage_tiers.py --flags="$(SAN_FLAGS)" --test="$(CURDIR)/build/san/Test.exe" || status=$$?; \
 	python3 tests/test_hash_join.py --flags="$(SAN_FLAGS)" || status=$$?; \
 	python3 tests/test_inner_join.py --flags="$(SAN_FLAGS)" || status=$$?; \
 	python3 tests/test_outer_join.py --flags="$(SAN_FLAGS)" || status=$$?; \
@@ -280,13 +291,13 @@ $(OBJS) IteratorTest.o : Ovc.h
 
 $(OBJS) : Makefile defs.h
 Record.o : Record.h
-Test.o : Iterator.h Scan.h Sort.h Write.h
+Test.o : Iterator.h Scan.h Sort.h Write.h StorageTierOptions.h
 IteratorTest.o : Makefile defs.h Record.h Iterator.h Scan.h Sort.h Write.h Witness.h InStream.h MergeJoin.h HashJoin.h
 Iterator.o Scan.o Sort.o Write.o : Iterator.h Record.h
 Witness.o InStream.o MergeJoin.o HashJoin.o Aggregate.o Filter.o : Iterator.h Record.h
 Aggregate.o : Aggregate.h Record.h Witness.h
 Scan.o : Scan.h
-Sort.o : Sort.h Ovc.h MemHierarchy.h RunStore.h
+Sort.o : Sort.h Ovc.h MemHierarchy.h RunStore.h StorageTiers.h
 RunStore.o : RunStore.h Record.h MemHierarchy.h
 Write.o : Write.h
 Witness.o : Witness.h

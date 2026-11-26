@@ -12,6 +12,13 @@
 #include "RunStore.h"
 #include <MemHierarchy.h>
 
+#ifdef CS764_STORAGE_TIERS_TEST
+bool (*cs764_tier_io_fail)(int)=NULL;
+static bool tierIOFail(int site) { return cs764_tier_io_fail && cs764_tier_io_fail(site); }
+#else
+static bool tierIOFail(int) { return false; }
+#endif
+
 static char const RUN_MAGIC [8] = { 'C', 'S', '7', '6', '4', 'R', 'U', 'N' };
 static uint32_t const RUN_VERSION = 1;
 
@@ -136,6 +143,7 @@ RunWriter::~RunWriter ()
 
 void RunWriter::write (Record const & row)
 {
+    if(tierIOFail(1)) throw PlanError("injected tier write error");
 	if (_file == NULL  ||  _finished)
 		writeError ();
 	if (row.isTsv () != _tsv)
@@ -172,6 +180,7 @@ void RunWriter::write (Record const & row)
 
 void RunWriter::finish ()
 {
+    if(tierIOFail(2)) throw PlanError("injected tier flush error");
 	if (_file == NULL  ||  _finished)
 		writeError ();
 	if (fflush (_file) != 0)
@@ -184,7 +193,9 @@ void RunWriter::finish ()
 	_fwrite += 8;
 	if (fflush (_file) != 0)
 		writeError ();
-	if (fclose (_file) != 0)
+	bool const injectedClose=tierIOFail(3);
+    int const closed=fclose(_file);
+	if (closed != 0 || injectedClose)
 	{
 		_file = NULL;
 		writeError ();

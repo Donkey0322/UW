@@ -538,7 +538,7 @@ Runs are contiguous slices of the input, in input order. The in-memory sort is s
 
 The run file starts with the magic `CS764RUN`, a version, the record kind, the fixed width, the column count, and the row count. Each fixed record is exactly its bytes. Each TSV column is a NULL tag or a length plus its bytes. A short read, a bad magic, or a trailing extra byte throws `truncated run` or `corrupt run`. A short fixed-length *input* file can still end early; a damaged run cannot.
 
-`write_bytes` counts bytes passed to `fwrite`; `read_bytes` counts bytes delivered by run/manifest readers. They are not physical disk transfers. There is no SSD tier. Optional asynchronous read-ahead is described above.
+`write_bytes` counts bytes passed to `fwrite`; `read_bytes` counts bytes delivered by run/manifest readers. They are not physical disk transfers. The default is this single HDD path; optional logical SSD/HDD placement is described below. Optional asynchronous read-ahead is described above.
 
 ## Comparison statistics
 
@@ -1004,3 +1004,156 @@ no matches. AVL observation adds O(log distinct_keys) comparisons per non-NULL
 row, plus byte comparison/fingerprint work and copied key storage. No elapsed
 speed threshold, universal linear-time claim or guaranteed advantage over merge
 join is made. Each Sort, HashJoin and MergeJoin in a pipeline has its own budget.
+
+
+### Optional multi-tier external merge sort
+
+Whole-run placement, logical SSD/HDD quotas and mixed-tier final merges are
+implemented. The feature defaults **off**. Both tiers use the existing
+`HDD_PAGE_SIZE` run buffer and read-ahead layout. **Per-tier buffer tuning is not
+implemented; `SSD_PAGE_SIZE` is not used.** There is no background migration,
+compression, key partitioning or advanced tier scheduler.
+
+The official SortPlan constructors are unchanged. Configure before init:
+
+```cpp
+sort->setStorageTiersEnabled(true);
+sort->setStorageTierDirectories(ssdRoot, hddRoot); // std::string or C strings
+sort->setStorageTierLimits(ssdBytes, hddBytes);
+```
+
+Both roots must be explicitly supplied, already exist and be directories.
+Relative paths and spaces are supported. Roots longer than 400 bytes are safely
+rejected to leave room in checked path buffers for owned names and run leaves.
+Each iterator copies its configuration at init. Later setter calls affect future
+iterators only. Quotas, owned directories and reservations belong to that one
+iterator; repeated init and interleaved plans do not share mutable quota state.
+
+Defaults come from `SSD_SIZE` and `HDD_SIZE` in MemHierarchy.h. SSD limit zero
+means SSD is disabled. HDD limit zero means unlimited. Runtime limits may only
+shrink these settings: values above a nonzero compiled limit are rejected, and
+HDD zero cannot bypass a nonzero `HDD_SIZE`. A compiled SSD size of zero cannot
+be enabled with a runtime argument. These are **per-SortIterator logical run-file
+byte quotas**, not filesystem block usage, device-wide capacity, RSS or a shared
+pipeline limit. Concurrent iterators can therefore collectively exceed one
+iterator's quota.
+
+Test.exe accepts these options (both separated and `--option=value` syntax):
+
+```sh
+./Test.exe --count 100000 --size 8 --input input.txt --output output.txt \
+  --storage-tiers on --ssd-dir "/Volumes/Fast Disk/sort" \
+  --hdd-dir "/Volumes/Bulk Disk/sort" --ssd-limit 50000000 --hdd-limit 0
+```
+
+`--storage-tiers off` retains the original single-tier path. The external driver
+uses corresponding trailing tokens: `storage-tiers=on|off`, `ssd-dir=PATH`,
+`hdd-dir=PATH`, `ssd-limit=BYTES`, `hdd-limit=BYTES`. Pass a token containing
+spaces as one quoted argument. Missing/duplicate values, negatives, overflow,
+trailing garbage, absent/non-directory/overlong roots and static-cap bypasses
+are errors.
+
+No owned directories are made for an in-memory execution. At the first spill,
+`mkdtemp` creates one unique child below each root. Even equal roots get distinct
+owned children. The iterator owns those children only: roots, sentinels and
+other executions are never removed or scanned to infer capacity. Failure after
+either mkdtemp/string copy cleans any directories already created. Manifest
+updates use a temporary file and rename inside the HDD owned directory; runs
+are never renamed across tiers.
+
+Before each run, the sorter calculates its exact version-1 serialized size:
+32-byte header, fixed payload bytes or TSV's per-column NULL tags and non-NULL
+4-byte lengths plus text bytes. In intermediate merges this is 32 plus each
+input's serialized size minus its header, with checked arithmetic. The writer's
+8-byte row-count overwrite counts as program write traffic, not additional file
+space. If SSD's committed + reserved + output size fits, reserve SSD; otherwise
+reserve HDD directly. A run bigger than SSD's quota goes directly to HDD. If
+HDD also cannot fit, throw PlanError. Genuine directory, I/O, close and corruption
+errors propagate; they are not converted into a successful placement fallback.
+
+A reservation exists before writer allocation/open. Only successful flush/close
+and actual file-length verification convert it to committed bytes. Rollback
+closes the writer and removes the partial file; an unlink failure retains the
+reservation until owned-directory cleanup succeeds. Intermediate inputs remain
+committed while their output is reserved and written. Their readers close and
+unlink must succeed before quota is released. Later outputs may reuse freed SSD
+space. No temporary deduction of still-existing input files makes an output fit.
+
+Every manifest record can recover tier, sequence, original interval order, rows,
+format and serialized size. It is still 40 bytes in the bounded in-memory window;
+the legacy off manifest remains 36 bytes on disk, and tier mode uses 44. A bounded
+final window stays live for consumption-time deletion and quota release; the
+on-mode admission reserves replacement overlap beside that window. All reads and
+deletes route through the recorded tier. Header/format/rows/length are checked
+against the manifest before reading. Adjacent merge scheduling, original-order
+ties, resident leaves, DISTINCT, COUNT, OVC and read-ahead keep their semantics.
+Placement does not change key intervals or add demonstration-only rewrites.
+
+The controlled operator-new ledger includes the optional state object, copied
+root strings, both owned-directory string heaps **before** first-spill allocation,
+retained manifest window, run writer/readers and their common page buffers, plus
+all existing records/arrays/overlaps. The retained child Witness summary is
+reserved in on mode. Witness control objects are excluded by actual allocation
+identity, and child failures now mark their Witness run failed/incomplete.
+No variable operator metadata is hidden in globals or malloc. Off iterators do
+not allocate tier state or copy tier paths; the TempSpace and DiskRun in-memory
+sizes retain the old off-path costs. Mode-on metadata can change spill/fan-in
+boundaries; that necessary cost is reported rather than masked by changing old
+thresholds. The accepted decoder capacity, disk-head growth, DISTINCT overlap
+and COUNT projection reserves remain in place.
+
+On terminal EOF or failure, readers/workers stop and close before run deletion.
+Both owned directories, reservations and logical usage are cleaned; early
+delete follows the same order. Failure stays sticky and output summaries remain
+failed/incomplete, so Witness cannot verify a failed/partial execution.
+
+`sort-stats-tiers` reports `tier_` fields for requested/configured enablement,
+limits, initial/intermediate run counts/rows/serialized bytes, per-tier delivered
+read and fwrite bytes, current committed/reserved and peak occupied bytes,
+quota fallbacks, committed-run deletion/release and reuse, mixed-input merge
+groups, resident+disk groups and device IDs. In-memory cases have zero runs and
+owned directories even when configuration is enabled. Control/manifest files
+always live in the HDD owned directory and are **excluded from quotas**
+(`tier_control_quota=0`); `tier_control_read/write` report them separately.
+Run write counters include the 8-byte overwrite; occupancy does not. Read-ahead
+raw/discarded bytes stay in the existing read-ahead statistics. Program
+fread/fwrite/pread counters are not physical device I/O.
+
+Equal root `st_dev` IDs establish the same filesystem. Different IDs do not
+establish that the devices are physically SSD and HDD. The role labels come
+from user configuration. The automated tests, demo and benchmark use two
+ordinary temporary roots and report **logical-tier validation; hardware benefit
+NOT-MEASURED**. Real media validation requires user-selected roots on known
+physical devices; this implementation does not require that hardware to test
+placement and correctness and never inserts sleeps to simulate it.
+
+```sh
+make test-storage-tiers
+make demo-storage-tiers
+make bench-storage-tiers
+```
+
+The demo compiles an 8192-byte-memory/128-byte-common-page driver, generates
+actual mixed runs, checks full output, prints device/tier/memory statistics and
+cleans its dedicated temporary roots. The benchmark uses 65536 bytes and a
+4096-byte common page, covers in-memory/all-HDD/all-SSD/mixed and multi-round
+controls, and writes only `bench/storage-tiers/stats.csv`. It records base/dirty,
+seed, settings, full-row oracle, schedule/rewrite, per-tier I/O/quota and memory.
+HDD logical-byte savings are attributed to placement only when the compared
+schedules match; otherwise the difference is marked NOT-ATTRIBUTED. No wall-clock
+threshold or physical speedup claim is used.
+
+The suite includes exact/one-byte quota boundaries with real version-1 run
+files, input/output occupancy overlap, SSD reuse, same-root sentinels, actual
+mixed reader groups and resident leaves, stable fixed/TSV oracles, NULL/composite
+and non-natural keys, DISTINCT/COUNT, path/static-cap CLI checks, iterator
+snapshots/interleaving, directory/reservation/write/flush/close/read/delete
+failures, both-tier corruption/truncation/tails, live-worker early deletion and
+errors, and an ordinary operator-new failure scan. It checks Records, iterators,
+new/delete balance, workers, descriptors, owned directories, state and
+reservations before process exit. All 32 adaptive x cache x read-ahead x OVC x
+tiers combinations use the same genuinely external input and report actual
+activation/fallback separately. Tests are also integrated into normal and
+sanitizer regression and run sequentially with other global-directory counters.
+ASan operator-new injection/independent allocation measurement are NOT-RUN;
+unsupported LSan is NOT-RUN and not counted as passed.

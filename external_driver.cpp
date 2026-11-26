@@ -20,6 +20,7 @@
 #include "HashJoin.h"
 #include "Scan.h"
 #include "Sort.h"
+#include "StorageTierOptions.h"
 #include "Witness.h"
 
 extern "C" int cs764_filter_fault;
@@ -675,13 +676,14 @@ static int fail (char const * const message)
 } // fail
 
 static SortPlan * adaptPlan (SortPlan * const plan, bool const adaptive,
-		bool const cacheRuns = true, bool const readAhead = false, bool const ovc = false, bool const control = false)
+		bool const cacheRuns = true, bool const readAhead = false, bool const ovc = false, bool const control = false, StorageTierOptions const *tierOptions=NULL)
 {
 	plan->setAdaptiveEnabled (adaptive);
 	plan->setCacheRunsEnabled (cacheRuns);
     plan->setReadAheadEnabled (readAhead);
     plan->setOffsetValueCodingEnabled(ovc);
     plan->setOffsetValueCodingFullScanControl(control);
+    if(tierOptions) { try { tierOptions->apply(plan); } catch(...) { delete plan; throw; } }
 	return plan;
 } // adaptPlan
 
@@ -690,7 +692,7 @@ static SortPlan * adaptPlan (SortPlan * const plan, bool const adaptive,
 // Commands without tokens keep both defaults on. Rejects argc < base so
 // callers never read argv slots that were not supplied.
 static bool commandSortOptions (int const argc, char * argv [], int const base,
-		bool & adaptive, bool & cacheRuns, bool & readAhead, bool & ovc, bool & control)
+		bool & adaptive, bool & cacheRuns, bool & readAhead, bool & ovc, bool & control, StorageTierOptions &tiers)
 {
 	adaptive = true;
 	cacheRuns = true;
@@ -743,8 +745,7 @@ static bool commandSortOptions (int const argc, char * argv [], int const base,
         { if (seenOvc) return false; seenOvc=true; ovc=strcmp(argv[i],"ovc=on")==0; }
         else if (strcmp(argv[i],"ovc-control=on")==0 || strcmp(argv[i],"ovc-control=off")==0)
         { if (seenControl) return false; seenControl=true; control=strcmp(argv[i],"ovc-control=on")==0; }
-		else
-			return false;
+        else { int result=tiers.token(argv[i]); if(result!=1) return false; }
 	}
 	return true;
 } // commandSortOptions
@@ -808,7 +809,7 @@ static void drainFixed (Iterator & it, char const * const outputPath)
 
 static int sortFixed (char const * const input, char const * const output,
 		unsigned long const count, unsigned const size, bool const witness,
-		bool const adaptive = true, bool const cacheRuns = true, bool const readAhead = false, bool const ovc = false, bool const control = false)
+		bool const adaptive = true, bool const cacheRuns = true, bool const readAhead = false, bool const ovc = false, bool const control = false, StorageTierOptions const *tierOptions=NULL)
 {
 	int const liveBefore = Record::liveCount ();
 	int const tempsBefore = tempDirs ();
@@ -820,7 +821,7 @@ static int sortFixed (char const * const input, char const * const output,
 		if (witness)
 		{
 			plan = new WitnessPlan (adaptPlan (new SortPlan (new WitnessPlan (scan)),
-					adaptive, cacheRuns, readAhead, ovc, control));
+					adaptive, cacheRuns, readAhead, ovc, control, tierOptions));
 			it = plan->init ();
 			drainFixed (* it, output);
 			WitnessPlan * const top = dynamic_cast <WitnessPlan *> (plan);
@@ -841,7 +842,7 @@ static int sortFixed (char const * const input, char const * const output,
 			return 0;
 		}
 
-		plan = adaptPlan (new SortPlan (scan), adaptive, cacheRuns, readAhead, ovc, control);
+		plan = adaptPlan (new SortPlan (scan), adaptive, cacheRuns, readAhead, ovc, control, tierOptions);
 		allocStart ();
 		Record::resetCompareKeyCalls ();
 		it = plan->init ();
@@ -917,7 +918,7 @@ enum TsvQuery { TsvSort, TsvDistinct, TsvInStream, TsvCount, TsvInCount };
 static int sortTsv (char const * const input, char const * const output,
 		char const * const keysText, TsvQuery const query,
 		bool const witness, bool const measure, int const counted = ALL_ROWS,
-		bool const adaptive = true, bool const cacheRuns = true, bool const readAhead = false, bool const ovc = false, bool const control = false)
+		bool const adaptive = true, bool const cacheRuns = true, bool const readAhead = false, bool const ovc = false, bool const control = false, StorageTierOptions const *tierOptions=NULL)
 {
 	int const liveBefore = Record::liveCount ();
 	int const tempsBefore = tempDirs ();
@@ -930,41 +931,41 @@ static int sortTsv (char const * const input, char const * const output,
 		if (query == TsvInStream)
 		{
 			Plan * const sorted = new WitnessPlan (adaptPlan (new SortPlan (
-					new WitnessPlan (scan), keys), adaptive, cacheRuns, readAhead, ovc, control));
+					new WitnessPlan (scan), keys), adaptive, cacheRuns, readAhead, ovc, control, tierOptions));
 			Plan * const stream = new InStreamPlan (sorted, keys, DISTINCT);
 			plan = witness ? new WitnessPlan (stream) : stream;
 		}
 		else if (query == TsvInCount)
 		{
 			Plan * const sorted = new WitnessPlan (adaptPlan (new SortPlan (
-					new WitnessPlan (scan), keys), adaptive, cacheRuns, readAhead, ovc, control));
+					new WitnessPlan (scan), keys), adaptive, cacheRuns, readAhead, ovc, control, tierOptions));
 			Plan * const stream = new InStreamPlan (sorted, keys, COUNT, counted);
 			plan = witness ? new WitnessPlan (stream) : stream;
 		}
 		else if (query == TsvCount)
 		{
 			if (witness)
-				plan = new WitnessPlan (adaptPlan (new SortPlan (new WitnessPlan (scan), keys, COUNT, counted), adaptive, cacheRuns, readAhead, ovc, control));
+				plan = new WitnessPlan (adaptPlan (new SortPlan (new WitnessPlan (scan), keys, COUNT, counted), adaptive, cacheRuns, readAhead, ovc, control, tierOptions));
 			else if (measure)
-				plan = adaptPlan (new SortPlan (scan, keys, COUNT, counted), adaptive, cacheRuns, readAhead, ovc, control);
+				plan = adaptPlan (new SortPlan (scan, keys, COUNT, counted), adaptive, cacheRuns, readAhead, ovc, control, tierOptions);
 			else
-				plan = adaptPlan (new SortPlan (new WitnessPlan (scan), keys, COUNT, counted), adaptive, cacheRuns, readAhead, ovc, control);
+				plan = adaptPlan (new SortPlan (new WitnessPlan (scan), keys, COUNT, counted), adaptive, cacheRuns, readAhead, ovc, control, tierOptions);
 		}
 		else if (query == TsvDistinct)
 		{
 			if (witness)
-				plan = new WitnessPlan (adaptPlan (new SortPlan (new WitnessPlan (scan), keys, DISTINCT), adaptive, cacheRuns, readAhead, ovc, control));
+				plan = new WitnessPlan (adaptPlan (new SortPlan (new WitnessPlan (scan), keys, DISTINCT), adaptive, cacheRuns, readAhead, ovc, control, tierOptions));
 			else if (measure)
-				plan = adaptPlan (new SortPlan (scan, keys, DISTINCT), adaptive, cacheRuns, readAhead, ovc, control);
+				plan = adaptPlan (new SortPlan (scan, keys, DISTINCT), adaptive, cacheRuns, readAhead, ovc, control, tierOptions);
 			else
-				plan = adaptPlan (new SortPlan (new WitnessPlan (scan), keys, DISTINCT), adaptive, cacheRuns, readAhead, ovc, control);
+				plan = adaptPlan (new SortPlan (new WitnessPlan (scan), keys, DISTINCT), adaptive, cacheRuns, readAhead, ovc, control, tierOptions);
 		}
 		else if (witness)
-			plan = new WitnessPlan (adaptPlan (new SortPlan (new WitnessPlan (scan), keys), adaptive, cacheRuns, readAhead, ovc, control));
+			plan = new WitnessPlan (adaptPlan (new SortPlan (new WitnessPlan (scan), keys), adaptive, cacheRuns, readAhead, ovc, control, tierOptions));
 		else if (measure)
-			plan = adaptPlan (new SortPlan (scan, keys), adaptive, cacheRuns, readAhead, ovc, control);
+			plan = adaptPlan (new SortPlan (scan, keys), adaptive, cacheRuns, readAhead, ovc, control, tierOptions);
 		else
-			plan = adaptPlan (new SortPlan (new WitnessPlan (scan), keys), adaptive, cacheRuns, readAhead, ovc, control);
+			plan = adaptPlan (new SortPlan (new WitnessPlan (scan), keys), adaptive, cacheRuns, readAhead, ovc, control, tierOptions);
 		// Plans exist before tracking starts, so their allocations are not
 		// part of the sort's working set. The measurement path has no
 		// witness: a witness keeps rows of its own after next() returns.
@@ -4307,6 +4308,10 @@ static int adaptiveIsolation ()
 #include "tests/hash_join_probe.h"
 #endif
 
+#ifdef CS764_STORAGE_TIERS_TEST
+#include "tests/storage_tiers_probe.h"
+#endif
+
 int main (int argc, char * argv [])
 {
 	try
@@ -4320,6 +4325,9 @@ int main (int argc, char * argv [])
 #endif
 #ifdef CS764_HASH_JOIN_TEST
         if(argc>=3 && strcmp(argv[1],"hash-probe")==0) return hashProbe(argc,argv);
+#endif
+#ifdef CS764_STORAGE_TIERS_TEST
+        if(argc==6 && strcmp(argv[1],"tier-probe")==0) return storageTierProbe(argv[2],argv[3],argv[4],argv[5]);
 #endif
 		if (argc < 2)
 			return fail ("missing mode");
@@ -4343,81 +4351,82 @@ int main (int argc, char * argv [])
 			bool cacheRuns = true;
             bool readAhead = false;
             bool ovc=false, control=false;
+            StorageTierOptions tiers;
 			if (strcmp (argv [1], "sort-fixed") == 0)
 			{
 				if (argc < 6)
 					return fail ("sort-fixed requires size");
-				if ( ! commandSortOptions (argc, argv, 6, adaptive, cacheRuns, readAhead, ovc, control))
+				if ( ! commandSortOptions (argc, argv, 6, adaptive, cacheRuns, readAhead, ovc, control, tiers))
 					return fail ("bad sort options");
 				return sortFixed (argv [2], argv [3],
 						strtoul (argv [4], NULL, 10),
 						(unsigned) strtoul (argv [5], NULL, 10), false, adaptive,
-						cacheRuns, readAhead, ovc, control);
+						cacheRuns, readAhead, ovc, control, &tiers);
 			}
 			if (strcmp (argv [1], "witness-fixed") == 0)
 			{
 				if (argc < 6)
 					return fail ("witness-fixed requires size");
-				if ( ! commandSortOptions (argc, argv, 6, adaptive, cacheRuns, readAhead, ovc, control))
+				if ( ! commandSortOptions (argc, argv, 6, adaptive, cacheRuns, readAhead, ovc, control, tiers))
 					return fail ("bad sort options");
 				return sortFixed (argv [2], argv [3],
 						strtoul (argv [4], NULL, 10),
 						(unsigned) strtoul (argv [5], NULL, 10), true, adaptive,
-						cacheRuns, readAhead, ovc, control);
+						cacheRuns, readAhead, ovc, control, &tiers);
 			}
 			if (strcmp (argv [1], "sort-tsv") == 0)
 			{
 				if (argc < 5)
 					return fail ("sort-tsv requires keys");
-				if ( ! commandSortOptions (argc, argv, 5, adaptive, cacheRuns, readAhead, ovc, control))
+				if ( ! commandSortOptions (argc, argv, 5, adaptive, cacheRuns, readAhead, ovc, control, tiers))
 					return fail ("bad sort options");
 				return sortTsv (argv [2], argv [3], argv [4], TsvSort, false, false,
-						ALL_ROWS, adaptive, cacheRuns, readAhead, ovc, control);
+						ALL_ROWS, adaptive, cacheRuns, readAhead, ovc, control, &tiers);
 			}
 			if (strcmp (argv [1], "sort-tsv-alloc") == 0)
 			{
 				if (argc < 5)
 					return fail ("sort-tsv-alloc requires keys");
-				if ( ! commandSortOptions (argc, argv, 5, adaptive, cacheRuns, readAhead, ovc, control))
+				if ( ! commandSortOptions (argc, argv, 5, adaptive, cacheRuns, readAhead, ovc, control, tiers))
 					return fail ("bad sort options");
 				return sortTsv (argv [2], argv [3], argv [4], TsvSort, false, true,
-						ALL_ROWS, adaptive, cacheRuns, readAhead, ovc, control);
+						ALL_ROWS, adaptive, cacheRuns, readAhead, ovc, control, &tiers);
 			}
 			if (strcmp (argv [1], "witness-tsv") == 0)
 			{
 				if (argc < 5)
 					return fail ("witness-tsv requires keys");
-				if ( ! commandSortOptions (argc, argv, 5, adaptive, cacheRuns, readAhead, ovc, control))
+				if ( ! commandSortOptions (argc, argv, 5, adaptive, cacheRuns, readAhead, ovc, control, tiers))
 					return fail ("bad sort options");
 				return sortTsv (argv [2], argv [3], argv [4], TsvSort, true, false,
-						ALL_ROWS, adaptive, cacheRuns, readAhead, ovc, control);
+						ALL_ROWS, adaptive, cacheRuns, readAhead, ovc, control, &tiers);
 			}
 			if (strcmp (argv [1], "sort-distinct") == 0)
 			{
 				if (argc < 5)
 					return fail ("sort-distinct requires keys");
-				if ( ! commandSortOptions (argc, argv, 5, adaptive, cacheRuns, readAhead, ovc, control))
+				if ( ! commandSortOptions (argc, argv, 5, adaptive, cacheRuns, readAhead, ovc, control, tiers))
 					return fail ("bad sort options");
 				return sortTsv (argv [2], argv [3], argv [4], TsvDistinct, true, false,
-						ALL_ROWS, adaptive, cacheRuns, readAhead, ovc, control);
+						ALL_ROWS, adaptive, cacheRuns, readAhead, ovc, control, &tiers);
 			}
 			if (strcmp (argv [1], "sort-distinct-alloc") == 0)
 			{
 				if (argc < 5)
 					return fail ("sort-distinct-alloc requires keys");
-				if ( ! commandSortOptions (argc, argv, 5, adaptive, cacheRuns, readAhead, ovc, control))
+				if ( ! commandSortOptions (argc, argv, 5, adaptive, cacheRuns, readAhead, ovc, control, tiers))
 					return fail ("bad sort options");
 				return sortTsv (argv [2], argv [3], argv [4], TsvDistinct, false, true,
-						ALL_ROWS, adaptive, cacheRuns, readAhead, ovc, control);
+						ALL_ROWS, adaptive, cacheRuns, readAhead, ovc, control, &tiers);
 			}
 			if (strcmp (argv [1], "instream-distinct") == 0)
 			{
 				if (argc < 5)
 					return fail ("instream-distinct requires keys");
-				if ( ! commandSortOptions (argc, argv, 5, adaptive, cacheRuns, readAhead, ovc, control))
+				if ( ! commandSortOptions (argc, argv, 5, adaptive, cacheRuns, readAhead, ovc, control, tiers))
 					return fail ("bad sort options");
 				return sortTsv (argv [2], argv [3], argv [4], TsvInStream, true, false,
-						ALL_ROWS, adaptive, cacheRuns, readAhead, ovc, control);
+						ALL_ROWS, adaptive, cacheRuns, readAhead, ovc, control, &tiers);
 			}
 		}
 		{
@@ -4425,13 +4434,14 @@ int main (int argc, char * argv [])
 			bool cacheRuns = true;
             bool readAhead = false;
             bool ovc=false, control=false;
+            StorageTierOptions tiers;
 			if (strcmp (argv [1], "sort-count") == 0
 					||  strcmp (argv [1], "sort-count-alloc") == 0
 					||  strcmp (argv [1], "instream-count") == 0)
 			{
 				if (argc < 6)
 					return fail ("sort-count requires counted column");
-				if ( ! commandSortOptions (argc, argv, 6, adaptive, cacheRuns, readAhead, ovc, control))
+				if ( ! commandSortOptions (argc, argv, 6, adaptive, cacheRuns, readAhead, ovc, control, tiers))
 					return fail ("bad sort options");
 				int counted = ALL_ROWS;
 				if (strcmp (argv [5], "*") != 0)
@@ -4440,7 +4450,7 @@ int main (int argc, char * argv [])
 				bool const stream = strcmp (argv [1], "instream-count") == 0;
 				TsvQuery const query = stream ? TsvInCount : TsvCount;
 				return sortTsv (argv [2], argv [3], argv [4], query, ! alloc, alloc,
-						counted, adaptive, cacheRuns, readAhead, ovc, control);
+						counted, adaptive, cacheRuns, readAhead, ovc, control, &tiers);
 			}
 		}
 		if (strcmp (argv [1], "early") == 0  &&  argc == 5)
