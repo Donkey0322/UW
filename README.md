@@ -1,70 +1,59 @@
-## Requirements
-0. Verifying the sort operation – comparing input & output
-1. Internal and external merge sort
-2. Graceful degradation (into & beyond a single merge step)
-3. Optimal comparison count: log 2 (N!) for N keys
-4. [optional] Asynchronous read-ahead, forecasting
-5. [optional] Cache-size runs in memory
-6. [optional] Fast string comparisons (offset-value coding)
-7. In-sort and in-stream duplicate removal, + verification
-8. Merge join, intersection, difference, + verification
+# CS764 Final Project
 
-## MemHierarchy
-Only main memory and HDD are required. Leveraging other tiers is a bonus. 
+This submission implements the iterator-based query engine, stable internal and external merge sort, and Query 1–6. The required interfaces retain the names `Scan`, `Sort`, `Filter`, `InStream`, `Witness`, and `MergeJoin`.
 
-## Test Sets
-I will release the test set in the middle of the semester. To help your code align with the tests, I want you to keep the same naming convention as the current set. Basically, all the plans that will be used are 
-- Scan
-- Sort
-- Filter
-- InStream
-- Witness
-- MergeJoin
+## Quick start
 
-Feel free to create other subplans below each plan, but don't change the main plan it's implementing. For example, in-sort duplicate removal should be implemented in the sort iterator. 
+Use GNU Make, a C++11 compiler available as `g++` (Clang is supported), POSIX threads, and Python 3 with its standard library. Run these commands from the extracted project root.
 
-The exact arguments passed to each plan are your choice. My test cases released later may not align with the exact implementation you did, but it should be an easy fix for you to adapt them to your code. You only need to follow the fixed naming for the plans for now. I strongly recommend that you write a README in your implementation and provide examples of how to run different plans with your implementation. 
+```sh
+make
+./Test.exe --count 100 --size 8 --seed 1 --output output.txt
+make test-public
+make query1
+make test
+```
 
-## List of queries we want to execute with your implementation
-1. “from students s, enrollment e
-where s.id = e.id” -- merge join
-2. “from students s, enrollment e
-where s.year = ‘junior’ and e.grade = ‘D’ and s.id = e.id”
-3. “from students s left join enrollment e on s.id = e.id”
-4. “from students s, enrollment e, courses c
-where c.no = e.no and s.id = e.id” -- two merge joins
-5. “count (A) group by B” – beware of “A is null”
-6. “count (distinct A) group by B” – two operators
-7. “count (distinct A), count (distinct B) group by C” – extra!
-8. “select * from students s where not exist (
-select * from courses c where c.name like “*database*”
-and not exist (
-select * from enrollment e
-where e.no = c.no and e.id = s.id))” – extra, extra!!
+`make test-public` runs the instructor’s **19 original C++ tests** from `tests/public/`, using their original Makefile, fixtures and expected outputs. The runner verifies the stored checksums before building. `make test` runs the project’s regression suite and then those same 19 instructor tests.
 
-## What's in this directory
-A naive in-memory bubble sort is implemented. I use the Write plan to write the final results to a file just for demo. Filter is left as the original starter code and is not compiled; it still returns `bool` from `next ()` and needs to be updated to return `Record *` before it can be used. Also, it only contains a fixed-size, one-column record. You should handle composite keys in your implementation. The way to write them is your choice. I also implemented a separate Record class to represent a record, so some of the skeleton code I provided uses it, but feel free to change that if you want.
+## Required features
 
-The paragraph above is the instructor's description of the starter code. The in-memory bubble sort has since been replaced; see the status section below. Plan names are unchanged: `Scan`, `Sort`, `Filter`, `InStream`, `Witness`, `MergeJoin`. `Filter::next` returns `Record *`. Filter, InStream, and MergeJoin construct with the official signatures and throw `PlanError` instead of returning an empty result.
+| Feature | Implemented scope | Run | Verification |
+| --- | --- | --- | --- |
+| Scan, write and filter | Fixed-length records, TSV with NULLs, header-free output, nine filter predicates | `make query2` for filters and TSV, or the fixed-length command above | `make test-public` (t01, t18–t19), `make test-regression` for all predicates |
+| Merge sort | Stable internal and external sort with single and multi-round spill, graceful degradation and per-sort `MEMORY_SIZE` accounting | `./Test.exe --tsv --input queries/data/students.tsv --keys 2,1 --output sorted.tsv` | `make test-regression` checks spill boundaries, run sizes, independent allocation peaks, comparisons and the reported log₂(N!) reference |
+| DISTINCT and COUNT | In-sort and in-stream full-row duplicate removal, COUNT(*) and COUNT(column) on single or compound groups | `make test-public` (t04–t08) and `make query5 query6` | Instructor outputs, full-row Python oracles and Witness. COUNT(column) ignores NULL values |
+| Merge joins | INNER, LEFT/RIGHT/FULL OUTER, LEFT/RIGHT SEMI and LEFT/RIGHT ANTI | `make test-public` (t09–t14) | Instructor outputs and regression oracles for all eight variants |
+| Set operations | TSV UNION, INTERSECT and DIFFERENCE on sorted full rows | `make test-public` (t15–t17) | Instructor outputs and full-row Python oracles |
+| Witness and boundary coverage | Input summaries and operator-specific checks at EOF | `make test` | Exact-output oracles complement Witness fingerprints. Cases cover empty, single, constant, duplicate, ordered and reversed inputs, compound keys, NULLs, and the memory boundary |
 
-## Current status
+## Query 1–6
 
-External sort, `DISTINCT`, `COUNT`, the eight merge joins, `UNION` / `INTERSECT` / `DIFFERENCE`, and the nine `Filter` operators are implemented. Their contracts are in the sections below. Query plans 1–6 are implemented in `queries/` and are not a claim that the whole rubric is finished.
+Each target writes a header-free TSV to `queries/out/qNN.tsv` and reports `verified 1` on stderr after its output Witness checks succeed. Run `make test-queries` for each plan’s dedicated tests, including full-output oracles and small-budget spill cases.
 
-Adaptive batch sort and cache-sized in-memory subruns are implemented. Optional asynchronous read-ahead is implemented for one selected run in the final merge; it defaults off. Their scope and measurements are described below.
+| Query | Plan | Run | Dedicated test |
+| --- | --- | --- | --- |
+| 1 | Students ⋈ enrollment on student ID | `make query1` | `tests/test_query01.py` |
+| 2 | Filter junior students and D grades, then join | `make query2` | `tests/test_query02.py` |
+| 3 | Left outer join students to enrollment | `make query3` | `tests/test_query03.py` |
+| 4 | Join students to enrollment, then join courses on course number | `make query4` | `tests/test_query04.py` |
+| 5 | COUNT(A) GROUP BY B | `make query5` | `tests/test_query05.py` |
+| 6 | COUNT(DISTINCT A) GROUP BY B using two operators | `make query6` | `tests/test_query06.py` |
 
-Still open, and not treated as done:
+Standalone `COUNT_DISTINCT` and the historical optional Queries 7–8 are unimplemented.
 
-- In-memory TSV `INNER HashJoin` is implemented for unsorted inputs; other HashJoin variants and external hash join are not. Final-merge OVC is optional and defaults off.
-- `COUNT_DISTINCT` as one operator is not implemented. Query 6 uses two existing operators instead.
-- Queries 7 and 8 (two distinct counts, and the nested `NOT EXISTS`) are not implemented.
-- Official tests `t01`–`t19` cover the operators they name. Passing them does not mean the rubric is complete.
+## Extra credit
 
-`MEMORY_SIZE` is the accounted working memory of one operator that keeps a ledger (`Sort`, and the join when it holds a group or spills). It is not a single budget for every operator in a pipeline, and it is not a cap on allocator overhead or process RSS. A `Filter` or `MergeJoin` whose child can report a size peeks one real output row. A source that still cannot report a size stays `Unknown`, and that sort spills the current batch before reading another row.
+| Feature | Implemented scope and limits | Run and verify |
+| --- | --- | --- |
+| Async read-ahead / forecasting | **Partial.** Optional worker for one final-merge run, with synchronous fallback. Some operators forecast the next output row size. Advanced forecasting and async intermediate merges are unimplemented | `make test-read-ahead`, `make bench-read-ahead` |
+| Offset-value coding | **Partial.** Optional OVC for final streaming merge with budget fallback. Run generation and intermediate merges use ordinary comparisons | `make test-ovc`, `make bench-ovc` |
+| Cache-sized runs | Implemented in memory. Contiguous subruns use a logical cache workset estimate. Hardware cache residency is unmeasured | `make test-cache-runs`, `make bench-cache-runs` |
+| Adaptive sort | Implemented per batch. Detects monotonic ranges and skips ordered merges. External natural runs across batches are outside this scope | `make test-adaptive`, `make bench-adaptive` |
+| Hash join | **Partial.** In-memory TSV INNER with unsorted inputs. External hash join and other variants are unimplemented | `make test-hash-join`, `make bench-hash-join` |
+| Multi-tier merge sort | **Partial.** Resident memory plus SSD/HDD run placement, logical quotas and mixed-tier merge. Both disk tiers share `HDD_PAGE_SIZE`. Per-tier tuning, migration and hardware speedup measurements are outside this scope | `make demo-storage-tiers`, `make test-storage-tiers`, `make bench-storage-tiers` |
 
-### Early sort notes
-
-The notes below this status section record how each operator was built. The in-memory sort is a hand-written bottom-up merge sort. It does not call `std::sort` or `std::stable_sort`. Later sections add external runs, duplicate removal, grouping, joins, and filters; those are no longer missing.
+The source tar includes the code, fixtures, tests and recorded benchmark tables. Benchmark Git provenance is marked `unavailable` when the source tree has no Git metadata. Benchmark commands write new measurements to their documented paths in the extracted tree.
 
 ## Build, run, and test
 
@@ -73,7 +62,7 @@ Compilation is `g++ -g -Og -D_DEBUG -Wall -std=c++11 -pedantic`. `-std=c++11` re
 ```bash
 make
 ./Test.exe --count 100 --size 8 --seed 1 --output output.txt
-./Test.exe --input input.txt --size 8 --count 1000 --output sorted.txt
+./Test.exe --input output.txt --size 8 --count 1000 --output sorted.txt
 ./Test.exe --help
 
 make test-regression
@@ -95,7 +84,7 @@ make clean
 
 The released suite is stored unmodified in `tests/public/`. `tests/public/ORIGIN.md` and `tests/public/SHA256SUMS` are repository files, not files from that package. `SHA256SUMS` is the SHA-256 of each official file. The runner refuses to start when a stored file does not match. Nothing in the run reads the original download, and a clean checkout does not need a pre-existing `build/` directory.
 
-These 19 tests cover basic scan, sort, duplicate removal, grouping, merge join, set operations, and filter. Passing them does not mean the rubric is complete. `FAIL`, `UNSP` / `UNSUPPORTED`, a missing test, a repeated result, an unknown result, or a non-zero `make` status is a failure. A line that only says `N of N tests passed` is not treated as success. A `TESTS` prefix that matches nothing fails before any test runs; it is not skipped and it does not expand to the full suite. `TESTS="t02 t09"` runs the tests whose names start with those prefixes.
+`make test-public` builds and runs the instructor’s 19 original C++ tests. These tests cover basic scan, sort, duplicate removal, grouping, merge join, set operations, and filter. Passing them does not mean the rubric is complete. `FAIL`, `UNSP` / `UNSUPPORTED`, a missing test, a repeated result, an unknown result, or a non-zero `make` status is a failure. A line that only says `N of N tests passed` is not treated as success. A `TESTS` prefix that matches nothing fails before any test runs; it is not skipped and it does not expand to the full suite. `TESTS="t02 t09"` runs the tests whose names start with those prefixes.
 
 `make test-public-sanitizer` builds the suite and the engine with the same AddressSanitizer and UndefinedBehaviorSanitizer flags as `make test-sanitizer`. Its work directory is `build/public-tests/sanitizer`. The ordinary run uses `build/public-tests/plain`. Each run writes `runner-stdout.txt`, `runner-stderr.txt`, and `runner-summary.txt` in that work directory, and the suite writes `out/` and its own `build/` there. Those directories are removed by `make clean`. `make clean` does not remove `tests/public/`, `queries/data/`, or the CSV files under `bench/`.
 
@@ -366,7 +355,6 @@ make test-cache-runs
 make test-adaptive
 make test
 make test-sanitizer
-git diff --check
 ```
 
 All temporary-sort suites run sequentially. The new suite covers exhaustive
@@ -518,7 +506,7 @@ made. Acceptance results and platform limits are in
 
 All repository entry points and independent Python builders use `-pthread`.
 The official Makefile and SHA256SUMS remain unchanged. To build an external
-copy of the official package, supply both compilation and link flags (add the
+copy of the official package from its own directory, supply both compilation and link flags (add the
 SDK C++ include path only if your compiler needs it):
 
 ```sh
@@ -593,7 +581,7 @@ NULL sorts before every non-NULL string, in every key column. Non-NULL values co
 `comparisonCount` counts one comparison per key tuple, including a fixed-length whole-record comparison. `fieldComparisonCount` counts how many columns those tuples actually examined. A tuple stops at the first differing column. Witness checks call `Record::compareKeys` and are not added to either counter. The stderr line `sort-stats-fields field_comparisons=` reports the column count. The existing `comparisons=` field remains the tuple count.
 
 ```bash
-./Test.exe --tsv --input students.tsv --keys 2,1 --output sorted.tsv
+./Test.exe --tsv --input queries/data/students.tsv --keys 2,1 --output sorted.tsv
 ```
 
 ## Witness
@@ -689,7 +677,7 @@ The same streaming observer seals the expectation from the raw inputs, not from 
 Padding is written straight into the output field buffer. The join charges that row, including the NULL columns' field objects, while it still holds the input row. The next input row is not read until a later `next()`. This input stays charged until that read, so the order check and the raw-input observer still see it, and the allocation counter still includes it. The padded output has already been returned by then; its ledger charge is released only once the caller owns it. A throw while this `next()` still owns the new output, including the unmatched-duplicate fault's `clone()`, deletes and uncharges that output. Reading the following row in the same `next()` would keep the old input, the output, and the next input alive together. Spill, the later-left size check, and the `Unknown` / `NeedRoom` preparation are unchanged. A NULL-key run does not allocate a right-hand group.
 
 ```
-python3 tests/test_outer_join.py --flags="$(CPPFLAGS)"
+make test-regression  # includes tests/test_outer_join.py
 ```
 
 The small-budget cases recompile with `MEMORY_SIZE` 4096 and `HDD_PAGE_SIZE` 128. `make test` and `make test-sanitizer` run this file after the inner-join tests. Official `t10`, `t11`, and `t12` are the left, right, and full outer joins on `students.tsv` and `enrollment.tsv`.
@@ -707,7 +695,7 @@ The output witness does not split a semi/anti row into two sides. `joinOutputSid
 The working set is the same per-operator `MEMORY_SIZE` ledger. Held input rows, a key still needed for the next order check, and an output row not yet returned are charged. The next input row is not read until a later `next()`, after the caller has the output. Unknown and `NeedRoom` inputs are accepted. A throw from `init`, `next`, or an output allocation deletes the rows the join still owns.
 
 ```
-python3 tests/test_semi_anti_join.py --flags="$(CPPFLAGS)"
+make test-regression  # includes tests/test_semi_anti_join.py
 ```
 
 `make test` and `make test-sanitizer` run that file after the outer-join tests. Official `t13` is `LEFT_SEMI` and `t14` is `LEFT_ANTI` on `students.tsv` and `enrollment.tsv`. `RIGHT_SEMI` and `RIGHT_ANTI` are covered by `tests/test_semi_anti_join.py`.
@@ -735,7 +723,7 @@ The set witness is separate from the paired-join summary and from the SEMI and A
 The working set is the same per-operator `MEMORY_SIZE` ledger and the same allocation-identity counter. Held input rows, the previous row used for the order check, pointer capacity, scratch, and an output row that `next()` has not returned are charged. The next input row is not read in the `next()` that returns an output row. Unknown and `NeedRoom` inputs are accepted. A throw from a child `init` or `next`, from an output allocation, or from verification deletes the rows and iterators the operator still owns. Set comparisons do not increment the sort's comparison counters.
 
 ```
-python3 tests/test_set_operations.py --flags="$(CPPFLAGS)"
+make test-regression  # includes tests/test_set_operations.py
 ```
 
 `make test` and `make test-sanitizer` run that file after the semi and anti tests. Official `t15`, `t16`, and `t17` are `UNION`, `INTERSECT`, and `DIFFERENCE`. One-operator `COUNT_DISTINCT`, sort tuning, and fixed-length set input are not implemented. `Filter` is the next section. Query plans 1–6 are in the query section below.
@@ -759,7 +747,7 @@ The literal is stored once. Working memory does not grow with the number of inpu
 The filter witness is not the sort's ascending check and not a join summary. The official constructor is still `WitnessPlan(input)`. The observer sees each raw input row before the reducer keeps, drops, or changes it, and it computes the passing rows on its own. It may use the same field view and byte comparison. It does not call the reducer's predicate or read the reducer's output. It keeps a count and a full-row fingerprint sum of every input row, plus a count and an order-sensitive fingerprint fold of the rows that should pass. When the child is a witness, the raw sum has to match that witness, so a row skipped before the observer is not skipped in both. A missing or unfinished summary is not a success. At real EOF the output witness checks the count, the full rows, and that order-sensitive fold. The fold can still collide. An intermediate witness publishes the rows it actually forwarded, so `Filter`, then `Witness`, then `Sort` or `COUNT`, then `Witness` still checks each operator. Official `t18` is `EQ` on `Ann`. Official `t19` is `IS_NULL`.
 
 ```
-python3 tests/test_filter.py --flags="$(CPPFLAGS)"
+make test-regression  # includes tests/test_filter.py
 ```
 
 `make test` and `make test-sanitizer` run that file after the set-operation tests.
@@ -1157,3 +1145,11 @@ activation/fallback separately. Tests are also integrated into normal and
 sanitizer regression and run sequentially with other global-directory counters.
 ASan operator-new injection/independent allocation measurement are NOT-RUN;
 unsupported LSan is NOT-RUN and not counted as passed.
+
+## Starter code history
+
+The instructor described the original starter as follows.
+
+> The paragraph above is the instructor's description of the starter code. The in-memory bubble sort has since been replaced; see the status section below. Plan names are unchanged: `Scan`, `Sort`, `Filter`, `InStream`, `Witness`, `MergeJoin`. `Filter::next` returns `Record *`. Filter, InStream, and MergeJoin construct with the official signatures and throw `PlanError` instead of returning an empty result.
+
+The current project replaced that bubble sort with stable bottom-up merge sort and added external runs, keyed TSV records, the filter iterator and the operators documented above.

@@ -15,6 +15,8 @@ import subprocess
 import sys
 import tempfile
 
+from source_metadata import git_metadata
+
 SRC = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 OUT = os.path.join(SRC, "bench", "cache-runs", "stats.csv")
 FLAGS = ""
@@ -48,14 +50,10 @@ COLUMNS = [
 
 
 def version():
-    head = subprocess.run(
-        ["git", "rev-parse", "--short", "HEAD"], cwd=SRC,
-        stdout=subprocess.PIPE, stderr=subprocess.PIPE, universal_newlines=True)
-    status = subprocess.run(
-        ["git", "status", "--porcelain"], cwd=SRC,
-        stdout=subprocess.PIPE, stderr=subprocess.PIPE, universal_newlines=True)
-    label = head.stdout.strip() or "unknown"
-    dirty = [line for line in status.stdout.splitlines()
+    label, status = git_metadata(SRC, short=True)
+    if status is None:
+        return label
+    dirty = [line for line in status.splitlines()
              if "bench/cache-runs/stats.csv" not in line]
     if dirty:
         label += "-dirty"

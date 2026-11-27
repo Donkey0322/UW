@@ -1,11 +1,11 @@
 #!/usr/bin/env python3
 """Logical tier validation; requested program I/O is not physical device I/O."""
 import csv
-import os
 from pathlib import Path
-import subprocess
 import sys
 import tempfile
+
+from source_metadata import git_fields
 
 ROOT=Path(__file__).resolve().parents[1]
 sys.path.insert(0,str(ROOT/'tests'))
@@ -17,8 +17,7 @@ def main():
     demo='--demo' in sys.argv
     budget,page=(8192,128) if demo else (65536,4096)
     seed=714
-    base=subprocess.check_output(['git','rev-parse','HEAD'],cwd=str(ROOT),text=True).strip()
-    dirty=bool(subprocess.check_output(['git','status','--porcelain'],cwd=str(ROOT),text=True).strip())
+    base, dirty = git_fields(ROOT)
     records=[]
     with tempfile.TemporaryDirectory(prefix='storage-tier-demo-' if demo else 'storage-tier-bench-') as temp:
         work=Path(temp); pair=t.roots(work)
@@ -36,7 +35,7 @@ def main():
             if name=='in-memory': assert info['runs']=='0'
             if name in ('mixed','multi-mixed','demo-mixed'): assert int(stats['tier_mixed_groups'])>0,stats
             if name=='multi-mixed': assert int(info['rounds'])>=2,info
-            row=dict(scenario=name,base_commit=base,dirty=int(dirty),seed=seed,budget=budget,page_size=page,
+            row=dict(scenario=name,base_commit=base,dirty=dirty,seed=seed,budget=budget,page_size=page,
                      rows=n,width=width,oracle='PASS',exit_status=p.returncode,validation='logical-tier',hardware_benefit='NOT-MEASURED')
             row.update(info); row.update(run); row.update(stats)
             for k in ('ra_requested','ra_enabled','ra_fallback','ra_raw_pread_bytes'): row[k]=ra[k]

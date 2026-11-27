@@ -145,10 +145,17 @@ def write_tsv(path, header, rows):
 
 
 def source_version():
-    commit = subprocess.check_output(
-        ["git", "rev-parse", "HEAD"], cwd=ROOT, universal_newlines=True).strip()
-    status = subprocess.check_output(
-        ["git", "status", "--porcelain"], cwd=ROOT, universal_newlines=True)
+    if not os.path.exists(os.path.join(ROOT, ".git")):
+        return "unavailable"
+    try:
+        commit = subprocess.check_output(
+            ["git", "rev-parse", "HEAD"], cwd=ROOT, text=True,
+            stderr=subprocess.DEVNULL).strip()
+        status = subprocess.check_output(
+            ["git", "status", "--porcelain"], cwd=ROOT, text=True,
+            stderr=subprocess.DEVNULL)
+    except (OSError, subprocess.CalledProcessError):
+        return "unavailable"
     if not status.strip():
         return commit
     blob = subprocess.check_output(["git", "diff", "HEAD"], cwd=ROOT)

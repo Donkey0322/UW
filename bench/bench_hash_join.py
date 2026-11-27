@@ -7,22 +7,19 @@ import collections
 import csv
 import os
 import random
-import subprocess
 import sys
 import tempfile
+
+from source_metadata import git_fields
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, os.path.join(ROOT, "tests"))
 import test_hash_join as t
 
 
-def git(*args):
-    return subprocess.check_output(["git"] + list(args), cwd=ROOT, text=True).strip()
-
-
 def main():
     seed, budget = 714, 1000000
-    base, dirty = git("rev-parse", "HEAD"), bool(git("status", "--porcelain"))
+    base, dirty = git_fields(ROOT)
     report = []
     rng = random.Random(seed)
     with tempfile.TemporaryDirectory(prefix="hash-bench-") as work:
@@ -43,7 +40,7 @@ def main():
             assert collections.Counter(output) == collections.Counter(merge) == t.oracle(left, right, (0,), (0,))
             if name == "unique":
                 assert int(stats["candidates"]) < len(left) * len(right) // 20, stats
-            row = dict(shape=name, base_commit=base, dirty=int(dirty), seed=seed,
+            row = dict(shape=name, base_commit=base, dirty=dirty, seed=seed,
                        hash_budget=budget, left_sort_budget=budget, right_sort_budget=budget,
                        merge_budget=budget, oracle="PASS", sort_merge="PASS",
                        hash_exit=proc.returncode, sort_merge_exit=mp.returncode)

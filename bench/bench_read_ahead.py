@@ -4,9 +4,10 @@ import csv
 import os
 import platform
 import random
-import subprocess
 import sys
 import tempfile
+
+from source_metadata import git_metadata
 
 SRC = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, os.path.join(SRC, 'tests'))
@@ -15,6 +16,9 @@ import test_cache_runs as h
 
 
 def main():
+    version, status = git_metadata(SRC, short=True)
+    if status and status.strip():
+        version += "-dirty"
     rows = []
     with tempfile.TemporaryDirectory(prefix='cs764-bench-ra-') as work:
         for name, budget, page, count in (
@@ -34,7 +38,7 @@ def main():
                 info, stats = ra.execute(binary, source, output, mode)
                 assert h.read_fixed(output) == sorted(records)
                 pair.append(info)
-                row = dict(version=subprocess.check_output(['git', 'rev-parse', '--short', 'HEAD'], cwd=SRC).decode().strip()+'-dirty',
+                row = dict(version=version,
                            platform=platform.platform(), configuration=name, n=count, seed=764,
                            page=page, cache=512, adaptive='on', cache_runs='on', read_ahead=mode,
                            observer='off', test_hooks='off', oracle='full-row-pass', physical_io='not-measured')
