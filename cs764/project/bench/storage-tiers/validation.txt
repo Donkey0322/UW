@@ -1,0 +1,119 @@
+Multi-tier external merge sort — validation record
+
+Branch: feature/multi-tier-sort
+Initial clean main / current unchanged HEAD: 83a4a744addbb52bfcd74cf082f84dab86ac48de
+No applicable AGENTS.md was found at initial inspection. No prior changes were discarded.
+No reset, stash, commit, push or merge was performed. Work stops for independent verification.
+
+IMPLEMENTATION / FILES
+Sort.h / Sort.cpp: per-iterator configuration snapshots, bounded tier manifests, exact whole-run placement, reservation/commit/unlink accounting, mixed/resident readers and tier statistics.
+StorageTiers.h: optional state, owned temporary directories, checked serialized sizes and quota lifetimes; stack reservations. Off TempSpace/DiskRun remain 40 bytes; off manifest 36 bytes, tier manifest 44 bytes.
+StorageTierOptions.h / Test.cpp / external_driver.cpp: five strict options/tokens, compile-time capacity ceilings, paths with spaces and existing-root validation.
+RunStore.cpp: test-only write/flush/close fault sites. Run format and common HDD_PAGE_SIZE buffer protocol are unchanged.
+Witness.h / Witness.cpp: control allocations identified by their actual allocation, external key-copy phase, and sticky failed/incomplete summaries on child errors.
+Makefile: feature/demo/benchmark targets; sequential normal/sanitizer integration.
+README.md: interface, quota scope/control exclusion, lifecycle, statistics and hardware limitations.
+Tests: tests/test_storage_tiers.py and tests/storage_tiers_probe.h.
+Benchmark/artifacts: bench/bench_storage_tiers.py, bench/storage-tiers/stats.csv and this record.
+
+REQUIRED COMMANDS — executed sequentially in this order
+1. make test-storage-tiers — actual exit 0; log: build/storage-tiers-validation/01-test-storage-tiers.log
+2. make demo-storage-tiers — actual exit 0; log: build/storage-tiers-validation/02-demo-storage-tiers.log
+3. make bench-storage-tiers — actual exit 0; log: build/storage-tiers-validation/03-bench-storage-tiers.log
+4. make test-ovc — actual exit 0; log: build/storage-tiers-validation/04-test-ovc.log
+5. make test-read-ahead — actual exit 0; log: build/storage-tiers-validation/05-test-read-ahead.log
+6. make test-hash-join — actual exit 0; log: build/storage-tiers-validation/06-test-hash-join.log
+7. make test — actual exit 0; log: build/storage-tiers-validation/07-test.log
+8. make test-sanitizer — actual exit 0; log: build/storage-tiers-validation/08-test-sanitizer.log
+9. git diff --check — actual exit 0; log: build/storage-tiers-validation/09-diff-check.log
+
+RESULTS / COVERAGE
+Feature suite: 5 passed / 0 failed in standalone, integrated normal and integrated ASan/UBSan runs.
+Normal OVC: 26 passed / 0 failed; read-ahead: 21 passed / 0 failed; HashJoin: 5 passed / 0 failed.
+Normal and sanitizer public suites: 19/19 passed. Query 1–6 and all existing regression suites completed successfully.
+ASan/UBSan OVC: 22 passed / 0 failed; read-ahead: 20 passed / 0 failed; skipped injection/measurement items are NOT-RUN, not passes.
+Fixed and TSV full ordered-row oracles passed, including stable equal keys, NULL distributions, non-natural composite keys, long fields/capacity boundaries, PLAIN, DISTINCT and COUNT. COUNT key locations and NULL semantics are unchanged.
+
+MIXED READING / RESIDENT / PLACEMENT
+Hook group observations occur after actual readers have loaded header/heads; a mixed group requires both tier IDs. Each observed run path is checked against that tier root and owned run name. This is not inferred from nonempty directories.
+The evidence probe consumed all 128 TSV rows with Witness verification and mixed=1. Interleaved iterators also consumed 128 rows each, retained independent snapshots/quotas and verified.
+The fixed 200-row case asserts both mixed_final>0 and resident_disk>0 with a full stable oracle. The 1500-row placement/demo cases and 8000/24000-row benchmark cases exercise multiple rounds.
+At budget 8192/page 128, 1500-row placement checks produce 25 initial runs: SSD/HDD counts 0/25 at SSD caps 0 or 1, 13/12 at 4096, and 25/0 at 1000000. All have exit 0 and complete output. In-memory/empty/single cases have no runs or owned directories.
+Ordinary placement peak ledger/independent: 8152/8152 <=8192. Probe with a retained child Witness summary: 8192/8160 <=8192 (32 bytes reserved conservatively).
+
+EXACT QUOTA / OVERLAP / REUSE
+Real version-1 fixed run: 32-byte header + one 8-byte record = 40 occupied bytes; finish fwrite traffic is 48 bytes because the 8-byte count is overwritten.
+SSD limit 40 selects SSD; limit 39 directly selects HDD. After successful close/unlink, a later real 40-byte run reuses SSD (reuse_bytes=40).
+Two live 40-byte HDD inputs occupy an 80-byte limit. A 48-byte intermediate output is rejected while both inputs live and after deleting only one; it is admitted after both files are successfully removed.
+Finite HDD exhaustion, single-run-over-SSD, SSD=0, checked overflow and compiled cap bypass rejection passed. The benchmark scenarios have zero SSD reuse; reuse evidence is the real-file boundary probe, not a claimed benchmark effect.
+Current committed/reserved usage is zero at terminal success. Partial-file rollback retains reservation if unlink itself fails until owned-directory cleanup succeeds.
+
+32-FLAG MATRIX / ACTUAL ACTIVATION
+Bits are adaptive, cache, read-ahead, OVC, tiers. Same fixed 8000x256-byte input (seed 714), budget 65536/page 4096/cache 4096, all genuinely external.
+All 32 combinations passed full output/budget checks. Requested read-ahead and OVC were actually enabled in these matrix cases. Adaptive/cache enablement and tier requested/actual state were checked.
+Tiers off: 48 initial runs; tiers on: 49, reflecting charged metadata. Old thresholds were not changed.
+Additional DISTINCT and COUNT cross-feature cases both requested read-ahead/OVC: read-ahead actually enabled; OVC safely fell back for budget. Both complete-row oracles passed; ledger/independent=65536/65536. These are not counted as OVC-enabled evidence.
+
+distinct tiers=1 requested_ra=1 actual_ra=1 requested_ovc=1 actual_ovc=0 fallback=budget runs=11 peak=65536 alloc=65536
+count tiers=1 requested_ra=1 actual_ra=1 requested_ovc=1 actual_ovc=0 fallback=budget runs=11 peak=65536 alloc=65536
+MATRIX requested=00000 actual_ra=0 actual_ovc=0 fallback=disabled runs=48
+MATRIX requested=00001 actual_ra=0 actual_ovc=0 fallback=disabled runs=49
+MATRIX requested=00010 actual_ra=0 actual_ovc=1 fallback=none runs=48
+MATRIX requested=00011 actual_ra=0 actual_ovc=1 fallback=none runs=49
+MATRIX requested=00100 actual_ra=1 actual_ovc=0 fallback=disabled runs=48
+MATRIX requested=00101 actual_ra=1 actual_ovc=0 fallback=disabled runs=49
+MATRIX requested=00110 actual_ra=1 actual_ovc=1 fallback=none runs=48
+MATRIX requested=00111 actual_ra=1 actual_ovc=1 fallback=none runs=49
+MATRIX requested=01000 actual_ra=0 actual_ovc=0 fallback=disabled runs=48
+MATRIX requested=01001 actual_ra=0 actual_ovc=0 fallback=disabled runs=49
+MATRIX requested=01010 actual_ra=0 actual_ovc=1 fallback=none runs=48
+MATRIX requested=01011 actual_ra=0 actual_ovc=1 fallback=none runs=49
+MATRIX requested=01100 actual_ra=1 actual_ovc=0 fallback=disabled runs=48
+MATRIX requested=01101 actual_ra=1 actual_ovc=0 fallback=disabled runs=49
+MATRIX requested=01110 actual_ra=1 actual_ovc=1 fallback=none runs=48
+MATRIX requested=01111 actual_ra=1 actual_ovc=1 fallback=none runs=49
+MATRIX requested=10000 actual_ra=0 actual_ovc=0 fallback=disabled runs=48
+MATRIX requested=10001 actual_ra=0 actual_ovc=0 fallback=disabled runs=49
+MATRIX requested=10010 actual_ra=0 actual_ovc=1 fallback=none runs=48
+MATRIX requested=10011 actual_ra=0 actual_ovc=1 fallback=none runs=49
+MATRIX requested=10100 actual_ra=1 actual_ovc=0 fallback=disabled runs=48
+MATRIX requested=10101 actual_ra=1 actual_ovc=0 fallback=disabled runs=49
+MATRIX requested=10110 actual_ra=1 actual_ovc=1 fallback=none runs=48
+MATRIX requested=10111 actual_ra=1 actual_ovc=1 fallback=none runs=49
+MATRIX requested=11000 actual_ra=0 actual_ovc=0 fallback=disabled runs=48
+MATRIX requested=11001 actual_ra=0 actual_ovc=0 fallback=disabled runs=49
+MATRIX requested=11010 actual_ra=0 actual_ovc=1 fallback=none runs=48
+MATRIX requested=11011 actual_ra=0 actual_ovc=1 fallback=none runs=49
+MATRIX requested=11100 actual_ra=1 actual_ovc=0 fallback=disabled runs=48
+MATRIX requested=11101 actual_ra=1 actual_ovc=0 fallback=disabled runs=49
+MATRIX requested=11110 actual_ra=1 actual_ovc=1 fallback=none runs=48
+MATRIX requested=11111 actual_ra=1 actual_ovc=1 fallback=none runs=49
+
+PRODUCTION BENCHMARK — hooks disabled; complete output oracle PASS / actual exit 0 for every row
+Seed 714; budget 65536; common HDD_PAGE_SIZE 4096; adaptive/cache/read-ahead/OVC requested on. Full requested/actual/fallback and all per-tier counters are in stats.csv.
+Each row: scenario | rows | initial runs | rounds | final fan-in | mixed groups | SSD/HDD write bytes | SSD/HDD read bytes | SSD/HDD peak occupied | ledger/independent | HDD logical bytes saved vs equal-schedule control
+in-memory | 20 | 0 | 0 | 0 | 0 | 0/0 | 0/0 | 0/0 | 7144/7144 | NOT-ATTRIBUTED
+all-HDD | 8000 | 49 | 2 | 14 | 0 | 0/3874336 | 0/3873920 | 0/2688192 | 65504/65504 | 0
+all-SSD | 8000 | 49 | 2 | 14 | 0 | 3874336/0 | 3873920/0 | 2688192/0 | 65504/65504 | 7748256
+mixed | 8000 | 49 | 2 | 14 | 1 | 27808/3846528 | 27776/3846144 | 27776/2660416 | 65504/65504 | 55584
+multi-HDD | 24000 | 132 | 2 | 14 | 0 | 0/12266032 | 0/12264896 | 0/6786848 | 65504/65504 | 0
+multi-mixed | 24000 | 132 | 2 | 14 | 1 | 27808/12238224 | 27776/12237120 | 27776/6759072 | 65504/65504 | 55584
+
+All-SSD/mixed schedules match their corresponding all-HDD controls, including intermediate rows/bytes and serialized bytes. Mixed cases save 55,584 HDD logical bytes. No extra rewrites were added to demonstrate tiers.
+Manifest/control files live in the owned HDD directory, are excluded from quotas (tier_control_quota=0), and have separate read/write counters.
+DEMO: complete 1500-row oracle; runs=25, rounds=2, final fan-in=21, mixed_groups=1, mixed_final=1. Ledger/independent 8168/8168 <=8192. SSD/HDD writes 3904/9512; reads 3800/9408; quota peaks 3800/9408; actual exit 0.
+Both root device IDs: 16777234; same-filesystem=1. This is logical-tier validation only. Neither media type nor physical hardware speedup was measured. Hardware benefit: NOT-MEASURED. Program fread/fwrite/pread bytes are not physical device I/O.
+Both tiers use HDD_PAGE_SIZE. SSD_PAGE_SIZE is unused; per-tier tuning, background migration, compression and advanced tier scheduling are not implemented.
+
+FAILURES / CLEANUP
+Directory1/2 creation/string allocation, reservation/configuration/writer allocation, initial/intermediate read/write/flush/close, removal, both-tier truncation/corruption/extra tail, and async live-worker failure/early delete were exercised.
+Repeated EOF stays EOF; errors remain sticky failed/incomplete and unverified. Reader workers stop/join and readers close before owned run cleanup.
+Normal operator-new scan: 1323 failing allocation points cleaned; first success 1324. General resources are checked before process exit, not inferred from process termination.
+At each probe boundary: Records=0, SortIterator=0, outstanding allocations=0 (normal only), workers=0, fd delta=0, owned directories=0, active reservations=0, live tier states=0. Same-root and sentinel checks passed.
+ASan operator-new injection, worker-new guard, independent operator-new peak and allocation balance: NOT-RUN; no measurement/pass claimed.
+LeakSanitizer: NOT-RUN, unsupported by this platform. The empty detect_leaks probe aborts as expected; it is not a project leak-check pass. ASan/UBSan regression target itself exited 0.
+
+FINAL STATE
+HEAD remains 83a4a744addbb52bfcd74cf082f84dab86ac48de on feature/multi-tier-sort. Changes are uncommitted.
+No existing public tests or prior benchmark CSVs changed. Original OVC/decoder/admission and default-off thresholds remain covered by passing regressions.
+All required checks completed. Stop here and await independent verification.

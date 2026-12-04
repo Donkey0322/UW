@@ -1,0 +1,12 @@
+1001	Ann	junior	1001	764	A
+1001	Ann	junior	1001	537	D
+1001	Ann	junior	1001	640	C
+1002	Bob	senior	1002	320	B
+1002	Bob	senior	1002	999	C
+1003	Cat	junior	1003	764	D
+1003	Cat	junior	1003	640	\N
+1003	Cat	junior	1003	537	D
+1005	Eve	junior	1005	537	D
+1005	Eve	junior	1005	764	C
+\N	\N	\N	\N	640	B
+\N	\N	\N	1013	764	A

@@ -1,0 +1,22 @@
+bench/baseline/stats.csv and bench/after/stats.csv are the numbers recorded
+before this measurement fix. Their cells were not edited.
+
+Do not use those two files as a baseline for:
+
+- DISTINCT. The job passed keys 0,1 for a 3-column input, so the process
+  exited 1 both before and after. That is an invalid key list, not a
+  sort result.
+- Q2 and Q4 rows that share one block. The collector kept the previous
+  sort open, and the next line `sort-stats input=` overwrote input and
+  comparisons. Those multi-sort input and comparison cells are mixed.
+
+A later run of bench/collect_stats.py writes a new CSV. It closes a sort
+block when the next `sort-stats input=` line appears, and DISTINCT uses
+keys 0,1,2. alloc_tracked=0 stores alloc_peak as unmeasured.
+
+bench/prev-forecast/stats.csv is the previous valid dirty-tree measurement.
+Its commit column is the HEAD hash plus -dirty, without a diff hash.
+bench/current/stats.csv is the measurement after the join forecast and
+merge schedule changes. A dirty tree appends a 12-character SHA-256 of
+git diff HEAD, the status listing, and untracked files outside bench/,
+so two dirty worktrees are not the same version label.

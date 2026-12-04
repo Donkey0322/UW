@@ -1,0 +1,10 @@
+*.o
+*.exe
+*.dSYM/
+# Official-test work directories and logs live here. tests/public is tracked.
+/build/
+/queries/out/
+/output.txt
+/trace
+__pycache__/
+*.pyc
