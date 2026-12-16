@@ -1,0 +1,2 @@
+# Development tools are the project's optional "dev" extra.
+-r requirements.txt
