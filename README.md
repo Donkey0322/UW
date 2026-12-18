@@ -58,7 +58,7 @@ Course site: [559-sp26](https://pages.graphics.cs.wisc.edu/559-sp26/)
 
 Homework in Python: image basics, Hough lines, homography and panoramas, focal-stack refocus, optical flow, and color-histogram tracking.
 
-The course project is [GrassVIO](cs566/project). It scores which visual landmarks to trust in vegetation — ORB, SIFT, HOG, and Bessel–Fourier moments — on Intel RealSense D455f RGB-D and IMU recordings, and compares that filter with OpenVINS. It sits beside a VIO estimator.
+Explore the [GrassVIO research site](https://grassvio.donkeylee.com/) or see the [project files](cs566/project). It scores which visual landmarks to trust in vegetation — ORB, SIFT, HOG, and Bessel–Fourier moments — on Intel RealSense D455f RGB-D and IMU recordings, and compares that filter with OpenVINS. It sits beside a VIO estimator.
 
 Python · NumPy · scikit-image · Matplotlib
 
@@ -115,7 +115,6 @@ Needs [jq](https://jqlang.org/). Remotes are listed in `subtree-remotes.json`. T
 
 ```bash
 ./scripts/uw-bootstrap.sh
-cd cs566/project && ../../scripts/uw-push.sh
 cd cs759/project && ../../scripts/uw-push.sh
 cd cs537/projects/p1 && ../../../scripts/uw-pull.sh
 ```

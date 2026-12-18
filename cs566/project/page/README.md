@@ -1,18 +1,18 @@
 # GrassVIO project website
 
-English research site for UW–Madison CS 566. The production base is `/GrassVIO/` with hash routes so GitHub Pages can open inner pages without a server rewrite.
+English research site for UW–Madison CS 566. [grassvio.donkeylee.com](https://grassvio.donkeylee.com/) serves this Vite app at the domain root. Hash routes support direct links without server-side rewrites.
 
 Verified Node: **22.22.3** (engines: `>=22.12.0`). This machine’s default `node` may still be 20; use nvm before install and build.
 
 ```bash
-cd page
+cd cs566/project/page
 nvm use        # reads .nvmrc → 22.22.3
 node --version # expect v22.22.3
 npm ci
 npm run dev
 ```
 
-Open [http://localhost:5173/GrassVIO/](http://localhost:5173/GrassVIO/). Hash examples:
+Open [http://localhost:5173/](http://localhost:5173/). Hash examples:
 
 - Overview: `/#/`
 - Pipeline: `/#/pipeline`
@@ -21,19 +21,23 @@ Open [http://localhost:5173/GrassVIO/](http://localhost:5173/GrassVIO/). Hash ex
 ```bash
 npm run typecheck
 npm run build
+node scripts/check-dist.mjs
 npm run preview
 ```
 
-Preview is [http://localhost:4173/GrassVIO/](http://localhost:4173/GrassVIO/). That local preview is the reviewable production candidate. It is not a GitHub Pages deployment.
+Preview at [localhost:4173](http://localhost:4173/).
 
-GitHub Pages, when you choose to publish:
+## Production
 
-1. Settings → Pages → Build and deployment → Source: **GitHub Actions**. Do not select “Deploy from a branch”; this site is a Vite build, and the workflow uploads `page/dist`.
-2. The workflow is `.github/workflows/pages.yml`. Pull requests and pushes to `main` run `npm ci`, typecheck, lint, and build, then upload `page/dist` (a review artifact on every run, and a Pages artifact except on pull requests).
-3. Publishing runs only when someone starts that workflow by hand from the Actions tab (`workflow_dispatch`). The expected site is `https://donkey0322.github.io/GrassVIO/`. Hash routes keep inner pages on that path, for example `https://donkey0322.github.io/GrassVIO/#/results/wind?section=explore`.
-4. After the first manual run, open the production URL, refresh an inner page, and load one image, one video, and one JSON file. The `github-pages` environment is created by the deploy job. A protection rule that limits it to `main` matches GitHub’s recommendation.
+The UW workflow `.github/workflows/grassvio.yml` runs on changes to `cs566/project/page/**` or the workflow itself. Pull requests run checks only. A push to `main` or a manual run on `main` publishes the checked build. A separate runner receives only `dist/`, writes the Vercel Build Output API v3 config, then verifies the live HTML and wind data. There is no direct Git integration with Vercel.
 
-Vite’s base is already `/GrassVIO/`. See [Vite static deploy](https://vite.dev/guide/static-deploy#github-pages) and [GitHub Pages publishing source](https://docs.github.com/en/pages/getting-started-with-github-pages/configuring-a-publishing-source-for-your-github-pages-site).
+The standalone Vercel project is `grassvio`. The repository variables `GRASSVIO_VERCEL_ORG_ID` and `GRASSVIO_VERCEL_PROJECT_ID` identify it. To rotate credentials, replace the Actions secret `GRASSVIO_VERCEL_TOKEN` with a token scoped to this project, run the workflow on main and verify the live URL before retiring the previous token. Keep credentials out of Vite variables, artifacts and logs.
+
+After a change, reload [the wind replay](https://grassvio.donkeylee.com/#/results/wind?section=explore), play a video, open a PDF in Resources and load the trajectory point cloud. Roll back by reverting the offending site change on main or promoting a previous working deployment in the grassvio project.
+
+## Public research data
+
+The OpenVINS adapter note at `public/docs/openvins.txt` is the plain-text copy of `integrations/openvins/README.md` at research baseline `af8aaea`.
 
 Homepage stills are JPEG posters of native 640×480 RealSense RGB frames. Regenerated tables, figures, videos, and PDFs live in `public/data`, `public/media`, and `public/docs`. `public/data/sources.json` is the manifest: repo-relative sources, SHA-256, units, and the checks for BFM yaw/z, HOG 1/450, and SIFT pose success.
 

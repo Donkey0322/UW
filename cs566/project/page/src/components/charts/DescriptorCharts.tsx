@@ -1,4 +1,5 @@
 import { useState } from 'react'
+import { Link } from 'react-router-dom'
 import {
   CartesianGrid,
   Legend,
@@ -11,7 +12,7 @@ import {
 } from 'recharts'
 import { usePublicJson } from '../../lib/usePublicJson.ts'
 import { METHODS, METHOD_STYLE, type MethodName } from '../../lib/methods.ts'
-import { publicUrl } from '../../lib/paths.ts'
+import { publicUrl, ROUTES, sectionPath } from '../../lib/paths.ts'
 
 const AXES = [
   { id: 'roll', label: 'Roll' },
@@ -154,7 +155,7 @@ export function DescriptorCharts() {
         {' · '}
         <a href={publicUrl('data/descriptor-axes.json')}>JSON</a>
         {' · '}
-        <a href={publicUrl('data/descriptor/')}>per-axis tables</a>
+        <Link to={sectionPath(ROUTES.resources, 'media')}>per-axis tables</Link>
       </p>
     </div>
   )

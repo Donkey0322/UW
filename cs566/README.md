@@ -20,6 +20,8 @@ Dependencies are listed in `requirements.txt`. Submission notes for the course a
 
 ## Project
 
+[Interactive website](https://grassvio.donkeylee.com/) · [Wind replay](https://grassvio.donkeylee.com/#/results/wind?section=explore) · [Reports and data](https://grassvio.donkeylee.com/#/resources)
+
 [GrassVIO](project) estimates which visual landmarks to trust in vegetation. It does not replace a VIO estimator. Descriptors are ORB, SIFT, HOG, and Bessel–Fourier moments. Recordings come from an Intel RealSense D455f (RGB, stereo depth, IMU). The pipeline extracts bags, scores RGB-D matches, aligns them with IMU, and compares the filtered trajectory with OpenVINS.
 
 Commands, the output tree, and the OpenVINS adapter are in [project/README.md](project/README.md). Findings are in `project/report/`.

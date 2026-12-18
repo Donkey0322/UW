@@ -26,7 +26,7 @@ export const COURSE = {
   term: 'Fall 2026',
 } as const
 
-export const REPO_URL = 'https://github.com/Donkey0322/GrassVIO'
+export const SOURCE_CONTACT = 'mailto:donkey.leelee@gmail.com?subject=GrassVIO%20source%20code%20request'
 export const REPO_COMMIT = 'af8aaea'
 export const PRESENTATION_URL = 'https://www.youtube.com/watch?v=1yMPMNlYTVw'
 

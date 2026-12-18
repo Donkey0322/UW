@@ -8,7 +8,7 @@ import { PointCloudGate } from '../components/trajectories/PointCloudGate.tsx'
 import { WalkTrajectories } from '../components/trajectories/WalkTrajectories.tsx'
 import { ZeroVelocity } from '../components/trajectories/ZeroVelocity.tsx'
 import { STILLS } from '../lib/media.ts'
-import { publicUrl, REPO_COMMIT, REPO_URL, ROUTES, sectionPath } from '../lib/paths.ts'
+import { publicUrl, ROUTES, sectionPath } from '../lib/paths.ts'
 import { usePublicJson } from '../lib/usePublicJson.ts'
 
 type TrajectoryFile = {
@@ -122,7 +122,7 @@ export function TrajectoriesPage() {
           example, not the settings of the assisted curve above.
         </p>
         <p>
-          <a href={`${REPO_URL}/blob/${REPO_COMMIT}/${file.data?.openvins.readme ?? 'integrations/openvins/README.md'}`}>
+          <a href={publicUrl('docs/openvins.txt')}>
             GrassVIO OpenVINS README
           </a>
           {' · '}

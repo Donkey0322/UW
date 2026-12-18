@@ -1,7 +1,7 @@
 import { Link } from 'react-router-dom'
 import { RetentionSweep } from '../components/discussion/DiscussionEvidence.tsx'
 import { PageShell, Section } from '../components/layout/PageShell.tsx'
-import { AUTHORS, PRESENTATION_URL, REPO_COMMIT, REPO_URL, ROUTES, publicUrl, sectionPath } from '../lib/paths.ts'
+import { AUTHORS, PRESENTATION_URL, REPO_COMMIT, SOURCE_CONTACT, ROUTES, publicUrl, sectionPath } from '../lib/paths.ts'
 
 const DOCS = [
   ['docs/midterm.pdf', 'Midterm report (PDF)'],
@@ -24,8 +24,7 @@ export function ResourcesPage() {
     >
       <Section id="github" title="Code">
         <p>
-          Repository: <a href={REPO_URL}>{REPO_URL}</a>. Research baseline cited by the
-          site plan is commit <code>{REPO_COMMIT}</code>. Authors:{' '}
+          <a href={SOURCE_CONTACT}>Request source code</a>. The research baseline is commit <code>{REPO_COMMIT}</code>. Authors:{' '}
           {AUTHORS.map((author) => `${author.name} (${author.netid}, ${author.unit})`).join('; ')}
           . Jinming Xu is in Electrical and Computer Engineering; the other three authors
           are in Computer Science.
@@ -59,8 +58,7 @@ export function ResourcesPage() {
         </p>
         <ul>
           <li>
-            Research baseline commit <code>{REPO_COMMIT}</code>. Repository{' '}
-            <a href={REPO_URL}>{REPO_URL}</a>.
+            Research baseline commit <code>{REPO_COMMIT}</code>.
           </li>
           <li>
             Descriptors: <code>src/features/</code>, including <code>FeatureMethod</code> and{' '}
@@ -144,8 +142,21 @@ export function ResourcesPage() {
         <ul>
           <li>
             <a href={publicUrl('data/descriptor-axes.csv')}>One-axis descriptor table (CSV)</a>
-            {' · '}
-            <a href={publicUrl('data/descriptor/')}>per-axis source CSVs</a>
+            <details>
+              <summary>Per-axis source CSVs</summary>
+              <ul>
+                {['roll', 'pitch', 'yaw', 'x', 'y', 'z'].map(axis => (
+                  <li key={axis}>
+                    {axis.toUpperCase()} ·{' '}
+                    <a href={publicUrl(`data/descriptor/precision_${axis}.csv`)}>Precision</a>
+                    {' · '}
+                    <a href={publicUrl(`data/descriptor/vo_rotation_${axis}.csv`)}>Rotation</a>
+                    {' · '}
+                    <a href={publicUrl(`data/descriptor/vo_success_${axis}.csv`)}>Success</a>
+                  </li>
+                ))}
+              </ul>
+            </details>
           </li>
           <li>
             <a href={publicUrl('data/wind-primary.json')}>Synthetic wind priors</a>
